@@ -47,6 +47,8 @@ nonisolated struct WindowBackgroundBlur: Equatable, Sendable {
     }
 }
 
+nonisolated enum WindowDecoration: UInt32 { case auto, client, server, none }
+
 nonisolated enum WindowAppearance {
     static func boolean(_ text: String?) -> Bool? {
         switch text {

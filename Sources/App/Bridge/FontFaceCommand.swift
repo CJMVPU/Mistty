@@ -62,20 +62,22 @@ nonisolated struct FontFaceCommand {
     }
 
     func run() throws -> Int32 {
-        var request = ConfigurationRequest()
-        request.input = .defaults
-        request.cli = true
-        request.finalize = true
+        let request = ConfigurationRequest(cli: true, finalize: true)
         let storage: ConfigurationStorage
-        do { storage = try ConfigurationStorage.compileStrict(&request) } catch let error as ConfigurationStorage.ParseFailure {
+        do { storage = try ConfigurationStorage.compileStrict(request) } catch let error as ConfigurationStorage.ParseFailure {
             try write("Unable to load config: error." + error.name)
             return 1
         }
         return try withExtendedLifetime(storage) {
             let meta = storage.metadata
-            let diagnostics = UnsafeBufferPointer(start: meta.diagnostics, count: meta.count).compactMap { raw -> String? in
-                let diagnostic = SettingsDiagnostic(core: raw)
-                if raw.location < 2, let key = diagnostic.key, Self.fields.contains(key) { return nil }
+            let diagnostics = meta.diagnostics.compactMap { raw -> String? in
+                let diagnostic = raw.settings
+                if let key = diagnostic.key, Self.fields.contains(key) {
+                    switch raw.origin {
+                    case .none, .commandLine: return nil
+                    case .file: break
+                    }
+                }
                 return "config error: " + diagnostic.rawMessage + "\n"
             }.joined()
             var scalars = codepoint.map { [$0] } ?? []

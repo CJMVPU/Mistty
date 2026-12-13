@@ -13,7 +13,6 @@ nonisolated extension PageGridResize {
     var chain: PageChain.Chain { state.pointer(to: \.pages)! }
     var pins: UnsafePointer<TrackedPinStorage> { UnsafePointer(state.pointer(to: \.tracked_pins)!) }
     private var total: UnsafeMutablePointer<Int> { state.pointer(to: \.total_rows)! }
-    var dimensions: Int { history.dimensions }
     private var activeTop: Int { total.pointee - Int(state.pointee.rows) }
     var pages: HistoryPageChain { .init(context: history.storage) }
 
@@ -31,7 +30,7 @@ nonisolated extension PageGridResize {
         HistoryRowCount.mark(&state.pointee.page_compression.activity_serial)
         let capacity = HistoryPageChain.standardCapacity(width: width).rows
         state.pointee.limits.lines.min = Int(capacity)
-        state.pointee.limits.bytes.min = minimumHistoryBytes(history.storage.layout.pool_bytes, capacity, rows)
+        state.pointee.limits.bytes.min = minimumHistoryBytes(history.storage.pools.buffers.item_size, capacity, rows)
         let narrowing = reflow && width < state.pointee.cols && rows != state.pointee.rows
         let success = narrowing ? resizeWithCheckpoint(growing: rows > state.pointee.rows) : resize(checkpoint: nil)
         guard success else {
@@ -42,8 +41,8 @@ nonisolated extension PageGridResize {
             return false
         }
         if reflow, history.growth.viewportMode == .pin {
-            let top = PagePosition.locate(edge: chain.pointee.last!, distance: UInt(state.pointee.rows), fromEnd: true, dimensions: dimensions)!
-            if top.rowDistance(to: history.growth.viewport.pointee, dimensions: dimensions) >= 0 { history.growth.viewportMode = .active }
+            let top = PagePosition.locate(edge: chain.pointee.last!, distance: UInt(state.pointee.rows), fromEnd: true)!
+            if top.rowDistance(to: history.growth.viewport.pointee) >= 0 { history.growth.viewportMode = .active }
         }
         let historyRows = total.pointee - Int(state.pointee.rows)
         let bound = state.pointee.limits.lines
@@ -106,7 +105,7 @@ nonisolated extension PageGridResize {
         let saved = ReflowPins(store: pins, buffer: coordinates)
         let original = chain.pointee
         let last = original.last!
-        let oldLastRows = UInt16(PageDimensions(last, offset: dimensions).rows)
+        let oldLastRows = UInt16(PageDimensions(last).rows)
         let oldHeight = state.pointee.rows
         let oldTotal = total.pointee
         let oldBytes = state.pointee.page_size
@@ -149,7 +148,7 @@ nonisolated extension PageGridResize {
     }
 
     private func restoreRows(_ node: PageChain.Page, _ rows: UInt16) {
-        UnsafeMutableRawPointer(node).storeBytes(of: rows, toByteOffset: dimensions + MemoryLayout<UInt16>.stride, as: UInt16.self)
+        node.pointee.header.size.rows = rows
     }
 
     private func release(_ first: PageChain.Page?) {

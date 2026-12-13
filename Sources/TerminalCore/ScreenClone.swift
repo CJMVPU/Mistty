@@ -8,7 +8,7 @@ nonisolated struct ScreenCloneTransaction {
         var result = output
         var newCursor: PinSlot?
         if let cursor = result.cursor, let active = view.active {
-            let row = active.pointee.rowDistance(to: position(cursor), dimensions: view.dimensions)
+            let row = active.pointee.rowDistance(to: position(cursor))
             if row >= 0 {
                 result.x = cursor.pointee.x
                 result.y = UInt16(row)
@@ -46,14 +46,14 @@ nonisolated struct ScreenCloneTransaction {
         }
         var newStart: PinSlot?
         if result.start == nil {
-            let right = UInt16(PageDimensions(view.first, offset: view.dimensions).columns - 1)
+            let right = UInt16(PageDimensions(view.first).columns - 1)
             let column = view.rectangle ? min(start.x, right) : 0
             guard let slot = create(page: view.first, row: 0, column: column) else { return false }
             newStart = slot
             result.start = slot
         }
         if result.end == nil {
-            let size = PageDimensions(view.last, offset: view.dimensions)
+            let size = PageDimensions(view.last)
             let right = UInt16(size.columns - 1)
             let column = view.rectangle ? min(end.x, right) : right
             guard let slot = create(page: view.last, row: UInt16(size.rows - 1), column: column) else {

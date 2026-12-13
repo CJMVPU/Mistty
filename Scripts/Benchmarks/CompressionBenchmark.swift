@@ -23,7 +23,7 @@ enum CompressionBenchmark {
             let pages = screen.scroll.history.grid.pointee
             let reader = screen.scroll.access.pointee
             guard let active = PagePosition.locate(edge: pages.pages.last!, distance: UInt(pages.rows),
-                                                    fromEnd: true, dimensions: reader.dimensions) else {
+                                                    fromEnd: true) else {
                 throw ReplayError("Missing active screen")
             }
             var node = pages.pages.first

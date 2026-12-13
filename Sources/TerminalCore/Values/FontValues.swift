@@ -15,18 +15,9 @@ nonisolated public struct RasterFontAxis {
     var value: Double = 0
 }
 
-nonisolated public struct FontRange {
+nonisolated public struct FontRange: Sendable {
     var first: UInt32 = 0
     var last: UInt32 = 0
-}
-
-nonisolated public struct FontResourcesRecord {
-    var bundled: UnsafePointer<UInt8>! = nil
-    var symbols: UnsafePointer<UInt8>! = nil
-    var bundled_len: Int = 0
-    var symbols_len: Int = 0
-    var sprites: UnsafePointer<FontRange>! = nil
-    var sprite_count: Int = 0
 }
 
 nonisolated public struct FontMatchTable {

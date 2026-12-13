@@ -125,10 +125,6 @@ extension TerminalRuntime {
         @MainActor struct Reader {
             let view: ConfigView?
 
-            private func string(_ pointer: UnsafePointer<CChar>?) -> String? {
-                pointer.map { String(cString: $0) }
-            }
-
             var window: WindowConfig {
                 func position(_ field: OptionalPosition?) -> Int16? {
                     guard let field, field.present else { return nil }
@@ -146,7 +142,7 @@ extension TerminalRuntime {
 
             var bellAudioPath: ConfigPath? {
                 guard let value = view?.bell_audio_path, let bytes = value.path else { return nil }
-                let path = String(cString: bytes)
+                let path = bytes
                 return path.isEmpty ? nil : ConfigPath(path: path, optional: value.optional)
             }
 
@@ -155,7 +151,7 @@ extension TerminalRuntime {
             }
 
             var notifyOnCommandFinish: Config.NotifyOnCommandFinish {
-                guard let str = string(view?.notify_on_command_finish) else { return .never }
+                guard let str = view?.notify_on_command_finish else { return .never }
                 return Config.NotifyOnCommandFinish(rawValue: str) ?? .never
             }
 
@@ -182,15 +178,15 @@ extension TerminalRuntime {
             }
 
             var title: String? {
-                string(view?.title)
+                view?.title
             }
 
             var windowSaveState: String {
-                string(view?.window_save_state) ?? ""
+                view?.window_save_state ?? ""
             }
 
             var windowNewTabPosition: String {
-                string(view?.window_new_tab_position) ?? ""
+                view?.window_new_tab_position ?? ""
             }
 
             var windowDecorations: Bool {
@@ -198,40 +194,40 @@ extension TerminalRuntime {
             }
 
             var windowTheme: String? {
-                string(view?.window_theme)
+                view?.window_theme
             }
 
             var windowTitleFontFamily: String? {
-                string(view?.window_title_font_family)
+                view?.window_title_font_family
             }
 
             var dragHandle: Config.DragHandle {
                 let defaultValue = Config.DragHandle.auto
-                guard let str = string(view?.drag_handle) else { return defaultValue }
+                guard let str = view?.drag_handle else { return defaultValue }
                 return Config.DragHandle(rawValue: str) ?? defaultValue
             }
 
             var macosWindowButtons: MacOSWindowButtons {
                 let defaultValue = MacOSWindowButtons.visible
-                guard let str = string(view?.macos_window_buttons) else { return defaultValue }
+                guard let str = view?.macos_window_buttons else { return defaultValue }
                 return MacOSWindowButtons(rawValue: str) ?? defaultValue
             }
 
             var macosTitlebarStyle: Config.MacOSTitlebarStyle {
                 let defaultValue = Config.MacOSTitlebarStyle.hidden
-                guard let str = string(view?.macos_titlebar_style) else { return defaultValue }
+                guard let str = view?.macos_titlebar_style else { return defaultValue }
                 return Config.MacOSTitlebarStyle(rawValue: str) ?? defaultValue
             }
 
             var macosTitlebarProxyIcon: MacOSTitlebarProxyIcon {
                 let defaultValue = MacOSTitlebarProxyIcon.visible
-                guard let str = string(view?.macos_titlebar_proxy_icon) else { return defaultValue }
+                guard let str = view?.macos_titlebar_proxy_icon else { return defaultValue }
                 return MacOSTitlebarProxyIcon(rawValue: str) ?? defaultValue
             }
 
             var macosDockDropBehavior: Config.MacDockDropBehavior {
                 let defaultValue = Config.MacDockDropBehavior.new_tab
-                guard let str = string(view?.macos_dock_drop_behavior) else { return defaultValue }
+                guard let str = view?.macos_dock_drop_behavior else { return defaultValue }
                 return Config.MacDockDropBehavior(rawValue: str) ?? defaultValue
             }
 
@@ -240,7 +236,7 @@ extension TerminalRuntime {
             }
 
             var macosHidden: Config.MacHidden {
-                guard let str = string(view?.macos_hidden) else { return .never }
+                guard let str = view?.macos_hidden else { return .never }
                 return Config.MacHidden(rawValue: str) ?? .never
             }
 
@@ -278,12 +274,12 @@ extension TerminalRuntime {
             }
 
             var quickTerminalPosition: QuickTerminalPosition {
-                guard let str = string(view?.quick_terminal_position) else { return .top }
+                guard let str = view?.quick_terminal_position else { return .top }
                 return QuickTerminalPosition(rawValue: str) ?? .top
             }
 
             var quickTerminalScreen: QuickTerminalScreen {
-                guard let str = string(view?.quick_terminal_screen) else { return .main }
+                guard let str = view?.quick_terminal_screen else { return .main }
                 return QuickTerminalScreen(fromTerminalConfig: str) ?? .main
             }
 
@@ -296,23 +292,23 @@ extension TerminalRuntime {
             }
 
             var quickTerminalSpaceBehavior: QuickTerminalSpaceBehavior {
-                guard let str = string(view?.quick_terminal_space_behavior) else { return .move }
+                guard let str = view?.quick_terminal_space_behavior else { return .move }
                 return QuickTerminalSpaceBehavior(fromTerminalConfig: str) ?? .move
             }
 
             var quickTerminalSize: QuickTerminalSize {
                 guard let view else { return QuickTerminalSize() }
-                return QuickTerminalSize(from: view.quick_terminal_size)
+                return view.quick_terminal_size
             }
 
             var resizeOverlay: Config.ResizeOverlay {
-                guard let str = string(view?.resize_overlay) else { return .after_first }
+                guard let str = view?.resize_overlay else { return .after_first }
                 return Config.ResizeOverlay(rawValue: str) ?? .after_first
             }
 
             var resizeOverlayPosition: Config.ResizeOverlayPosition {
                 let defaultValue = Config.ResizeOverlayPosition.center
-                guard let str = string(view?.resize_overlay_position) else { return defaultValue }
+                guard let str = view?.resize_overlay_position else { return defaultValue }
                 return Config.ResizeOverlayPosition(rawValue: str) ?? defaultValue
             }
 
@@ -338,7 +334,7 @@ extension TerminalRuntime {
 
             var macosShortcuts: Config.MacShortcuts {
                 let defaultValue = Config.MacShortcuts.ask
-                guard let str = string(view?.macos_shortcuts) else { return defaultValue }
+                guard let str = view?.macos_shortcuts else { return defaultValue }
                 return Config.MacShortcuts(rawValue: str) ?? defaultValue
             }
 
@@ -348,7 +344,7 @@ extension TerminalRuntime {
 
             var scrollbar: Config.Scrollbar {
                 let defaultValue = Config.Scrollbar.system
-                guard let str = string(view?.scrollbar) else { return defaultValue }
+                guard let str = view?.scrollbar else { return defaultValue }
                 return Config.Scrollbar(rawValue: str) ?? defaultValue
             }
 

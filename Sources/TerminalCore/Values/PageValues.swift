@@ -52,13 +52,6 @@ nonisolated public struct HistoryRawMapping {
     var length: Int = 0
 }
 
-nonisolated public struct HistoryNodeLayout {
-    var mapping_offset: Int = 0
-    var residency_offset: Int = 0
-    var ownership_offset: Int = 0
-    var pool_bytes: Int = 0
-}
-
 nonisolated public struct HistoryMemoryStats {
     var resident_pages: Int = 0
     var compressed_pages: Int = 0
@@ -71,13 +64,11 @@ nonisolated public struct HistoryMemoryStats {
 
 nonisolated public struct HistoryNodeStorage {
     var pools: HistoryPagePools = .init()
-    var layout: HistoryNodeLayout = .init()
     var advise: Bool = false
 }
 
 nonisolated public struct HistoryCompression {
     var pools: HistoryPagePools = .init()
-    var layout: HistoryNodeLayout = .init()
     var simulate_reclaim: Bool = false
     var allow_discard: (() -> Bool)! = nil
 }
@@ -128,14 +119,14 @@ nonisolated public struct ScreenPageLayout {
 }
 
 nonisolated public struct PagePosition {
-    var node: UnsafeMutablePointer<ScreenPageLinks>! = nil
+    var node: UnsafeMutablePointer<HistoryNodeRecord>! = nil
     var y: UInt16 = 0
     var x: UInt16 = 0
     var garbage: Bool = false
 }
 
 nonisolated public struct ScreenPageChunk {
-    var node: UnsafeMutablePointer<ScreenPageLinks>! = nil
+    var node: UnsafeMutablePointer<HistoryNodeRecord>! = nil
     var start: UInt16 = 0
     var end: UInt16 = 0
 }
@@ -225,10 +216,12 @@ nonisolated public struct PhysicalPageHeader {
 }
 
 nonisolated public struct HistoryNodeRecord {
-    var links: ScreenPageLinks = .init()
+    var prev: PageChain.Page?
+    var next: PageChain.Page?
+    var serial: UInt64 = 0
     var cold: HistoryCompressedBlock = .init()
     var header: PhysicalPageHeader = .init()
-    var owned: UInt8 = 0
+    var pooled = false
 }
 
 nonisolated public struct HistoryOptionalWord {
@@ -298,8 +291,8 @@ nonisolated public struct PageGridResize {
 
 nonisolated public struct HistoryEditDescriptor {
     var grid: UnsafeMutablePointer<ScreenGridStorage>! = nil
-    var source: UnsafeMutablePointer<ScreenPageLinks>! = nil
+    var source: UnsafeMutablePointer<HistoryNodeRecord>! = nil
     var storage: HistoryNodeStorage = .init()
-    var result: UnsafeMutablePointer<ScreenPageLinks>! = nil
+    var result: UnsafeMutablePointer<HistoryNodeRecord>! = nil
     var maximum_page_bytes: Int = 0
 }

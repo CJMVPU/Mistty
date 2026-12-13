@@ -12,13 +12,12 @@ nonisolated struct SessionCommandConfig {
     var processEnvironment: UnsafePointer<UnsafePointer<CChar>?>?
     var overrides = [LaunchVariable]()
     var surfaceEnvironment: [String: String] = [:]
-    var arguments: [SessionBytes] = []
-    var resources = SessionBytes()
-    var terminal = SessionBytes()
-    var binary = SessionBytes()
-    var version = SessionBytes()
-    var cwd = SessionBytes()
-    var expression = SessionBytes()
+    var command = LaunchCommand.unset
+    var resources: [UInt8]?
+    var terminal = [UInt8]()
+    var binary: [UInt8]?
+    var version = [UInt8]()
+    var cwd: [UInt8]?
     var shell: Int32 = 0
     var features: UInt8 = 0
     var blink = false
@@ -50,11 +49,10 @@ nonisolated struct SessionArguments {
     let expression: Bool
 
     init(_ request: SessionCommandConfig) {
-        if let shell = request.expression.value {
-            self.init(values: [shell], expression: true)
-        } else {
-            self.init(values: request.arguments.map { $0.value ?? [] },
-                      expression: false)
+        switch request.command {
+        case .unset: self.init(values: [Array("sh".utf8)], expression: true)
+        case .shell(let bytes): self.init(values: [bytes], expression: true)
+        case .direct(let words): self.init(values: words, expression: false)
         }
     }
 

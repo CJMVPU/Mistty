@@ -85,8 +85,7 @@ private nonisolated struct LiveEraseScreen: DisplayEraseScreen {
             let geometry = edit.geometry.pointee
             let pages = fields.history.grid.pointee
             let access = KittyDeleteAccess(images: images, tail: pages.pages.last,
-                cell: .init(width: geometry.width_px / UInt32(geometry.cols), height: geometry.height_px / UInt32(geometry.rows)),
-                dimensions: active.dimensions, rows: pages.rows, columns: pages.cols, terminal_columns: geometry.cols,
+                cell: .init(width: geometry.width_px / UInt32(geometry.cols), height: geometry.height_px / UInt32(geometry.rows)), rows: pages.rows, columns: pages.cols, terminal_columns: geometry.cols,
                 cursor_x: edit.cursor.pointee.x, cursor_y: edit.cursor.pointee.y)
             var command = KittyDeleteCommand()
             if visibleOnly { command.kind = UInt8(ascii: "a") }
@@ -106,7 +105,7 @@ private nonisolated struct LiveEraseScreen: DisplayEraseScreen {
             let images = storage.images
             if images.table.pointee.count > 0 {
                 let top = PagePosition(node: pages.pointee.pages.first!, y: 0, x: 0, garbage: false)
-                KittyPlacements(access: images).eraseHistory(origin: top, through: nil, dimensions: active.dimensions, historyRows: rows)
+                KittyPlacements(access: images).eraseHistory(origin: top, through: nil, historyRows: rows)
             }
         }
         fields.history.clearHistory()

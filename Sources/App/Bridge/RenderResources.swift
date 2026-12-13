@@ -1,9 +1,10 @@
+import Foundation
 import MachO
 
 nonisolated enum RenderResources {
     /// These two sections are linked from the pinned font files. Both fonts
     /// live for the lifetime of the process, including when settings reload.
-    static func fonts() -> FontResourcesRecord {
+    static let fonts: FontResources = {
         let image = #dsohandle.assumingMemoryBound(to: mach_header_64.self)
         var size: UInt = 0, symbolSize: UInt = 0
         guard let face = getsectiondata(image, "__TEXT", "__cg_defaultfont", &size),
@@ -60,10 +61,7 @@ nonisolated enum RenderResources {
             .init(first: 0x1fbd0, last: 0x1fbdf),
             .init(first: 0x1fbe0, last: 0x1fbef),
         ]
-        let buffer = UnsafeMutablePointer<FontRange>.allocate(capacity: ranges.count)
-        buffer.initialize(from: ranges, count: ranges.count)
-        return .init(bundled: UnsafePointer(face), symbols: UnsafePointer(symbols), bundled_len: Int(size),
-                     symbols_len: Int(symbolSize), sprites: UnsafePointer(buffer), sprite_count: ranges.count)
-    }
-
+        return FontResources(bundledData: Data(bytesNoCopy: face, count: Int(size), deallocator: .none),
+                             symbolsData: Data(bytesNoCopy: symbols, count: Int(symbolSize), deallocator: .none), sprites: ranges)
+    }()
 }

@@ -176,10 +176,10 @@ enum SearchRegression {
         let history = screen.scroll.history
         let storage = history.storage
         var compression = HistoryCompression(pools: storage.pools,
-            layout: storage.layout, simulate_reclaim: !storage.advise, allow_discard: nil)
-        _ = scanColdHistory(history.grid, using: &compression, dimensions: screen.scroll.access.pointee.dimensions, mode: 2)
+            simulate_reclaim: !storage.advise, allow_discard: nil)
+        _ = scanColdHistory(history.grid, using: &compression, mode: 2)
         func cold() -> Int {
-            HistoryPageResidency.stats(first: history.grid.pointee.pages.first, layout: storage.layout).compressed_pages
+            HistoryPageResidency.stats(first: history.grid.pointee.pages.first, poolBytes: storage.pools.buffers.item_size).compressed_pages
         }
         let before = cold()
         try check(before > 1, "Expected compressed scrollback")

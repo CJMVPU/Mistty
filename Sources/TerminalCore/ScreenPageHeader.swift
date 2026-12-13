@@ -31,9 +31,6 @@ nonisolated enum ScreenPageHeader {
                                        item_alignment: MemoryLayout<HistoryNodeRecord>.alignment)
         let buffers = HistoryPoolBinding(owner: record.pointer(to: \.pages.pool.pages.owner),
                                          item_size: poolBytes, item_alignment: ScreenPageMemory.pageSize)
-        let layout = HistoryNodeLayout(mapping_offset: MemoryLayout<HistoryNodeRecord>.offset(of: \.header.memory)!,
-                                        residency_offset: MemoryLayout<HistoryNodeRecord>.offset(of: \.cold)!,
-                                        ownership_offset: MemoryLayout<HistoryNodeRecord>.offset(of: \.owned)!, pool_bytes: poolBytes)
         let tag = record.pointee.pages.pool.vm_tag
         #if DEBUG || MISTTY_DEBUG_RESOURCES
         let clear = true
@@ -41,7 +38,7 @@ nonisolated enum ScreenPageHeader {
         let clear = tag == 0
         #endif
         let pools = HistoryPagePools(nodes: nodes, buffers: buffers, vm_tag: tag, vm_advice: tag != 0, clear_fresh: clear)
-        let storage = HistoryNodeStorage(pools: pools, layout: layout, advise: tag != 0)
+        let storage = HistoryNodeStorage(pools: pools, advise: tag != 0)
         return .init(grid: record.pointer(to: \.pages.grid), storage: storage, maximum_page_bytes: Int(UInt32.max))
     }
 

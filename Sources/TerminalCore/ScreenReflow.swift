@@ -117,7 +117,7 @@ nonisolated struct ReflowRow {
         writer.pointee.y += 1
         let row = writer.pointee.row + 1
         writer.pointee.row = row
-        writer.pointee.cell = (writer.pointee.memory + Int(UInt32(truncatingIfNeeded: row.pointee))).assumingMemoryBound(to: UInt64.self)
+        writer.pointee.cell = writer.pointee.memory.cells(for: row.pointee)
         writer.pointee.x = 0
         writer.pointee.pending = false
         return true

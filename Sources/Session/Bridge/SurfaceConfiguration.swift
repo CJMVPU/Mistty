@@ -6,8 +6,7 @@ extension TerminalRuntime {
         let settings: SessionIOConfiguration
         var grid = SessionGridDefaults()
         var policy = SessionPolicy()
-        var directory: UnsafePointer<UInt8>?
-        var directoryLength = 0
+        var directory: [UInt8]?
         var waitAfterCommand = false
     }
 
@@ -92,88 +91,55 @@ extension TerminalRuntime {
             return SessionWorker(command: command, input: input)
         }
 
-        /// Command and directory bytes are borrowed only while preparing the launch.
+        /// Keep direct argv and shell expressions distinct through session startup.
         func withLaunch<T>(initialSession: Bool, dark: Bool, defaults: SessionDefaults, id: UInt64,
                            _ body: (inout SessionLaunch, SessionWorker, LaunchCommand) -> T?) -> T? {
             var launch = SessionLaunch(settings: SessionIOConfiguration(defaults, dark: dark))
             launch.grid = defaults.grid
             launch.policy = defaults.policy
-            let firstCommand = initialSession && (defaults.initial_command.arguments != nil || defaults.initial_command.shell != nil)
+            let firstCommand = initialSession && defaults.initial_command != .unset
             // AppleScript and other explicit commands use shell mode and keep the terminal open.
             let shell = (command?.utf8.first ?? 0) == 0 ? nil : command
             var selected = firstCommand ? defaults.initial_command : defaults.command
             launch.waitAfterCommand = waitAfterCommand || shell != nil || defaults.wait_after_command
             launch.directory = defaults.directory
-            launch.directoryLength = defaults.directory_len
-            return workingDirectory.withCString { directory in
-                if let directory, let workingDirectory, FilePath(workingDirectory).isAbsolute {
-                    let fd = Darwin.open(directory, O_RDONLY | O_DIRECTORY | O_CLOEXEC)
-                    if fd >= 0 {
-                        Darwin.close(fd)
-                        launch.directory = UnsafeRawPointer(directory).assumingMemoryBound(to: UInt8.self)
-                        launch.directoryLength = strlen(directory)
-                    }
-                }
-                return (firstCommand ? nil : shell).withCString { expression in
-                    if let expression {
-                        selected = LaunchCommand(shell: expression, shell_len: strlen(expression), arguments: nil, count: 0)
-                    }
-                    guard let plan = makeCommand(selected, launch: launch, defaults: defaults, id: id),
-                          let io = makeIOWorker(defaults: defaults, command: plan) else { return nil }
-                    return body(&launch, io, selected)
+            if let workingDirectory, FilePath(workingDirectory).isAbsolute {
+                let fd = Darwin.open(workingDirectory, O_RDONLY | O_DIRECTORY | O_CLOEXEC)
+                if fd >= 0 {
+                    Darwin.close(fd)
+                    launch.directory = Array(workingDirectory.utf8.prefix { $0 != 0 })
                 }
             }
+            if !firstCommand, let shell { selected = .shell(Array(shell.utf8.prefix { $0 != 0 })) }
+            guard let plan = makeCommand(selected, launch: launch, defaults: defaults, id: id),
+                  let io = makeIOWorker(defaults: defaults, command: plan) else { return nil }
+            return body(&launch, io, selected)
         }
 
         private func makeCommand(_ command: LaunchCommand, launch: SessionLaunch,
                                  defaults: SessionDefaults, id: UInt64) -> SessionCommand? {
-            func bytes(_ value: LaunchArg) -> SessionBytes {
-                .init(bytes: value.bytes, count: value.count)
-            }
-            let arguments = UnsafeBufferPointer(start: command.arguments, count: command.count).map(bytes)
             var request = SessionCommandConfig()
             request.surfaceID = id
             request.processEnvironment = UnsafeRawPointer(environ).assumingMemoryBound(to: Optional<UnsafePointer<CChar>>.self)
-            request.terminal = bytes(defaults.term)
+            request.terminal = defaults.term
             request.shell = defaults.shell_integration
             request.features = defaults.shell_features
             request.blink = defaults.cursor_blink
-            request.cwd = .init(bytes: launch.directory, count: launch.directoryLength)
-            if let shell = command.shell {
-                request.expression = .init(bytes: UnsafeRawPointer(shell).assumingMemoryBound(to: UInt8.self), count: command.shell_len)
-            } else if command.arguments == nil {
-                let shell: StaticString = "sh"
-                request.expression = .init(bytes: shell.utf8Start, count: shell.utf8CodeUnitCount)
-            }
-            if let path = AppResources.pathBytes { request.resources = .init(bytes: path.baseAddress, count: path.count) }
-            func prepare(_ binary: UnsafePointer<CChar>?) -> SessionCommand? {
-                if let binary { request.binary = .init(bytes: UnsafeRawPointer(binary).assumingMemoryBound(to: UInt8.self), count: strlen(binary)) }
-                return NativeBuild.version.withCString { version in
-                    request.version = .init(bytes: UnsafeRawPointer(version).assumingMemoryBound(to: UInt8.self), count: strlen(version))
-                    request.arguments = arguments
-                    request.overrides = defaults.environment
-                    request.surfaceEnvironment = environmentVariables
-                    return try? SessionCommand(request)
-                }
-            }
-            if let binary = Bundle.main.executableURL?.resolvingSymlinksInPath().deletingLastPathComponent() {
-                return binary.withUnsafeFileSystemRepresentation(prepare)
-            }
-            return prepare(nil)
+            request.cwd = launch.directory
+            request.command = command
+            request.resources = AppResources.pathBytes.map { Array($0) }
+            request.binary = Bundle.main.executableURL?.resolvingSymlinksInPath().deletingLastPathComponent()
+                .withUnsafeFileSystemRepresentation { ConfigurationLaunch.bytes($0) }
+            request.version = Array(NativeBuild.version.utf8)
+            request.overrides = defaults.environment
+            request.surfaceEnvironment = environmentVariables
+            return try? SessionCommand(request)
         }
     }
 }
 
 nonisolated extension SessionPolicy {
-    /// A reload replaces the entire value. The transient pointers below never
-    /// outlive this event, even if a key binding closes its own pane.
     func mappedModifiers(_ mods: UInt16) -> UInt16 {
-        guard remaps.count != 0 else { return mods }
-        return withUnsafeBytes(of: remaps.sources) { sources in
-            withUnsafeBytes(of: remaps.targets) { targets in
-                mappedKeyModifiers(.init(sources: sources.bindMemory(to: UInt16.self).baseAddress,
-                                         targets: targets.bindMemory(to: UInt16.self).baseAddress, count: remaps.count), mods)
-            }
-        }
+        mappedKeyModifiers(remaps, mods)
     }
 }

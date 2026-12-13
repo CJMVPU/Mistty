@@ -59,7 +59,7 @@ nonisolated extension ActiveScrollFields {
 
     private func moved(_ origin: PagePosition, rows: UInt16, forward: Bool) -> PagePosition {
         var result = origin
-        let remainder = result.moveRows(UInt(rows), dimensions: access.pointee.dimensions, forward: forward)
+        let remainder = result.moveRows(UInt(rows), forward: forward)
         precondition(remainder == 0)
         return result
     }

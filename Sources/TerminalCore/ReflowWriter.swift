@@ -2,7 +2,7 @@
 // every destination pointer and cached ID before writing the next cell.
 nonisolated struct ReflowWriter {
     let node: PageChain.Page
-    let memory: UnsafeMutableRawPointer
+    let memory: HistoryRawMapping
     let rows: UnsafeMutablePointer<UInt16>
     let width: UInt16
     let capacity: UInt16
@@ -16,20 +16,19 @@ nonisolated struct ReflowWriter {
 
     init(node: PageChain.Page, header: UnsafeMutablePointer<PhysicalPageHeader>) {
         self.node = node
-        memory = header.pointee.memory.memory
+        memory = header.pointee.memory
         rows = header.pointer(to: \.size.rows)!
         width = header.pointee.size.cols
         capacity = header.pointee.capacity.rows
-        row = (memory + Int(header.pointee.rows)).assumingMemoryBound(to: UInt64.self)
-        cell = (memory + Int(UInt32(truncatingIfNeeded: row.pointee))).assumingMemoryBound(to: UInt64.self)
+        row = header.pointee.mutableRows
+        cell = memory.cells(for: row.pointee)
         total = Int(rows.pointee)
     }
 
     // Used immediately after binding to row zero in a fresh or enlarged page.
     mutating func position(x: UInt16, y: UInt16) {
         row += Int(y)
-        let offset = Int(UInt32(truncatingIfNeeded: row.pointee))
-        cell = (memory + offset).assumingMemoryBound(to: UInt64.self) + Int(x)
+        cell = memory.cells(for: row.pointee) + Int(x)
         self.x = x
         self.y = y
     }

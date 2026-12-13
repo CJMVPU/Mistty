@@ -3,7 +3,7 @@ import Synchronization
 // The screen embeds these two links in each page. Readers may follow them
 // directly, including iterators finishing a detached chain during reflow.
 nonisolated enum PageChain {
-    typealias Page = UnsafeMutablePointer<ScreenPageLinks>
+    typealias Page = UnsafeMutablePointer<HistoryNodeRecord>
     typealias Chain = UnsafeMutablePointer<ScreenPageChain>
 
     // Whole-chain replacement can install a separately built chain. Give every

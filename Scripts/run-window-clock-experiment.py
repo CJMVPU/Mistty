@@ -13,6 +13,7 @@ p.add_argument('app', type=Path)
 p.add_argument('directory', type=Path)
 p.add_argument('--samples', type=int, default=200)
 p.add_argument('--phases', help='Comma-separated phase names; default runs the full matrix')
+p.add_argument('--mixed-panes', type=int, choices=[4, 8], default=4, help='Visible panes in the mixed phase')
 p.add_argument('--drawables', type=int, choices=[2, 3], default=3)
 p.add_argument('--rate', choices=['max', 'system'], default='max', help='Request screen maximum, or use the production system-default rate policy')
 a = p.parse_args()
@@ -42,6 +43,7 @@ if nvim is None:
 values = dict(MISTTY_CONFIG_PATH=str(config), MISTTY_CLOCK_OUTPUT=str(root / 'result.json'),
               MISTTY_CLOCK_WORKLOAD=str(root / 'workload.py'),
               MISTTY_CLOCK_NVIM=nvim, MISTTY_CLOCK_SAMPLES=str(a.samples),
+              MISTTY_CLOCK_MIXED_PANES=str(a.mixed_panes),
               MISTTY_CLOCK_DRAWABLES=str(a.drawables), MISTTY_CLOCK_RATE=a.rate,
               MISTTY_USER_DEFAULTS_SUITE='clock-experiment-' + uuid.uuid4().hex)
 if a.phases:

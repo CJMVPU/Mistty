@@ -5,7 +5,6 @@ nonisolated struct ScreenGesture: GestureProvider {
     let view: SurfaceTextView
 
     var screens: TerminalScreens { grid.screens.pointee }
-    var dimensions: Int { view.pages.reader.pointee.dimensions }
 
     func track(_ pin: UnsafePointer<PagePosition>) -> PinSlot? {
         guard let slot = TrackedPins.create(&view.grid.pointee.tracked_pins) else { return nil }
@@ -20,8 +19,8 @@ nonisolated struct ScreenGesture: GestureProvider {
 
     var hit: PagePosition? {
         var pin = SurfaceTextRead(view: view).viewport
-        guard view.mouse_y < view.grid.pointee.rows, pin.moveRows(UInt(view.mouse_y), dimensions: dimensions, forward: true) == 0,
-              UInt(view.mouse_x) < PageDimensions(pin.node!, offset: dimensions).columns else { return nil }
+        guard view.mouse_y < view.grid.pointee.rows, pin.moveRows(UInt(view.mouse_y), forward: true) == 0,
+              UInt(view.mouse_x) < PageDimensions(pin.node!).columns else { return nil }
         pin.x = view.mouse_x
         return pin
     }

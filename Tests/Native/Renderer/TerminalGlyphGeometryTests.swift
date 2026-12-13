@@ -4,8 +4,7 @@ import Testing
 
 struct TerminalGlyphGeometryTests {
     @Test func vectorGlyphCoverageIsTrimmedAndIndependentOfScratchContents() throws {
-        let assets = NativeOptions.shared.catalog.fonts.pointee
-        let ranges = UnsafeBufferPointer(start: assets.sprites, count: assets.sprite_count)
+        let ranges = RenderResources.fonts.sprites
         var scalars = [TerminalDecoration.dotted.rawValue, TerminalDecoration.curly.rawValue]
         let atlas = try #require(TerminalGlyphAtlas(size: 1024, depth: 1))
         var metrics = FontCellMetrics()

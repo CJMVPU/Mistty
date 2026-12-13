@@ -45,7 +45,7 @@ enum EditingRegression {
         let grid = replay.grid.textView().grid.pointee
         for row in 0..<grid.total_rows {
             guard let first = PagePosition.locate(edge: grid.pages.first!, distance: UInt(row),
-                                                   fromEnd: false, dimensions: active.dimensions) else { throw ReplayError("missing row") }
+                                                   fromEnd: false) else { throw ReplayError("missing row") }
             let cells = active.location(first).cell
             for column in 0..<Int(grid.cols) {
                 let width = cells[column] & CellWord.wide
@@ -112,7 +112,7 @@ enum EditingRegression {
         let host = ScreenGesture(grid: replay.grid, view: view)
         var pin = SurfaceTextRead(view: view).viewport
         pin.x = 2
-        try check(pin.moveRows(2, dimensions: host.dimensions, forward: true) == 0, "active row")
+        try check(pin.moveRows(2, forward: true) == 0, "active row")
         guard let held = host.track(&pin) else { throw ReplayError("track failed") }
         defer { host.untrack(host.screens.active, held) }
         view.navigateViewport(.absolute, 1)
@@ -122,7 +122,7 @@ enum EditingRegression {
             replay.feed(Data((esc + sequence).utf8), chunk: chunk)
             let grid = view.grid.pointee
             func absolute(_ position: PagePosition) -> Int {
-                position.absoluteRow(last: grid.pages.last!, total: grid.total_rows, dimensions: host.dimensions)
+                position.absoluteRow(last: grid.pages.last!, total: grid.total_rows)
             }
             try check(grid.total_rows == count + increase && absolute(SurfaceTextRead(view: view).viewport) == 1, "pinned viewport")
             try check(absolute(held.pointee.coordinates) == grid.total_rows - 5 + offset && held.pointee.x == 2, "tracked pin")

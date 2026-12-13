@@ -1,96 +1,64 @@
 import OSLog
 
+/// Raw names preserve the diagnostics emitted by the CLI and saved settings.
+nonisolated enum OptionAssignment: String {
+    case success = "Success"
+    case invalidField = "InvalidField"
+    case valueRequired = "ValueRequired"
+    case invalidValue = "InvalidValue"
+    case invalidFormat = "InvalidFormat"
+    case missingUnit = "MissingUnit"
+    case tooManyArguments = "TooManyArguments"
+    case unclosedQuote = "UnclosedQuote"
+    case unfinishedEscape = "UnfinishedEscape"
+    case illegalEscape = "IllegalEscape"
+    case invalidString = "InvalidString"
+    case utf8CannotEncodeSurrogateHalf = "Utf8CannotEncodeSurrogateHalf"
+    case notImplemented = "NotImplemented"
+    case overflow = "Overflow"
+    case invalidAction = "InvalidAction"
+}
+
 nonisolated extension ConfigurationStorage {
     typealias InputBytes = UnsafeBufferPointer<UInt8>
 
-    static func diagnostics(_ config: OptionGeneration) -> UnsafeMutablePointer<ConfigDiagnostics> {
-        (config.bytes + NativeOptions.shared.layout.diagnostics).assumingMemoryBound(to: ConfigDiagnostics.self)
-    }
-
-    static func appendWarning(_ config: OptionGeneration, _ bytes: UnsafePointer<UInt8>?, _ count: Int) -> Bool {
-        var item = DiagnosticRecord()
-        item.detail = bytes.map { UnsafeRawPointer($0).assumingMemoryBound(to: CChar.self) }
-        item.detail_len = count
-        return diagnostics(config).pointee.append(item)
-    }
-
-    static var optionFields: UnsafeBufferPointer<ConfigField> {
-        .init(start: NativeOptions.shared.catalog.fields, count: NativeOptions.shared.catalog.count)
-    }
-
     static func assignOption(key: InputBytes, value: InputBytes?, line: Int, path: InputBytes?, into config: OptionGeneration,
-                             palette: UnsafePointer<ConfigPaletteTarget>? = nil) throws {
+                             isTheme: Bool = false) {
         if key.elementsEqual(RetiredSetting.cursorMode.utf8) { return }
-        let status = ConfigurationSchema.assign(key: key, value: value, fields: optionFields, palette: palette, config: config)
-        guard status != 0 else { return }
-        let failure: String = {
-            switch status {
-            case 1: "InvalidField"
-            case 2: "ValueRequired"
-            case 3: "InvalidValue"
-            case 4: "InvalidFormat"
-            case 5: "MissingUnit"
-            case 6: "TooManyArguments"
-            case 8: "UnclosedQuote"
-            case 9: "UnfinishedEscape"
-            case 10: "IllegalEscape"
-            case 11: "InvalidString"
-            case 12: "Utf8CannotEncodeSurrogateHalf"
-            case 13: "NotImplemented"
-            case 14: "Overflow"
-            case 15: "InvalidAction"
-            case 7: "OutOfMemory"
-            default: "Unexpected"
-            }
-        }()
-        if failure == "OutOfMemory" { throw ParseFailure(name: failure) }
+        let status = ConfigurationSchema.assign(key: key, value: value, isTheme: isTheme, config: config)
+        guard status != .success else { return }
         var message: [UInt8]
-        switch failure {
-        case "InvalidField": message = Array("unknown field".utf8)
-        case "ValueRequired", "InvalidValue":
-            if failure == "ValueRequired" {
+        switch status {
+        case .invalidField: message = Array("unknown field".utf8)
+        case .valueRequired, .invalidValue:
+            if status == .valueRequired {
                 message = Array("value required".utf8)
             } else {
                 message = Array("invalid value \"".utf8)
                 if let value { message.append(contentsOf: value) } else { message.append(contentsOf: "null".utf8) }
                 message.append(34)
             }
-            if let field = ConfigurationSchema.field(key, in: optionFields), field.input.suggest_choices {
+            if let field = ConfigurationSchema.field(key), field.input.suggest_choices {
                 message.append(contentsOf: ", valid values are: ".utf8)
-                for (index, name) in ConfigurationSchema.choices(field.input).enumerated() {
+                for (index, name) in field.input.choices.enumerated() {
                     if index > 0 { message.append(contentsOf: ", ".utf8) }
                     message.append(contentsOf: name)
                 }
             }
-        default: message = Array(("unknown error error." + failure).utf8)
+        default: message = Array(("unknown error error." + status.rawValue).utf8)
         }
-        try recordDiagnostic(on: config, key: key, message: message, path: path, line: line)
+        recordDiagnostic(on: config, key: key, message: message, path: path, line: line)
     }
 
-    static func recordDiagnostic(on config: OptionGeneration, key: InputBytes, message: [UInt8], path: InputBytes?, line: Int) throws {
-        var item = DiagnosticRecord()
-        item.key = key.baseAddress.map { UnsafeRawPointer($0).assumingMemoryBound(to: CChar.self) }
-        item.key_len = key.count
-        let stored = message.withUnsafeBytes { detail in
-            item.detail = detail.bindMemory(to: CChar.self).baseAddress
-            item.detail_len = detail.count
-            if let path, !path.isEmpty {
-                item.source = UnsafeRawPointer(path.baseAddress!).assumingMemoryBound(to: CChar.self)
-                item.source_len = path.count
-                item.location = 2
-                item.line = line
-            } else if path == nil, line > 0 {
-                item.location = 1
-                item.line = line
-                return "cli".withCString {
-                    item.source = $0
-                    item.source_len = 3
-                    return diagnostics(config).pointee.append(item)
-                }
-            }
-            return diagnostics(config).pointee.append(item)
+    static func recordDiagnostic(on config: OptionGeneration, key: InputBytes, message: [UInt8], path: InputBytes?, line: Int) {
+        var item = ConfigurationDiagnostic(key: Array(key), message: message)
+        if let path, !path.isEmpty {
+            item.origin = .file(Array(path))
+        } else if path == nil && line > 0 {
+            item.origin = .commandLine
         }
-        if !stored { throw ParseFailure(name: "OutOfMemory") }
+        item.line = line
+        config.diagnostics.append(item)
     }
 
     static func expandPaths(in config: OptionGeneration, base: InputBytes?) throws {
@@ -99,35 +67,39 @@ nonisolated extension ConfigurationStorage {
             defer { free(cwd) }
             return try expandPaths(in: config, base: .init(start: UnsafeRawPointer(cwd).assumingMemoryBound(to: UInt8.self), count: strlen(cwd)))
         }
-        let empty: StaticString = ""
-        let directoryBytes = base.baseAddress ?? empty.utf8Start
         config.replay.append(.directory, payload: base)
-        let fields = optionFields.filter { $0.input.kind == ConfigFieldKind.path || $0.input.kind == ConfigFieldKind.paths }
-        for field in fields.sorted(by: { $0.order < $1.order }) {
-            guard let paths = config.paths[field.order] else { continue }
-            let result = expandConfigurationPaths(paths, directoryBytes, base.count, diagnostics(config))
-            if result != 0 { throw ParseFailure(name: result < 0 ? "OutOfMemory" : ConfigurationFile.openError(result)) }
+        for field in NativeOptions.shared.paths {
+            let result = config.paths[field.order]?.expand(base) { bytes in
+                config.diagnostics.append(.init(message: bytes))
+            }
+            if let result, result != 0 { throw ParseFailure(name: ConfigurationFile.openError(result)) }
         }
     }
 
     static func loadText(_ bytes: InputBytes, path: InputBytes, into value: OptionGeneration) throws {
-        try parseText(bytes, fd: -1, path: path, into: value, palette: nil)
+        try parseText(bytes, fd: -1, path: path, into: value, isTheme: false)
         let base = path.lastIndex(of: 47).map { InputBytes(rebasing: path.prefix(max(1, $0))) }
         try expandPaths(in: value, base: base)
     }
 
     static func parseText(_ bytes: InputBytes, fd: Int32, path: InputBytes, into value: OptionGeneration,
-                          palette: UnsafePointer<ConfigPaletteTarget>?) throws {
-        var failure: Error?
-        let result = parseConfigurationInput(bytes, fd: fd, path: path, config: value, recordSource: palette == nil) { key, data, length, line in
-            do {
-                try assignOption(key: key, value: data.map { .init(start: $0, count: length) }, line: line, path: path, into: value, palette: palette)
-                return true
-            } catch { failure = error; return false }
+                          isTheme: Bool) throws {
+        if !isTheme {
+            if value.sources == nil { value.sources = ConfigurationSources() }
+            value.sources?.append(path: path, bytes: bytes)
+        }
+        let result = ConfigurationText.parse(bytes: bytes, fd: fd) { argument, line, equal in
+            let key = InputBytes(rebasing: argument[2..<(equal ?? argument.count)])
+            if !isTheme || !key.elementsEqual("palette".utf8) {
+                value.replay.append(.argument, payload: argument)
+            }
+            let option = equal.map { InputBytes(rebasing: argument[($0 + 1)...]) }
+            assignOption(key: key, value: option, line: line, path: path, into: value, isTheme: isTheme)
+            return true
         }
         switch result {
         case .complete: break
-        case .assignmentFailed: if let failure { throw failure }
+        case .assignmentFailed: throw ParseFailure(name: "InvalidSettingsSource")
         case .tooLong, .readFailed:
             let reason = result == .tooLong ? "configuration line too long" : "cannot read configuration file"
             Logger(subsystem: "com.cjmvpu.mistty", category: "config")
@@ -136,15 +108,13 @@ nonisolated extension ConfigurationStorage {
     }
 
     /// Keep recovery and include diagnostics through theme and appearance replays.
-    static func warn(_ bytes: [UInt8], on value: OptionGeneration, replay: Bool) throws {
-        try bytes.withUnsafeBufferPointer {
-            guard appendWarning(value, $0.baseAddress, $0.count) else { throw ParseFailure(name: "OutOfMemory") }
-            if replay { value.replay.append(.warning, payload: $0) }
-        }
+    static func warn(_ bytes: [UInt8], on value: OptionGeneration, replay: Bool) {
+        value.diagnostics.append(.init(message: bytes))
+        if replay { bytes.withUnsafeBufferPointer { value.replay.append(.warning, payload: $0) } }
     }
 
     static func loadIncludes(into value: OptionGeneration) throws {
-        let descriptor = optionFields.first { $0.input.kind == ConfigFieldKind.paths }!
+        let descriptor = NativeOptions.shared.paths.first { $0.input.kind == ConfigFieldKind.paths }!
         let start = value.replay.entries.count
         defer { value.replay.finishIncludes(start: start) }
         var failure: Error?
@@ -156,10 +126,10 @@ nonisolated extension ConfigurationStorage {
                 guard let includes = value.paths[descriptor.order] else { return nil }
                 guard includes.entries.indices.contains(index) else { return nil }
                 let entry = includes.entries[index]
-                return .init(path: Array(entry.bytes), optional: entry.optional)
+                return .init(path: entry.bytes, optional: entry.optional)
             } visit: { entry, bytes in
                 consume { try entry.path.withUnsafeBufferPointer { try loadText(bytes, path: $0, into: value) } }
-            } report: { message in consume { try warn(message, on: value, replay: true) } }
+            } report: { message in warn(message, on: value, replay: true); return true }
         } catch {
             if let failure { throw failure }
             let name: String = switch error {
@@ -178,10 +148,10 @@ nonisolated extension ConfigurationStorage {
         let overrides = SettingsOverrides(apply: { operation, key, value in
             do {
                 switch operation {
-                case .userKey: return ConfigurationSchema.field(key, in: optionFields) == nil ? 1 : 0
+                case .userKey: return ConfigurationSchema.field(key) == nil ? 1 : 0
                 case .scalar:
-                    if let error = ConfigurationSchema.scalarError(key, raw: value, fields: optionFields) {
-                        try warn(Array(key) + ": ".utf8 + error.name.utf8, on: config, replay: false)
+                    if let error = ConfigurationSchema.scalarError(key, raw: value) {
+                        warn(Array(key) + ": ".utf8 + error.name.utf8, on: config, replay: false)
                         return 1
                     }
                 case .load: try loadText(value, path: key, into: config)
@@ -221,22 +191,22 @@ nonisolated extension ConfigurationStorage {
                 }
             }
             // A rejected or partially written input must never mutate the caller's generation.
-            let candidate = try openGeneration(dark: false)
+            let candidate = openGeneration(dark: false)
             guard try populate(candidate) else { return false }
             for dark in [false, true] {
-                var temporary = try openGeneration(dark: dark)
+                var temporary = openGeneration(dark: dark)
                 guard try populate(temporary) else { return false }
                 try finalizeGeneration(&temporary)
-                if diagnostics(temporary).pointee.count != 0 { return false }
+                if !temporary.diagnostics.isEmpty { return false }
             }
             value = candidate
             return true
         }
         if try applyIfValid(SettingsPayload(record.current)) { return }
         if let previous = record.previous, try applyIfValid(SettingsPayload(previous)) {
-            try warn(Array("Invalid settings; using the previous successful settings.".utf8), on: value, replay: true)
+            warn(Array("Invalid settings; using the previous successful settings.".utf8), on: value, replay: true)
         } else {
-            try warn(Array("Invalid settings; using built-in defaults. Open Settings to repair.".utf8), on: value, replay: true)
+            warn(Array("Invalid settings; using built-in defaults. Open Settings to repair.".utf8), on: value, replay: true)
         }
     }
 }

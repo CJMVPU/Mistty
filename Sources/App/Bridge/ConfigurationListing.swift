@@ -15,8 +15,8 @@ nonisolated struct ConfigurationListing {
             let output = ConfigurationOutput(capacity: 4096) { try file.write(contentsOf: $0) }
             do {
                 try withExtendedLifetime((current, base)) {
-                    try SettingsValues(current.value, current.metadata).writeConfiguration(
-                        comparedTo: base.map { SettingsValues($0.value, $0.metadata) }, docs: descriptions, into: output)
+                    try SettingsValues(current.value).writeConfiguration(
+                        comparedTo: base.map { SettingsValues($0.value) }, docs: descriptions, into: output)
                 }
             } catch {
                 if paged { try? output.flush() }
@@ -27,10 +27,6 @@ nonisolated struct ConfigurationListing {
     }
 
     static func load(defaults: Bool) throws -> ConfigurationStorage {
-        var request = ConfigurationRequest()
-        request.input = defaults ? .bytes : .defaults
-        request.cli = !defaults
-        request.finalize = !defaults
-        return try ConfigurationStorage.compileStrict(&request)
+        try ConfigurationStorage.compileStrict(.init(input: defaults ? .empty : .defaults, cli: !defaults, finalize: !defaults))
     }
 }

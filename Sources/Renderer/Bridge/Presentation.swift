@@ -33,13 +33,13 @@ nonisolated final class PaneStyleUpdate {
     let trace: TerminalFrameTrace?
 
     init?(presentation: TerminalPresentation, host: UnsafeMutablePointer<SessionHost>, channel: SessionGrid, style: PaneStyleUpdate,
-          worker: TerminalRenderWorker, compression: Bool, traceDirectory: LaunchArg) {
+          worker: TerminalRenderWorker, compression: Bool, traceDirectory: [UInt8]?) {
         guard let device = MTLCreateSystemDefaultDevice(), device.hasUnifiedMemory,
               let grid = host.pointee.font else { return nil }
         presentation.publishFont(grid)
         gpu = PaneGPU(device: device, channel: channel)
         channel.images.wallpaper.configure(style.wallpaper)
-        trace = TerminalFrameTrace.open(directory: traceDirectory.bytes.map { .init(start: $0, count: traceDirectory.count) })
+        trace = traceDirectory?.withUnsafeBufferPointer { TerminalFrameTrace.open(directory: $0) }
         scene = TerminalPaneScene(gpu: gpu, presentation: presentation, trace: trace, style: style, grid: grid,
                                   geometry: host.pointee.status?.pointee.layout.geometry ?? .init())
         updates = PaneUpdateCycle(host: host, scene: scene, channel: channel, worker: worker, trace: trace,
@@ -57,7 +57,7 @@ nonisolated final class PaneStyleUpdate {
 
 @MainActor extension TerminalPresentation {
     func attachRenderer(host: UnsafeMutablePointer<SessionHost>, channel: SessionGrid, style: PaneStyleUpdate,
-                        worker: TerminalRenderWorker, compression: Bool, traceDirectory: LaunchArg) -> PaneUpdateCycle? {
+                        worker: TerminalRenderWorker, compression: Bool, traceDirectory: [UInt8]?) -> PaneUpdateCycle? {
         guard drawing == nil, let pane = PaneDrawing(presentation: self, host: host, channel: channel, style: style, worker: worker,
                                                      compression: compression, traceDirectory: traceDirectory) else { return nil }
         trace.withLock { $0 = pane.trace }

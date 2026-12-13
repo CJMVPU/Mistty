@@ -16,12 +16,7 @@ nonisolated struct HistoryTail {
     let serial: UnsafeMutablePointer<UInt64>
     let count: HistoryRowCount
     let byteLimit: Int
-    let dimensions: Int
     var appended: PageChain.Page?
-}
-
-nonisolated extension HistoryNodeStorage {
-    var dimensions: Int { layout.mapping_offset + MemoryLayout<PhysicalPageHeader>.offset(of: \.size)! }
 }
 
 // A height transaction may lend a prepared tail and retain detached pages in
@@ -118,8 +113,7 @@ nonisolated extension HistoryTail {
     }
 
     func fixViewport(afterRemoving count: Int) {
-        var view = ScreenViewport(chain: edges.chain.pointee, anchor: viewport, reader: nil,
-                                  dimensions: dimensions, total: edges.total.pointee, height: Int(edges.activeRows),
+        var view = ScreenViewport(chain: edges.chain.pointee, anchor: viewport, reader: nil, total: edges.total.pointee, height: Int(edges.activeRows),
                                   offset: viewportOffset?.pointee ?? 0, mode: modeStorage.pointee, cached: viewportOffset != nil)
         view.navigate(.removed, amount: UInt(count), target: nil)
         modeStorage.pointee = view.mode

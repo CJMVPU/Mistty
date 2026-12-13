@@ -105,28 +105,3 @@ nonisolated enum BindingTrigger {
         return PhysicalKey.bindingNames[String(validating: normalized, as: UTF8.self)!]
     }
 }
-
-/// The default names and their order are part of the executable. All generations
-/// share the immutable decoded triggers, including concurrent first use.
-nonisolated private final class DefaultBindingTriggers: @unchecked Sendable {
-    static let shared = DefaultBindingTriggers()
-    private let lock = NSLock()
-    private var decoded: [KeyTrigger]?
-
-    func fill(_ names: UnsafeBufferPointer<LaunchArg>, into output: UnsafeMutablePointer<KeyTrigger>) -> Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        if decoded == nil {
-            var values: [KeyTrigger] = []
-            values.reserveCapacity(names.count)
-            for name in names {
-                guard let parsed = BindingTrigger.read(.init(start: name.bytes, count: name.count)) else { return false }
-                values.append(parsed)
-            }
-            decoded = values
-        }
-        guard let decoded, decoded.count == names.count else { return false }
-        decoded.withUnsafeBufferPointer { output.update(from: $0.baseAddress!, count: $0.count) }
-        return true
-    }
-}

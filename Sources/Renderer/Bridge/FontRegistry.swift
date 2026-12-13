@@ -5,17 +5,18 @@ nonisolated func warmFontRegistry() {
     _ = CTFontCreateWithName("AppleColorEmoji" as CFString, 12, nil)
 }
 
-/// Borrowed static font bytes and the renderer's sorted sprite drawing ranges.
-nonisolated final class FontResources {
-    let assets: FontResourcesRecord
-    init(_ assets: FontResourcesRecord) { self.assets = assets }
+/// The Mach-O sections live for the process lifetime. Copies of this value
+/// share their backing data and the sorted sprite ranges.
+nonisolated struct FontResources: Sendable {
+    let bundledData: Data
+    let symbolsData: Data
+    let sprites: [FontRange]
 
-    var bundled: CTFont? { Self.embedded(assets.bundled, assets.bundled_len) }
-    var symbols: CTFont? { Self.embedded(assets.symbols, assets.symbols_len) }
+    var bundled: CTFont? { Self.embedded(bundledData) }
+    var symbols: CTFont? { Self.embedded(symbolsData) }
 
-    private static func embedded(_ bytes: UnsafePointer<UInt8>, _ length: Int) -> CTFont? {
-        guard let data = CFDataCreateWithBytesNoCopy(nil, bytes, length, kCFAllocatorNull),
-              let descriptor = CTFontManagerCreateFontDescriptorFromData(data) else { return nil }
+    private static func embedded(_ data: Data) -> CTFont? {
+        guard let descriptor = CTFontManagerCreateFontDescriptorFromData(data as CFData) else { return nil }
         return CTFontCreateWithFontDescriptor(descriptor, 12, nil)
     }
 }

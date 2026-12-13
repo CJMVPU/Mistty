@@ -9,7 +9,7 @@ enum AccessibilityRegression {
     private static func cell(_ grid: TerminalGrid, _ x: UInt16, _ y: Int) throws -> PagePosition {
         let view = grid.textView()
         var pin = PagePosition(node: view.grid.pointee.pages.first, y: 0, x: 0, garbage: false)
-        guard pin.moveRows(UInt(y), dimensions: view.pages.reader.pointee.dimensions, forward: true) == 0 else {
+        guard pin.moveRows(UInt(y), forward: true) == 0 else {
             throw ReplayError("No cell at \(x),\(y)")
         }
         pin.x = x

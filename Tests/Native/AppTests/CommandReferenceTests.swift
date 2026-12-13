@@ -34,10 +34,10 @@ struct CommandReferenceTests {
         let source = "window-width = 93\nbackground-blur = 12\nbackground-blur = glass\ntitle = New window\n"
         let handle = try #require(TerminalRuntime.ConfigHandle.load(data: Data(source.utf8), source: URL(fileURLWithPath: "/tmp/show-config")))
         let baseline = try ConfigurationListing.load(defaults: true)
-        let fields = SettingsValues(handle.value, handle.storage.metadata)
+        let fields = SettingsValues(handle.value)
         var bytes = Data()
         let output = ConfigurationOutput(capacity: 4096) { bytes.append($0) }
-        try fields.writeConfiguration(comparedTo: SettingsValues(baseline.value, baseline.metadata),
+        try fields.writeConfiguration(comparedTo: SettingsValues(baseline.value),
                                       docs: ["background-blur": "First\n\nSecond"], into: output)
         try output.flush()
         let text = try #require(String(data: bytes, encoding: .utf8))
@@ -56,7 +56,7 @@ struct CommandReferenceTests {
         keybind = modal/f2=text:α=β
         """
         let handle = try #require(TerminalRuntime.ConfigHandle.load(data: Data(source.utf8), source: URL(fileURLWithPath: "/tmp/keybind-listing")))
-        let values = SettingsValues(handle.value, handle.storage.metadata)
+        let values = SettingsValues(handle.value)
         let expected = "\nkeybind = ctrl+h>j=new_window\nkeybind = ctrl+h>k=close_window\n"
             + "\nkeybind = f1=undo\nkeybind = chain=redo\nkeybind = modal/f2=text:α=β\n"
         #expect(values.bindingListing(docs: true) == Data(expected.utf8))
@@ -81,24 +81,20 @@ struct CommandReferenceTests {
 
 extension CommandReferenceTests {
     @Test func processArgumentsKeepRawChildBytesAndDiagnosticPositions() throws {
-        var config = try ConfigurationStorage.openGeneration(dark: false)
+        var config = ConfigurationStorage.openGeneration(dark: false)
         let arguments: [[UInt8]] = ["mistty", "+ignored", "--font-size=19", "wrong", "-e", "", "+child", "--"].map { Array($0.utf8) } + [[0xff]]
         try apply(arguments: arguments, to: &config)
         defer { withExtendedLifetime(config) {} }
         let projection = ConfigurationStorage.project(config)
         #expect(projection.session.layout.points == 19)
-        let diagnostics = try #require(projection.metadata.diagnostics)
-        #expect(projection.metadata.count == 1 && diagnostics.pointee.line == 3)
-        let command = projection.session.initial_command
-        let words = UnsafeBufferPointer(start: command.arguments, count: command.count).map {
-            Array(UnsafeBufferPointer(start: $0.bytes, count: $0.count))
-        }
-        #expect(words == Array(arguments.dropFirst(5)))
+        let diagnostics = projection.metadata.diagnostics
+        #expect(diagnostics.count == 1 && diagnostics.first?.line == 3)
+        #expect(projection.session.initial_command == .direct(Array(arguments.dropFirst(5))))
     }
 
     @Test(arguments: [true, false])
     func argumentOverridesHaveTheirOwnFontAndReplayScope(keepDefaults: Bool) throws {
-        var config = try ConfigurationStorage.openGeneration(dark: false)
+        var config = ConfigurationStorage.openGeneration(dark: false)
         let source = Array("font-family = Old Family\nfont-size = 29\n".utf8)
         let path = Array("/tmp/mistty-option-test".utf8)
         try path.withUnsafeBufferPointer { path in
@@ -112,7 +108,7 @@ extension CommandReferenceTests {
         defer { withExtendedLifetime(config) {} }
         let projection = ConfigurationStorage.project(config)
         #expect((projection.session.layout.points == 29) == keepDefaults)
-        let families = try #require(SettingsValues(config, projection.metadata).formatted("font-family"))
+        let families = try #require(SettingsValues(config).formatted("font-family"))
         #expect(families.contains("First CLI") && families.contains("Second CLI"))
         #expect(!families.contains("Old Family"))
     }

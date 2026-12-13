@@ -6,7 +6,7 @@ private nonisolated enum HistoryMode: UInt8 {
 }
 
 private nonisolated struct ColdPages {
-    typealias Node = UnsafeMutablePointer<ScreenPageLinks>
+    typealias Node = UnsafeMutablePointer<HistoryNodeRecord>
     var current: Node
     let active: Node
     let viewportFirst: Node
@@ -57,7 +57,7 @@ private nonisolated struct HistoryPass {
             for _ in 0..<8 {
                 guard let page = cursor.next() else { break }
                 marker = page.serial
-                let result = HistoryPageResidency.compress(.init(page.node), using: context)
+                let result = HistoryPageResidency.compress(page.node, using: context)
                 if result == .alreadyCompressed { continue }
                 if result == .compressed { didCompress = true }
                 break
@@ -85,22 +85,21 @@ private nonisolated struct HistoryPass {
 /// Runs the full or incremental cold-history traversal directly on PageList's
 /// linked nodes. Full mode ignores previous progress. Drain mode finishes all
 /// bounded steps under the same synchronous borrow. No page contents are copied.
-nonisolated func scanColdHistory(_ grid: UnsafeMutablePointer<ScreenGridStorage>, using context: UnsafePointer<HistoryCompression>,
-                                 dimensions: Int, mode: UInt8) -> Bool {
+nonisolated func scanColdHistory(_ grid: UnsafeMutablePointer<ScreenGridStorage>, using context: UnsafePointer<HistoryCompression>, mode: UInt8) -> Bool {
     let state = grid.pointee
     let anchor = state.viewport_pin!.pointer(to: \.coordinates)!
-    let viewport = ScreenViewport(chain: state.pages, anchor: anchor, reader: nil, dimensions: dimensions,
+    let viewport = ScreenViewport(chain: state.pages, anchor: anchor, reader: nil,
                                   total: state.total_rows, height: Int(state.rows), offset: state.viewport_pin_row_offset.value,
                                   mode: state.viewport, cached: state.viewport_pin_row_offset.valid)
     let firstVisible = viewport.current
     var lastVisible = firstVisible
-    let remaining = lastVisible.moveRows(UInt(state.rows - 1), dimensions: dimensions, forward: true)
+    let remaining = lastVisible.moveRows(UInt(state.rows - 1), forward: true)
     precondition(remaining == 0)
     var pages = ColdPages(current: state.pages.first!, active: viewport.active.node!,
                           viewportFirst: firstVisible.node!, viewportLast: lastVisible.node!)
     var scan = state.page_compression
     if mode == HistoryMode.full.rawValue {
-        while let page = pages.next() { _ = HistoryPageResidency.compress(.init(page.node), using: context) }
+        while let page = pages.next() { _ = HistoryPageResidency.compress(page.node, using: context) }
         scan.flags = 0
         scan.last_serial = .init()
         scan.next_serial = 0

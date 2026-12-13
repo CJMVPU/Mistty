@@ -84,8 +84,6 @@ extension TerminalRuntime.Action {
 
     struct StartSearch {
         let needle: String?
-
-        init(needle: String?) { self.needle = needle }
     }
 
     enum PromptTitle {

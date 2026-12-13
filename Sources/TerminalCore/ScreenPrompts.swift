@@ -2,7 +2,6 @@
 // the current page's packed row headers are borrowed while scanning.
 nonisolated struct ScreenPrompts {
     let reader: UnsafePointer<ScreenPageReader>
-    private var dimensions: Int { reader.pointee.dimensions }
     private var page: PageChain.Page?
     private var rows: UnsafePointer<UInt64>?
 
@@ -20,7 +19,7 @@ nonisolated struct ScreenPrompts {
 
     private func adjacent(_ pin: PagePosition, forward: Bool) -> PagePosition? {
         var next = pin
-        return next.moveRows(1, dimensions: dimensions, forward: forward) == 0 ? next : nil
+        return next.moveRows(1, forward: forward) == 0 ? next : nil
     }
 
     private func atLimit(_ pin: PagePosition, _ limit: PagePosition?) -> Bool {
@@ -34,7 +33,7 @@ nonisolated struct ScreenPrompts {
         var current = start
         while var pin = current {
             if marker(pin) != .none { return pin }
-            let height = Int(PageDimensions(pin.node!, offset: dimensions).rows)
+            let height = Int(PageDimensions(pin.node!).rows)
             var end = forward ? height - 1 : 0
             if let limit, limit.node == pin.node && limit.x == pin.x,
                forward ? limit.y >= pin.y : limit.y <= pin.y { end = Int(limit.y) }

@@ -162,30 +162,22 @@ nonisolated public struct StyleTransfer {
     var bounds: PageReferenceBounds = .init()
 }
 
-nonisolated public struct ScreenPageLinks {
-    var prev: UnsafeMutablePointer<ScreenPageLinks>! = nil
-    var next: UnsafeMutablePointer<ScreenPageLinks>! = nil
-    var serial: UInt64 = 0
-}
-
 nonisolated public struct ScreenPageChain {
     var topology: UInt64 = 0
-    var first: UnsafeMutablePointer<ScreenPageLinks>! = nil
-    var last: UnsafeMutablePointer<ScreenPageLinks>! = nil
+    var first: UnsafeMutablePointer<HistoryNodeRecord>! = nil
+    var last: UnsafeMutablePointer<HistoryNodeRecord>! = nil
 }
 
 nonisolated public struct TerminalScrollImages {
     var placements: KittyPlacementAccess = .init()
-    var tail: UnsafePointer<UnsafeMutablePointer<ScreenPageLinks>?>! = nil
-    var dimensions: Int = 0
+    var tail: UnsafePointer<UnsafeMutablePointer<HistoryNodeRecord>?>! = nil
     var cell: KittyExtent = .init()
 }
 
 nonisolated public struct KittyDeleteAccess {
     var images: UnsafePointer<KittyImageStore>! = nil
-    var tail: UnsafeMutablePointer<ScreenPageLinks>! = nil
+    var tail: UnsafeMutablePointer<HistoryNodeRecord>! = nil
     var cell: KittyExtent = .init()
-    var dimensions: Int = 0
     var rows: UInt16 = 0
     var columns: UInt16 = 0
     var terminal_columns: UInt16 = 0
@@ -194,9 +186,6 @@ nonisolated public struct KittyDeleteAccess {
 }
 
 nonisolated public struct ScreenPageReader {
-    var header: Int = 0
-    var residency: Int = 0
-    var dimensions: Int = 0
     var advise: Bool = false
 }
 
@@ -208,7 +197,6 @@ nonisolated public struct ScreenViewport {
     var chain: ScreenPageChain = .init()
     var anchor: UnsafeMutablePointer<PagePosition>! = nil
     var reader: UnsafePointer<ScreenPageReader>! = nil
-    var dimensions: Int = 0
     var total: Int = 0
     var height: Int = 0
     var offset: Int = 0
@@ -249,13 +237,12 @@ nonisolated public struct TrackedSelection {
 
 nonisolated public struct ScreenClone {
     var store: UnsafeMutablePointer<TrackedPinStorage>! = nil
-    var first: UnsafeMutablePointer<ScreenPageLinks>! = nil
-    var last: UnsafeMutablePointer<ScreenPageLinks>! = nil
+    var first: UnsafeMutablePointer<HistoryNodeRecord>! = nil
+    var last: UnsafeMutablePointer<HistoryNodeRecord>! = nil
     var active: UnsafePointer<PagePosition>! = nil
     var source_start: UnsafePointer<PagePosition>! = nil
     var source_end: UnsafePointer<PagePosition>! = nil
     var source_top: UnsafePointer<PagePosition>! = nil
-    var dimensions: Int = 0
     var rectangle: Bool = false
 }
 
@@ -484,7 +471,7 @@ nonisolated public struct ScreenResizeFields {
     var cursor: UnsafeMutablePointer<ActiveCursorStorage>! = nil
     var access: UnsafePointer<ActiveCursorAccess>! = nil
     var saved: UnsafeMutablePointer<SavedCursorRegister>! = nil
-    var tail: UnsafePointer<UnsafeMutablePointer<ScreenPageLinks>?>! = nil
+    var tail: UnsafePointer<UnsafeMutablePointer<HistoryNodeRecord>?>! = nil
     var rows: UnsafePointer<UInt16>! = nil
     var cols: UnsafePointer<UInt16>! = nil
     var revision: UnsafeMutablePointer<UInt64>! = nil
@@ -571,22 +558,6 @@ nonisolated public struct RunSpan {
     var face: UInt16 = 0
 }
 
-nonisolated public struct DiagnosticRecord {
-    var key: UnsafePointer<CChar>! = nil
-    var detail: UnsafePointer<CChar>! = nil
-    var source: UnsafePointer<CChar>! = nil
-    var key_len: Int = 0
-    var detail_len: Int = 0
-    var source_len: Int = 0
-    var line: Int = 0
-    var location: UInt8 = 0
-}
-
-nonisolated public struct LaunchArg {
-    var bytes: UnsafePointer<UInt8>! = nil
-    var count: Int = 0
-}
-
 nonisolated public struct FrameScrollJournal {
     var serial: UInt64 = 0
     var epoch: UInt64 = 0
@@ -631,11 +602,10 @@ nonisolated public struct TerminalAllocation {
     var alignment: Int = 0
 }
 
-nonisolated public struct LaunchCommand {
-    var shell: UnsafePointer<CChar>! = nil
-    var shell_len: Int = 0
-    var arguments: UnsafePointer<LaunchArg>! = nil
-    var count: Int = 0
+nonisolated enum LaunchCommand: Equatable, Sendable {
+    case unset
+    case shell([UInt8])
+    case direct([[UInt8]])
 }
 
 nonisolated struct LaunchVariable: Equatable {

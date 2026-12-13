@@ -4,14 +4,14 @@ nonisolated enum ScreenSelection {
     enum Order: UInt8 { case forward, reverse, mirroredForward, mirroredReverse }
 
     static func normalize(
-        top: inout PagePosition, bottom: inout PagePosition, rectangle: Bool, dimensions: Int
+        top: inout PagePosition, bottom: inout PagePosition, rectangle: Bool
     ) -> Order {
         let reverse = isReversed(top, bottom)
         if reverse { swap(&top, &bottom) }
         guard rectangle, top.x > bottom.x else { return reverse ? .reverse : .forward }
         let right = top.x
-        top.x = min(bottom.x, UInt16(PageDimensions(top.node!, offset: dimensions).columns - 1))
-        bottom.x = min(right, UInt16(PageDimensions(bottom.node!, offset: dimensions).columns - 1))
+        top.x = min(bottom.x, UInt16(PageDimensions(top.node!).columns - 1))
+        bottom.x = min(right, UInt16(PageDimensions(bottom.node!).columns - 1))
         return reverse ? .mirroredReverse : .mirroredForward
     }
 

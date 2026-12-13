@@ -10,9 +10,6 @@ nonisolated final class TerminalGridResources: @unchecked Sendable {
 
     private init() {
         var reader = ActiveCursorAccess()
-        reader.reader.header = MemoryLayout<HistoryNodeRecord>.offset(of: \.header)!
-        reader.reader.residency = MemoryLayout<HistoryNodeRecord>.offset(of: \.cold)!
-        reader.reader.dimensions = MemoryLayout<HistoryNodeRecord>.offset(of: \.header.size)!
         reader.reader.advise = true
         let access = UnsafeMutablePointer<ActiveCursorAccess>.allocate(capacity: 1)
         access.initialize(to: reader)

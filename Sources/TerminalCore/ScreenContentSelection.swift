@@ -62,7 +62,7 @@ nonisolated struct ScreenContentSelection {
 
     private func adjacent(_ position: PagePosition, forward: Bool) -> PagePosition? {
         var next = position
-        return next.moveRows(1, dimensions: rows.dimensions, forward: forward) == 0 ? next : nil
+        return next.moveRows(1, forward: forward) == 0 ? next : nil
     }
 
     // The old cell iterator bounds the final row. Some uses additionally
@@ -86,7 +86,7 @@ nonisolated struct ScreenContentSelection {
             }
             guard !lastRow, let next = adjacent(current, forward: forward) else { return nil }
             current = next
-            first = forward ? 0 : Int(PageDimensions(next.node!, offset: rows.dimensions).columns) - 1
+            first = forward ? 0 : Int(PageDimensions(next.node!).columns) - 1
         }
     }
 
@@ -193,7 +193,7 @@ nonisolated struct ScreenContentSelection {
         while var candidate = find(current, end, forward: forward, where: { ContentRow.scalar($0) != 0 || ContentRow.width($0) >= 2 }) {
             if let span = word(at: candidate) { return span }
             if candidate.node == end.node && candidate.y == end.y && candidate.x == end.x { break }
-            guard candidate.wrap(1, dimensions: rows.dimensions, forward: forward) else { break }
+            guard candidate.wrap(1, forward: forward) else { break }
             current = candidate
         }
         return nil
@@ -201,13 +201,13 @@ nonisolated struct ScreenContentSelection {
 
     private var bottom: PagePosition {
         let page = query.chain.last!
-        let size = PageDimensions(page, offset: rows.dimensions)
+        let size = PageDimensions(page)
         return PagePosition(node: page, y: UInt16(size.rows - 1), x: UInt16(size.columns - 1), garbage: false)
     }
 
     private func beforePrompt(_ prompt: PagePosition) -> PagePosition? {
         guard let prior = adjacent(prompt, forward: false) else { return nil }
-        return column(prior, Int(PageDimensions(prior.node!, offset: rows.dimensions).columns) - 1)
+        return column(prior, Int(PageDimensions(prior.node!).columns) - 1)
     }
 
     private mutating func output(at pin: PagePosition) -> Span? {
@@ -233,7 +233,7 @@ nonisolated struct ScreenContentSelection {
             start.x = 0
             guard var boundary = find(pin, end, forward: true, where: { ContentRow.semantic($0) == .output }) else { return (start, end) }
             if boundary.node == pin.node && boundary.y == pin.y && boundary.x == pin.x { return (start, pin) }
-            _ = boundary.wrap(1, dimensions: rows.dimensions, forward: false)
+            _ = boundary.wrap(1, forward: false)
             return (start, boundary)
         }
         let start: PagePosition?

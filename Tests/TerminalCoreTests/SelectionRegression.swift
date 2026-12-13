@@ -35,7 +35,7 @@ enum SelectionRegression {
             var end = try hit(host, UInt16(dx), dr)
             let pixels = DragPixels(clickX: floor(x * 10) + 5, dragX: floor(dx * 10) + 5,
                                     columns: 10, cellWidth: 10, paddingLeft: 5, rectangle: rectangle)
-            let selected = pixels.select(start: &start, end: &end, dimensions: host.dimensions)
+            let selected = pixels.select(start: &start, end: &end)
             try check(selected == (expected != nil), "Selection threshold \(x),\(row) to \(dx),\(dr)")
             if let expected {
                 try check((start.x, start.y, end.x, end.y) == expected, "Drag \(x),\(row) to \(dx),\(dr) rect \(rectangle)")
@@ -82,7 +82,7 @@ enum SelectionRegression {
             var start = try hit(host, 0, 0)
             var end = try hit(host, 9, 1)
             let pixels = DragPixels(clickX: -.infinity, dragX: .infinity, columns: cols, cellWidth: width)
-            let selected = pixels.select(start: &start, end: &end, dimensions: host.dimensions)
+            let selected = pixels.select(start: &start, end: &end)
             try check(selected == expected, "Clamped geometry \(cols) x \(width)")
         }
     }
@@ -178,7 +178,6 @@ enum SelectionRegression {
         let host: ScreenGesture
         init(_ host: ScreenGesture) { self.host = host }
         var screens: TerminalScreens { host.screens }
-        var dimensions: Int { host.dimensions }
         var released: [UnsafeMutablePointer<ScreenRecord>] = []
         func track(_ pin: UnsafePointer<PagePosition>) -> PinSlot? { nil }
         func untrack(_ screen: UnsafeMutablePointer<ScreenRecord>, _ pin: PinSlot) {

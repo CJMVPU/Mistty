@@ -11,27 +11,20 @@ nonisolated extension ConfigKeyRemaps {
         }
     }
     var rows: [Row] {
-        withUnsafeBytes(of: sources) { sources in
-            withUnsafeBytes(of: targets) { targets in
-                let from = sources.bindMemory(to: UInt16.self), to = targets.bindMemory(to: UInt16.self)
-                return (0..<count).map { .init(source: from[$0], target: to[$0]) }
-            }
-        }
+        (0..<count).map { .init(source: sources[$0], target: targets[$0]) }
     }
+
     private mutating func store(_ rows: [Row]) {
-        withUnsafeMutableBytes(of: &sources) { bytes in
-            let values = bytes.bindMemory(to: UInt16.self)
-            for (i, row) in rows.enumerated() { values[i] = row.source }
-        }
-        withUnsafeMutableBytes(of: &targets) { bytes in
-            let values = bytes.bindMemory(to: UInt16.self)
-            for (i, row) in rows.enumerated() { values[i] = row.target }
+        precondition(rows.count <= sources.count)
+        for (index, row) in rows.enumerated() {
+            sources[index] = row.source
+            targets[index] = row.target
         }
         count = rows.count
     }
 
-    mutating func assign(_ bytes: UnsafeBufferPointer<UInt8>) -> Int32 {
-        guard let equal = bytes.firstIndex(of: 61) else { return 1 }
+    mutating func assign(_ bytes: UnsafeBufferPointer<UInt8>) -> OptionAssignment {
+        guard let equal = bytes.firstIndex(of: 61) else { return .invalidValue }
         func modifier(_ bytes: Slice<UnsafeBufferPointer<UInt8>>) -> (key: UInt16, right: Bool?)? {
             let separator = bytes.firstIndex(of: 95)
             var right: Bool?
@@ -43,7 +36,7 @@ nonisolated extension ConfigKeyRemaps {
             guard let bit = BindingTrigger.standardModifier(String(validating: name, as: UTF8.self)) else { return nil }
             return (bit, right)
         }
-        guard let from = modifier(bytes[..<equal]), let to = modifier(bytes[(equal + 1)...]) else { return 2 }
+        guard let from = modifier(bytes[..<equal]), let to = modifier(bytes[(equal + 1)...]) else { return .invalidValue }
         let target = to.key | (to.right == true ? to.key << 6 : 0)
         var next = rows
         for side in from.right.map({ [$0] }) ?? [false, true] {
@@ -52,7 +45,7 @@ nonisolated extension ConfigKeyRemaps {
             if let index = next.firstIndex(where: { $0.source == source }) { next[index] = row } else { next.append(row) }
         }
         store(next)
-        return 0
+        return .success
     }
 
     mutating func order() {

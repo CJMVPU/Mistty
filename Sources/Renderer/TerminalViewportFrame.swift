@@ -27,7 +27,6 @@ nonisolated final class TerminalViewportFrame {
         let view = read.view
         let pages = view.grid.pointee
         let reader = view.pages.reader.pointee
-        let dimensions = reader.dimensions
         var pin = read.viewport
         origin = .init(pin)
         let dirty = TerminalGridFlags.clear | TerminalGridFlags.preedit | TerminalGridFlags.reverseColors | TerminalGridFlags.palette
@@ -58,7 +57,7 @@ nonisolated final class TerminalViewportFrame {
         visible = grid.modes.pointee.enabled(.cursorVisible)
         password = state.pointee.password_input
         func absolute(_ position: PagePosition) -> Int {
-            position.absoluteRow(last: pages.pages.last!, total: pages.total_rows, dimensions: dimensions)
+            position.absoluteRow(last: pages.pages.last!, total: pages.total_rows)
         }
         let height = Int(identity.rows)
         let top: Int = switch ScreenViewport.Mode(rawValue: pages.viewport)! {
@@ -86,7 +85,7 @@ nonisolated final class TerminalViewportFrame {
         for index in 0..<height {
             if index > 0 {
                 let node = pin.node
-                precondition(pin.moveRows(1, dimensions: dimensions, forward: true) == 0)
+                precondition(pin.moveRows(1, forward: true) == 0)
                 if node != pin.node {
                     page = reader.page(pin.node!)
                     pageDirty = page.pointee.dirty

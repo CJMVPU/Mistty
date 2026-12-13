@@ -8,8 +8,8 @@ nonisolated struct ConfigurationInitialInputs {
     }
     private(set) var rows = [Row]()
 
-    mutating func assign(_ input: UnsafeBufferPointer<UInt8>) -> Int32 {
-        if input.isEmpty { rows.removeAll(); return 0 }
+    mutating func assign(_ input: UnsafeBufferPointer<UInt8>) -> OptionAssignment {
+        if input.isEmpty { rows.removeAll(); return .success }
         let colon = input.firstIndex(of: 58) ?? input.count
         let tag = input[ConfigurationFields(bytes: input).trim(0..<colon)]
         let path = tag.elementsEqual("path".utf8)
@@ -20,11 +20,11 @@ nonisolated struct ConfigurationInitialInputs {
             do {
                 decoded = try ConfigurationFields(bytes: .init(rebasing: literal)).literalBytes()
             } catch ConfigurationFields.Failure.invalid {
-                return 12
-            } catch { return 11 }
+                return .utf8CannotEncodeSurrogateHalf
+            } catch { return .invalidString }
         }
         rows.append(.init(spelling: spelling, input: .init(path: path, bytes: decoded)))
-        return 0
+        return .success
     }
 }
 
@@ -32,8 +32,8 @@ nonisolated struct ConfigBoundaries: Equatable {
     private static let defaults = "\0 \t'\"│`|:;,()[]{}<>$，。；：！？、（）【】「」『』《》〈〉“”‘’　".unicodeScalars.map(\.value)
     private(set) var values = defaults
 
-    mutating func assign(_ input: UnsafeBufferPointer<UInt8>) -> Int32 {
-        if input.isEmpty { values = Self.defaults; return 0 }
+    mutating func assign(_ input: UnsafeBufferPointer<UInt8>) -> OptionAssignment {
+        if input.isEmpty { values = Self.defaults; return .success }
         var reader = ConfigurationFields(bytes: input)
         var result: [UInt32] = [0]
         do {
@@ -41,16 +41,16 @@ nonisolated struct ConfigBoundaries: Equatable {
                 let begin = reader.index
                 while reader.index < input.count && input[reader.index] != 92 { reader.index += 1 }
                 if begin != reader.index {
-                    guard let text = String(validating: input[begin..<reader.index], as: UTF8.self) else { return 3 }
+                    guard let text = String(validating: input[begin..<reader.index], as: UTF8.self) else { return .invalidValue }
                     result.append(contentsOf: text.unicodeScalars.map(\.value))
                 }
                 if reader.index == input.count { break }
                 reader.index += 1
                 result.append(try reader.escape(limit: input.count).0)
             }
-        } catch { return 3 }
+        } catch { return .invalidValue }
         values = result
-        return 0
+        return .success
     }
 
     func formatted(limit: Int = 4096) -> [UInt8] {

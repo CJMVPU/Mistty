@@ -53,17 +53,15 @@ nonisolated extension ActiveScreenCursor {
         // Include the cursor row on each side when comparing their managed storage.
         var target = original
         if PageStoreLayout(upper).regions.total < PageStoreLayout(lower).regions.total {
-            if target.moveRows(1, dimensions: dimensions, forward: true) != 0 { target = original }
+            if target.moveRows(1, forward: true) != 0 { target = original }
         }
         return adjustPage(.split, at: target)
     }
 
     private func internStyle(rendition: UInt32 = 0, undo: UnsafeMutableRawPointer? = nil, addOnly: Bool = false) -> Int32 {
         let header = page(pin)
-        let base = header.pointee.memory.memory!
         let styles = header.pointee.styles
-        let storage = PageReferenceStorage(table: (base + Int(styles.table)).assumingMemoryBound(to: UInt16.self),
-                                           items: base + Int(styles.items))
+        let storage = header.pointee.memory.references(table: styles.table, items: styles.items)
         let bounds = PageReferenceBounds(capacity: UInt16(styles.layout.cap), mask: styles.layout.table_mask)
         let key = UnsafeMutableRawPointer(cursor.pointer(to: \.style)!)
         if addOnly { return addPageStyle(storage, &header.pointee.styles.ledger, bounds, key, 0) }

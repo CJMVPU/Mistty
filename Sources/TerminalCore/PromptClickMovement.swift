@@ -24,7 +24,7 @@ nonisolated extension ScreenContentRows {
             }
             if forward && !data.wraps { return onInput ? count + 1 : count }
             if targetRow || (!forward && !data.continuesWrap) { break }
-            guard position.moveRows(1, dimensions: dimensions, forward: forward) == 0 else { break }
+            guard position.moveRows(1, forward: forward) == 0 else { break }
             firstRow = false
         }
         return count

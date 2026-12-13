@@ -305,9 +305,3 @@ nonisolated public struct PointerReport {
     var tracking: UInt8 = 0
     var format: UInt8 = 0
 }
-
-nonisolated public struct KeyRemaps {
-    var sources: UnsafePointer<UInt16>! = nil
-    var targets: UnsafePointer<UInt16>! = nil
-    var count: Int = 0
-}

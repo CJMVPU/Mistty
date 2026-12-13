@@ -28,7 +28,9 @@ import QuartzCore
             let selected = ProcessInfo.processInfo.misttyVariable("CLOCK_PHASES")?.split(separator: ",").map(String.init) ?? phases
             guard !selected.isEmpty, selected.allSatisfy(phases.contains) else { throw Failure.progress("unknown phase") }
             for name in selected {
-                let paneCount = name == "mixed" ? 4 : 1
+                let mixedPanes = Int(ProcessInfo.processInfo.misttyVariable("CLOCK_MIXED_PANES") ?? "4")
+                guard let mixedPanes, [4, 8].contains(mixedPanes) else { throw Failure.progress("invalid mixed pane count") }
+                let paneCount = name == "mixed" ? mixedPanes : 1
                 let window = NSWindow(contentRect: CGRect(x: 100, y: 100, width: 800, height: 480),
                     styleMask: [.titled, .closable], backing: .buffered, defer: false)
                 window.title = "Mistty clock experiment: \(name)"
@@ -77,6 +79,7 @@ import QuartzCore
                 phaseID += 1
                 let before = worker.statistics
                 target.traceCompositor(stage: 13, sequence: phaseID, time: CACurrentMediaTime(), prediction: 1)
+                let cpuStart = clock_gettime_nsec_np(CLOCK_PROCESS_CPUTIME_ID)
                 let start = CACurrentMediaTime()
                 var inputCount = 0
                 if name == "idle" {
@@ -125,8 +128,11 @@ import QuartzCore
                 target.traceCompositor(stage: 13, sequence: phaseID, time: CACurrentMediaTime(), prediction: 0)
                 guard !focusLost else { throw Failure.foreground }
                 measuring = false
+                let end = CACurrentMediaTime()
+                let cpu = Double(clock_gettime_nsec_np(CLOCK_PROCESS_CPUTIME_ID) - cpuStart) / 1e9
                 let after = worker.statistics
-                results.append(["id": phaseID, "name": name, "start": start, "end": CACurrentMediaTime(),
+                results.append(["id": phaseID, "name": name, "start": start, "end": end,
+                    "processCPUSeconds": cpu, "processCPUPercent": 100 * cpu / (end - start),
                     "inputs": inputCount, "panes": paneCount, "active": NSApp.isActive, "key": window.isKeyWindow,
                     "submitted": after.submitted - before.submitted, "displayed": after.displayed - before.displayed,
                     "failed": after.failed - before.failed, "screenMaxFPS": window.screen?.maximumFramesPerSecond ?? 0])

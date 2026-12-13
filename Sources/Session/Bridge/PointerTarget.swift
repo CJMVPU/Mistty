@@ -48,8 +48,8 @@ nonisolated struct PointerTarget {
             let row = ((mapped - top) / height).rounded(.down) + Double(frame.viewport)
             guard row >= 0, row < Double(view.grid.pointee.total_rows),
                   var hit = PagePosition.locate(edge: view.grid.pointee.pages.first!, distance: UInt(row),
-                                                fromEnd: false, dimensions: target.dimensions),
-                  UInt(view.mouse_x) < PageDimensions(hit.node!, offset: target.dimensions).columns else { pin = nil; return }
+                                                fromEnd: false),
+                  UInt(view.mouse_x) < PageDimensions(hit.node!).columns else { pin = nil; return }
             hit.x = view.mouse_x
             pin = hit
         }

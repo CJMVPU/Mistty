@@ -72,8 +72,7 @@ nonisolated struct SurfaceGridInput: TerminalWheel.Target {
         case .top: row = 0
         case .pin:
             if grid.pointee.viewport_pin_row_offset.valid { row = grid.pointee.viewport_pin_row_offset.value } else {
-                row = grid.pointee.viewport_pin.pointee.coordinates.absoluteRow(last: grid.pointee.pages.last!, total: grid.pointee.total_rows,
-                                                                                 dimensions: view.pages.reader.pointee.dimensions)
+                row = grid.pointee.viewport_pin.pointee.coordinates.absoluteRow(last: grid.pointee.pages.last!, total: grid.pointee.total_rows)
                 grid.pointee.viewport_pin_row_offset = .init(value: row, valid: true)
             }
         }

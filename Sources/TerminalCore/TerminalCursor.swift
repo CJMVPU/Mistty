@@ -201,7 +201,7 @@ nonisolated extension ActiveScreenCursor {
         let pin = cursor.pointee.page_pin.pointee.coordinates
         let header = page(pin)
         if pin.y >= grid.y, header.pointee.size.rows - pin.y >= grid.rows - grid.y {
-            let rows = (header.pointee.memory.memory! + Int(header.pointee.rows)).assumingMemoryBound(to: UInt64.self)
+            let rows = header.pointee.mutableRows
             move(to: TerminalCursor.reverseOnPage(grid: grid, region: region, modes: flags, count: count, rows: rows + Int(pin.y - grid.y)))
             return
         }

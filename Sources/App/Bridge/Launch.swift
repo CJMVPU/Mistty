@@ -104,7 +104,7 @@ extension TerminalRuntime.Launch {
                 }
                 let storage = try ConfigurationListing.load(defaults: defaults)
                 return try withExtendedLifetime(storage) {
-                    try SettingsValues(storage.value, storage.metadata).writeBindingListing(docs: docs) {
+                    try SettingsValues(storage.value).writeBindingListing(docs: docs) {
                         try FileHandle.standardOutput.write(contentsOf: $0)
                     }
                     return 0
@@ -213,29 +213,25 @@ extension TerminalRuntime.Launch {
         let resolved = path.flatMap { realpath($0, nil) }
         defer { free(resolved) }
         if path != nil && resolved == nil { return 1 }
-        var request = ConfigurationRequest()
-        request.path = resolved.map { UnsafePointer($0) }
-        request.input = resolved == nil ? .defaults : .file
-        request.cli = resolved == nil
-        request.finalize = true
-        let storage = try ConfigurationStorage.compileStrict(&request)
+        let input = ConfigurationLaunch.bytes(resolved).map(ConfigurationRequest.Input.file) ?? .defaults
+        let storage = try ConfigurationStorage.compileStrict(.init(input: input, cli: resolved == nil, finalize: true))
         return try withExtendedLifetime(storage) {
             let meta = storage.metadata
-            let diagnostics = UnsafeBufferPointer(start: meta.diagnostics, count: meta.count)
+            let diagnostics = meta.diagnostics
             guard !diagnostics.isEmpty else { return 0 }
             var output = Data()
             for diagnostic in diagnostics {
-                if let source = diagnostic.source {
-                    output.append(contentsOf: UnsafeRawBufferPointer(start: source, count: diagnostic.source_len))
+                if let source = diagnostic.origin.bytes {
+                    output.append(contentsOf: source)
                     output.append(contentsOf: ":\(diagnostic.line):".utf8)
                 }
-                if diagnostic.key_len > 0 {
-                    output.append(contentsOf: UnsafeRawBufferPointer(start: diagnostic.key, count: diagnostic.key_len))
+                if !diagnostic.key.isEmpty {
+                    output.append(contentsOf: diagnostic.key)
                     output.append(contentsOf: ": ".utf8)
-                } else if diagnostic.location != 0 {
+                } else if diagnostic.origin.bytes != nil {
                     output.append(32)
                 }
-                output.append(contentsOf: UnsafeRawBufferPointer(start: diagnostic.detail, count: diagnostic.detail_len))
+                output.append(contentsOf: diagnostic.message)
                 output.append(10)
             }
             try FileHandle.standardOutput.write(contentsOf: output)

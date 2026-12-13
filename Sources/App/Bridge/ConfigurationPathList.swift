@@ -1,17 +1,13 @@
 import Darwin
-import Foundation
 
-/// Paths own their original filesystem bytes. Immutable entries may be shared by
-/// clones, with a stable nul-terminated borrow for the renderer and include reader.
-nonisolated final class ConfigurationPathList {
-    struct Entry {
-        let storage: NSData
+/// Keep filesystem bytes verbatim. Only POSIX calls need a terminator.
+nonisolated struct ConfigurationPathList: Equatable {
+    struct Entry: Equatable {
+        let bytes: [UInt8]
         let optional: Bool
-        var bytes: UnsafeBufferPointer<UInt8> {
-            .init(start: storage.bytes.assumingMemoryBound(to: UInt8.self), count: storage.length - 1)
-        }
+
         init(_ bytes: some Collection<UInt8>, optional: Bool) {
-            storage = Data(Array(bytes) + [0]) as NSData
+            self.bytes = Array(bytes)
             self.optional = optional
         }
     }
@@ -26,7 +22,7 @@ nonisolated final class ConfigurationPathList {
         if path.count >= 2, path.first == 34, path.last == 34 { path = path.dropFirst().dropLast() }
         guard !path.isEmpty else { return }
         let entry = Entry(path, optional: optional)
-        if multiple, let slot { slot.entries.append(entry) } else { slot = ConfigurationPathList([entry]) }
+        if multiple, slot != nil { slot?.entries.append(entry) } else { slot = ConfigurationPathList([entry]) }
     }
 
     static func lexical(_ bytes: [UInt8]) -> [UInt8] {
@@ -38,13 +34,14 @@ nonisolated final class ConfigurationPathList {
         return [47] + parts.joined(separator: [47])
     }
 
-    private static func resolve(_ path: UnsafeBufferPointer<UInt8>, relativeTo directory: Int32) -> ([UInt8]?, Int32) {
+    private static func resolve(_ path: [UInt8], relativeTo directory: Int32) -> ([UInt8]?, Int32) {
         guard !path.contains(0) else { return (nil, EINVAL) }
         guard path.count < Int(PATH_MAX) else { return (nil, ENAMETOOLONG) }
-        // Entries are nul-terminated and immutable for the duration of this borrow.
-        let pointer = UnsafeRawPointer(path.baseAddress!).assumingMemoryBound(to: CChar.self)
-        var fd: Int32
-        repeat { fd = openat(directory, pointer, O_RDONLY | O_NONBLOCK | O_CLOEXEC) } while fd < 0 && errno == EINTR
+        let fd = (path.map { CChar(bitPattern: $0) } + [0]).withUnsafeBufferPointer { name in
+            var result: Int32
+            repeat { result = openat(directory, name.baseAddress!, O_RDONLY | O_NONBLOCK | O_CLOEXEC) } while result < 0 && errno == EINTR
+            return result
+        }
         guard fd >= 0 else { return (nil, errno) }
         defer { close(fd) }
         return withUnsafeTemporaryAllocation(of: CChar.self, capacity: Int(PATH_MAX)) { buffer in
@@ -63,26 +60,25 @@ nonisolated final class ConfigurationPathList {
     }
 
     /// Writes diagnostics in declaration order, clearing an unresolvable path so replay skips it.
-    func expand(_ base: UnsafeBufferPointer<UInt8>, diagnose: ([UInt8]) -> Bool) -> Int32 {
+    mutating func expand(_ base: UnsafeBufferPointer<UInt8>, diagnose: ([UInt8]) -> Void) -> Int32 {
         var directory: Int32 = -1
         defer { if directory >= 0 { close(directory) } }
         for index in entries.indices {
             let entry = entries[index]
             let bytes = entry.bytes
             guard !bytes.isEmpty && bytes.first != 47 else { continue }
-            func reject(_ context: String, _ name: String) -> Bool {
-                guard diagnose(Array(context.utf8) + bytes + (": error." + name).utf8) else { return false }
+            func reject(_ context: String, _ name: String) {
+                diagnose(Array(context.utf8) + bytes + (": error." + name).utf8)
                 entries[index] = Entry([], optional: false)
-                return true
             }
             if bytes.starts(with: [126, 47]) {
                 do {
-                    if let home = try ConfigurationLaunch.expand(Array(bytes), home: { ConfigurationLaunch.home(ConfigurationLaunch.bytes(getenv("HOME"))) },
+                    if let home = try ConfigurationLaunch.expand(bytes, home: { ConfigurationLaunch.home(ConfigurationLaunch.bytes(getenv("HOME"))) },
                                                                  limit: Int(PATH_MAX)) {
                         entries[index] = Entry(home, optional: entry.optional)
                     }
                 } catch {
-                    guard reject("error expanding home directory for path ", error == .homeTooLong ? "HomeDetectionFailed" : "BufferTooSmall") else { return -1 }
+                    reject("error expanding home directory for path ", error == .homeTooLong ? "HomeDetectionFailed" : "BufferTooSmall")
                 }
                 continue
             }
@@ -102,29 +98,9 @@ nonisolated final class ConfigurationPathList {
             } else if failure == ENOENT || failure == ESRCH {
                 entries[index] = Entry(Self.lexical(Array(base) + [47] + bytes), optional: entry.optional)
             } else {
-                guard reject("error resolving file path ", ConfigurationFile.openError(failure)) else { return -1 }
+                reject("error resolving file path ", ConfigurationFile.openError(failure))
             }
         }
         return 0
-    }
-}
-
-nonisolated func equalConfigurationPaths(_ left: ConfigurationPathList?, _ right: ConfigurationPathList?) -> Bool {
-    if left === right { return true }
-    guard let left, let right else { return false }
-    return left.entries.elementsEqual(right.entries) {
-        $0.optional == $1.optional && $0.bytes.elementsEqual($1.bytes)
-    }
-}
-
-nonisolated func expandConfigurationPaths(_ paths: ConfigurationPathList, _ base: UnsafePointer<UInt8>, _ count: Int,
-                                          _ diagnostics: UnsafeMutablePointer<ConfigDiagnostics>) -> Int32 {
-    paths.expand(.init(start: base, count: count)) { bytes in
-        bytes.withUnsafeBytes { message in
-            var item = DiagnosticRecord()
-            item.detail = message.bindMemory(to: CChar.self).baseAddress
-            item.detail_len = message.count
-            return diagnostics.pointee.append(item)
-        }
     }
 }

@@ -5,21 +5,18 @@ nonisolated extension HistoryPageView {
         let page = ScalarPage(header)
         let base = page.base
         let value = header.pointee
-        func storage(table: UInt32, items: UInt32) -> PageReferenceStorage {
-            .init(table: (base + Int(table)).assumingMemoryBound(to: UInt16.self), items: base + Int(items))
-        }
         func bounds(_ layout: ReferenceLayout) -> PageReferenceBounds {
             .init(capacity: UInt16(layout.cap), mask: layout.table_mask)
         }
         let style = value.styles, link = value.hyperlink_set, arena = value.string_alloc
-        let styleStore = storage(table: style.table, items: style.items)
-        self.init(memory: base, headers: (base + Int(value.rows)).assumingMemoryBound(to: UInt64.self),
+        let styleStore = value.memory.references(table: style.table, items: style.items)
+        self.init(memory: base, headers: value.mutableRows,
                   columns: header.pointer(to: \.size.cols), rows: header.pointer(to: \.size.rows),
                   dirty: header.pointer(to: \.dirty),
                   range: page.eraseRange(blank: 0, rows: 1, left: 0, end: value.size.cols),
                   styles: .init(source_items: UnsafeRawPointer(styleStore.items), destination: styleStore,
                                 ledger: page.styles.ledger, bounds: bounds(style.layout)),
-                  links: .init(values: storage(table: link.table, items: link.items), bounds: bounds(link.layout),
+                  links: .init(values: value.memory.references(table: link.table, items: link.items), bounds: bounds(link.layout),
                                ledger: header.pointer(to: \.hyperlink_set.ledger),
                                strings: .init(bitmap: arena.bitmap, chunks: arena.chunks, word_count: arena.bitmap_count,
                                               search_start: header.pointer(to: \.string_alloc.search_start))))

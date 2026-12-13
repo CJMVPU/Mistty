@@ -139,7 +139,7 @@ import Testing
         let config = TerminalRuntime.Config(handle: handle)
         handle = nil
         let replacement = try #require(TerminalRuntime.ConfigHandle.load(at: "/dev/null", finalize: true))
-        let preserved = config.withOptionBuffer { value in
+        let preserved = config.withGeneration { value in
             config.replace(with: replacement)
             #expect(original != nil, "A synchronous callback may replace the native owner")
             return original?.value === value
@@ -158,7 +158,7 @@ import Testing
         let replacement = try #require(TerminalRuntime.ConfigHandle.load(at: "/dev/null", finalize: true))
         enum Failure: Error { case callback }
         #expect(throws: Failure.callback) {
-            try config.withOptionBuffer { _ in
+            try config.withGeneration { _ in
                 config.replace(with: replacement)
                 #expect(original != nil)
                 throw Failure.callback
@@ -166,7 +166,7 @@ import Testing
         }
         #expect(original == nil)
         let unloaded = TerminalRuntime.Config(handle: nil)
-        #expect(unloaded.withOptionBuffer { _ in false } == nil)
+        #expect(unloaded.withGeneration { _ in false } == nil)
     }
 
     @Test func concurrentReadersKeepThePublishedConfigurationThroughReplacement() async throws {
@@ -185,8 +185,8 @@ import Testing
                     for _ in 0..<32 {
                         let view = storage.display
                         let metadata = storage.metadata
-                        guard metadata.count == 1, let title = view.title, String(cString: title) == "Published",
-                              String(cString: metadata.diagnostics.pointee.key) == "unknown-publication-key" else { return false }
+                        guard metadata.diagnostics.count == 1, view.title == "Published",
+                              metadata.diagnostics[0].settings.key == "unknown-publication-key" else { return false }
                     }
                     return true
                 }

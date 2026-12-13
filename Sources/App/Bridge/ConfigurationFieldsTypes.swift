@@ -4,63 +4,43 @@ import Darwin
 nonisolated enum ConfigurationSchema {
     typealias Bytes = UnsafeBufferPointer<UInt8>
 
-    static func field(_ key: Bytes, in fields: UnsafeBufferPointer<ConfigField>) -> ConfigField? {
-        guard let start = key.baseAddress, !key.isEmpty else { return nil }
-        var lower = 0, upper = fields.count
-        while lower < upper {
-            let middle = lower + (upper - lower) / 2
-            let field = fields[middle]
-            let length = strlen(field.key)
-            let comparison = memcmp(start, field.key, min(length, key.count))
-            if comparison == 0 && key.count == length { return field }
-            if comparison < 0 || (comparison == 0 && key.count < length) { upper = middle } else { lower = middle + 1 }
-        }
-        return nil
+    static func field(_ key: Bytes) -> ConfigField? {
+        guard !key.isEmpty, key.allSatisfy({ $0 < 128 }) else { return nil }
+        return NativeOptions.shared.byName[String(validating: key, as: UTF8.self)!]
     }
 
-    static func assign(_ input: ConfigFieldInput, value: Bytes?, config: OptionGeneration) -> Int32 {
-        if input.kind == ConfigFieldKind.text {
-            guard let value else { return 2 }
-            let destination = (config.bytes + input.offset).assumingMemoryBound(to: LaunchArg.self)
-            if value.isEmpty {
-                destination.pointee = input.default_text
-                return 0
-            }
-            guard let bytes = config.arena.allocate(value.count + 1, alignment: 1) else { return 7 }
-            let copy = bytes.bindMemory(to: UInt8.self, capacity: value.count + 1)
-            copy.initialize(from: value.baseAddress!, count: value.count)
-            copy[value.count] = 0
-            destination.pointee = .init(bytes: UnsafePointer(copy), count: value.count)
-            return 0
+    private static func assign(_ field: ConfigField, value: Bytes?, config: OptionGeneration) -> OptionAssignment {
+        let input = field.input
+        if input.kind == .text {
+            guard let value else { return .valueRequired }
+            config.text[field.order] = value.isEmpty ? nil : Array(value)
+            return .success
         }
-        func store(_ bits: UInt64 = 0, reset: Bool = false) -> Int32 {
+        func store(_ bits: UInt64 = 0, reset: Bool = false) -> OptionAssignment {
             precondition(input.scalar_bytes > 0)
             var word = reset ? input.default_bits : bits
             if input.tagged_scalar && !reset && input.kind == ConfigFieldKind.signed {
                 word &= UInt64.max >> (64 - Int(input.width))
             }
-            withUnsafeBytes(of: &word) {
-                config.bytes.advanced(by: input.offset).copyMemory(from: $0.baseAddress!, byteCount: Int(input.scalar_bytes))
-            }
-            return 0
+            config[field] = word
+            return .success
         }
         if let value, value.isEmpty { return store(reset: true) }
         if input.kind == ConfigFieldKind.blur {
-            let slot = config.bytes.advanced(by: input.offset).assumingMemoryBound(to: Int16.self)
-            if let blur = WindowBackgroundBlur.parse(value) { slot.pointee = blur.rawValue; return 0 }
-            slot.pointee = max(0, slot.pointee)
-            return 3
+            if let blur = WindowBackgroundBlur.parse(value) { return store(UInt64(UInt16(bitPattern: blur.rawValue))) }
+            if Int16(truncatingIfNeeded: config[field]) < 0 { config[field] = 0 }
+            return .invalidValue
         }
         if input.kind == ConfigFieldKind.decoration {
-            guard let decoration = WindowAppearance.decoration(value) else { return 3 }
+            guard let decoration = WindowAppearance.decoration(value) else { return .invalidValue }
             return store(UInt64(decoration.rawValue))
         }
         if input.kind == ConfigFieldKind.bool {
             guard let value else { return store(1) }
-            guard let enabled = boolean(value) else { return 3 }
+            guard let enabled = boolean(value) else { return .invalidValue }
             return store(enabled ? 1 : 0)
         }
-        guard let value else { return 2 }
+        guard let value else { return .valueRequired }
         switch input.kind {
         case ConfigFieldKind.rgb, ConfigFieldKind.cellColor, ConfigFieldKind.boldColor:
             let mode: TerminalColorSpecification.Mode = switch input.kind {
@@ -69,16 +49,16 @@ nonisolated enum ConfigurationSchema {
             default: .rgb
             }
             var rgb: UInt32 = 0
-            guard let tag = try? TerminalColorSpecification.parse(value, mode: mode, packed: &rgb) else { return 3 }
+            guard let tag = try? TerminalColorSpecification.parse(value, mode: mode, packed: &rgb) else { return .invalidValue }
             if !input.tagged_scalar && input.kind == ConfigFieldKind.rgb { return store(UInt64(rgb.byteSwapped >> 8)) }
             return store(UInt64(tag) << 24 | UInt64(rgb))
         case ConfigFieldKind.duration:
-            do { return store(try ConfigurationDuration.parse(value)) } catch { return error == .missing ? 2 : 3 }
+            do { return store(try ConfigurationDuration.parse(value)) } catch { return error == .missing ? .valueRequired : .invalidValue }
         case ConfigFieldKind.limit:
             if value.elementsEqual("unlimited".utf8) { return store(UInt64.max >> (64 - Int(input.width))) }
             if let limit = integer(value, signed: false, width: input.width) { return store(limit) }
         case ConfigFieldKind.padding:
-            guard let (first, second) = WindowAppearance.padding(value) else { return 3 }
+            guard let (first, second) = WindowAppearance.padding(value) else { return .invalidValue }
             return store(UInt64(second) << 32 | UInt64(first))
         case ConfigFieldKind.enum:
             if let ordinal = choiceIndex(value, in: input) { return store(UInt64(bitPattern: Int64(ordinal) + Int64(input.enum_first))) }
@@ -87,7 +67,7 @@ nonisolated enum ConfigurationSchema {
         case ConfigFieldKind.signed, ConfigFieldKind.unsigned:
             if let integer = integer(value, signed: input.kind == ConfigFieldKind.signed, width: input.width) { return store(integer) }
         case ConfigFieldKind.float32, ConfigFieldKind.float64:
-            guard let text = floatText(value) else { return 3 }
+            guard let text = floatText(value) else { return .invalidValue }
             if input.kind == ConfigFieldKind.float32, let number = Float(text) {
                 return store(UInt64((number.isNaN ? Float.nan : number).bitPattern))
             }
@@ -96,7 +76,7 @@ nonisolated enum ConfigurationSchema {
             }
         default: break
         }
-        return 3
+        return .invalidValue
     }
 
     private static func boolean(_ value: Bytes) -> Bool? {
@@ -107,33 +87,13 @@ nonisolated enum ConfigurationSchema {
         }
     }
 
-    static func choices(_ input: ConfigFieldInput) -> [Bytes] {
-        var result: [Bytes] = []
-        var offset = 0
-        while offset < input.choices_len {
-            let start = input.choices + offset
-            let length = strlen(start)
-            result.append(.init(start: UnsafeRawPointer(start).assumingMemoryBound(to: UInt8.self), count: length))
-            offset += length + 1
-        }
-        return result
-    }
-
     private static func choiceIndex(_ value: Bytes, in input: ConfigFieldInput) -> Int? {
-        var offset = 0, index = 0
-        while offset < input.choices_len {
-            let name = input.choices + offset
-            let length = strlen(name)
-            if length == value.count && memcmp(name, value.baseAddress!, length) == 0 { return index }
-            offset += length + 1
-            index += 1
-        }
-        return nil
+        input.choices.firstIndex { $0.elementsEqual(value) }
     }
 
     private static func flags(_ value: Bytes, in input: ConfigFieldInput) -> UInt64? {
         if let enabled = boolean(value) { return enabled ? UInt64.max >> (64 - Int(input.width)) : 0 }
-        let names = choices(input)
+        let names = input.choices
         var mask = input.flag_defaults
         for var part in value.split(separator: 44, omittingEmptySubsequences: false) {
             while part.first == 32 || part.first == 9 { part = part.dropFirst() }
@@ -184,9 +144,9 @@ nonisolated enum ConfigurationSchema {
         return negative ? 0 &- number : number
     }
 
-    private static func appendFontAxis(_ bytes: Bytes, into axes: inout [RasterFontAxis]) -> Int32 {
-        if bytes.isEmpty { axes.removeAll(); return 0 }
-        guard let equal = bytes.firstIndex(of: 61) else { return 3 }
+    private static func appendFontAxis(_ bytes: Bytes, into axes: inout [RasterFontAxis]) -> OptionAssignment {
+        if bytes.isEmpty { axes.removeAll(); return .success }
+        guard let equal = bytes.firstIndex(of: 61) else { return .invalidValue }
         func trimmed(_ field: Slice<Bytes>) -> Bytes {
             var value = field
             while value.first == 32 || value.first == 9 { value = value.dropFirst() }
@@ -194,10 +154,10 @@ nonisolated enum ConfigurationSchema {
             return .init(rebasing: value)
         }
         let tag = trimmed(bytes[..<equal])
-        guard tag.count == 4, let number = floatText(trimmed(bytes[(equal + 1)...])), let value = Double(number) else { return 3 }
+        guard tag.count == 4, let number = floatText(trimmed(bytes[(equal + 1)...])), let value = Double(number) else { return .invalidValue }
         let id = tag.reduce(UInt32(0)) { ($0 << 8) | UInt32($1) }
         axes.append(.init(id: id, value: value.isNaN ? .nan : value))
-        return 0
+        return .success
     }
 
     private static func fontMetric(_ value: Bytes) -> ConfigMetric? {
@@ -226,113 +186,111 @@ nonisolated enum ConfigurationSchema {
 }
 
 nonisolated extension ConfigurationSchema {
-    static func assign(key: Bytes, value: Bytes?, fields: UnsafeBufferPointer<ConfigField>,
-                       palette: UnsafePointer<ConfigPaletteTarget>?, config: OptionGeneration) -> Int32 {
-        if let palette, key.elementsEqual("palette".utf8) {
-            guard let value else { return 2 }
-            let target = palette.pointee
+    static func assign(key: Bytes, value: Bytes?,
+                       isTheme: Bool, config: OptionGeneration) -> OptionAssignment {
+        if isTheme, key.elementsEqual("palette".utf8) {
+            guard let value else { return .valueRequired }
             if value.isEmpty {
-                target.colors.update(from: target.defaults, count: 256)
-                target.mask.update(repeating: 0, count: 4)
+                config.palette = .init()
             } else {
                 var color: UInt32 = 0
-                do { _ = try TerminalColorSpecification.parse(value, mode: .palette, packed: &color) } catch { return error == .overflow ? 14 : 3 }
+                do { _ = try TerminalColorSpecification.parse(value, mode: .palette, packed: &color) } catch { return error == .overflow ? .overflow : .invalidValue }
                 let index = Int(color >> 24)
-                target.colors[index] = color.byteSwapped >> 8
-                target.mask[index >> 6] |= 1 << (index & 63)
+                config.palette.set(color.byteSwapped >> 8, at: index)
             }
-            return 0
+            return .success
         }
-        guard let descriptor = field(key, in: fields) else { return 1 }
+        guard let descriptor = field(key) else { return .invalidField }
         let input = descriptor.input
         if input.kind == ConfigFieldKind.bindings {
-            guard let value else { return 2 }
+            guard let value else { return .valueRequired }
             return NativeBindingSet.configure(value, in: config)
         }
         if input.kind == ConfigFieldKind.link {
-            guard let value, value.isEmpty else { return 13 }
-            (config.bytes + input.offset).storeBytes(of: false, as: Bool.self)
-            return 0
+            guard let value, value.isEmpty else { return .notImplemented }
+            config.links = false
+            return .success
         }
         if input.kind == ConfigFieldKind.directory || input.kind == ConfigFieldKind.theme {
-            guard let value else { return 2 }
-            let field = config.bytes + input.offset
-            if input.kind == ConfigFieldKind.directory { return field.assumingMemoryBound(to: ConfigDirectory.self).pointee.assign(value) }
-            return field.assumingMemoryBound(to: ConfigTheme.self).pointee.assign(value)
+            guard let value else { return .valueRequired }
+            if input.kind == .directory { return config.directory.assign(value) }
+            return config.theme.assign(value)
         }
-        if input.kind == ConfigFieldKind.keyRemaps {
-            let slot = (config.bytes + input.offset).assumingMemoryBound(to: ConfigKeyRemaps.self)
-            guard let value, !value.isEmpty else { slot.pointee = .init(); return 0 }
-            return slot.pointee.assign(value) == 0 ? 0 : 3
+        if input.kind == .keyRemaps {
+            guard let value, !value.isEmpty else { config.remaps = .init(); return .success }
+            return config.remaps.assign(value)
         }
         if input.kind == ConfigFieldKind.sources {
-            guard let value else { return 2 }
+            guard let value else { return .valueRequired }
             return config.inputs.assign(value)
         }
         if input.kind == ConfigFieldKind.boundaries {
-            guard let value else { return 2 }
+            guard let value else { return .valueRequired }
             return config.boundaries.assign(value)
         }
         if input.kind == ConfigFieldKind.env {
-            guard let value else { return 2 }
+            guard let value else { return .valueRequired }
             return config.environment.assign(value)
         }
         if input.kind == ConfigFieldKind.fontMap || input.kind == ConfigFieldKind.clipboardMap {
-            guard let value else { return 2 }
+            guard let value else { return .valueRequired }
             if input.kind == .clipboardMap { return CodepointMapping.assign(value, clipboard: true, into: &config.clipboardMappings) }
             return CodepointMapping.assign(value, clipboard: false, into: &config.fontMappings)
         }
         if input.kind == ConfigFieldKind.path || input.kind == ConfigFieldKind.paths {
-            guard let value else { return 2 }
+            guard let value else { return .valueRequired }
             ConfigurationPathList.set(value, multiple: input.kind == .paths, into: &config.paths[descriptor.order])
-            return 0
+            return .success
         }
         if input.kind == ConfigFieldKind.fontAxes {
-            guard let value else { return 2 }
+            guard let value else { return .valueRequired }
             return appendFontAxis(value, into: &config.fontAxes[descriptor.order, default: []])
         }
         if input.kind == ConfigFieldKind.quickSize {
-            guard let value else { return 2 }
-            let slot = config.bytes.advanced(by: input.offset).assumingMemoryBound(to: ConfigQuickTerminalSize.self)
-            if value.isEmpty { slot.pointee = .init(); return 0 }
-            switch configParseQuickTerminalSize(value.baseAddress!, value.count, slot) {
-            case 0: return 0
-            case 1: return 2
-            case 3: return 5
-            case 4: return 6
-            default: return 3
+            guard let value else { return .valueRequired }
+            if value.isEmpty { config.quickSize = .init(); return .success }
+            do {
+                try config.quickSize.parse(value)
+                return .success
+            } catch {
+                switch error {
+                case .valueRequired: return .valueRequired
+                case .invalidValue: return .invalidValue
+                case .missingUnit: return .missingUnit
+                case .tooManyArguments: return .tooManyArguments
+                }
             }
         }
         if input.kind == ConfigFieldKind.command {
-            guard let value else { return 2 }
-            return (config.bytes + input.offset).assumingMemoryBound(to: LaunchCommand.self).pointee.assign(value)
+            guard let value else { return .valueRequired }
+            if descriptor.order == NativeOptions.shared.initialCommand { return config.initialCommand.assign(value) }
+            return config.command.assign(value)
         }
         if input.kind == ConfigFieldKind.scrollMultiplier {
-            guard let value else { return 2 }
-            let slot = (config.bytes + input.offset).assumingMemoryBound(to: ScrollMultiplier.self)
-            if value.isEmpty { slot.pointee = .init(precision: 1, discrete: 3); return 0 }
-            return slot.pointee.assign(value)
+            guard let value else { return .valueRequired }
+            if value.isEmpty { config.scrollMultiplier = .init(precision: 1, discrete: 3); return .success }
+            return config.scrollMultiplier.assign(value)
         }
         if input.kind == ConfigFieldKind.fontMetric {
-            guard let value else { return 2 }
-            guard let adjustment = fontMetric(value) else { return 4 }
-            config.bytes.advanced(by: input.offset).assumingMemoryBound(to: ConfigMetric.self).pointee = adjustment
-            return 0
+            guard let value else { return .valueRequired }
+            guard let adjustment = fontMetric(value) else { return .invalidFormat }
+            config.metrics[descriptor.order] = adjustment
+            return .success
         }
         if input.kind == ConfigFieldKind.strings {
-            guard let value else { return 2 }
+            guard let value else { return .valueRequired }
             let replace = config.replaceFamilies.remove(descriptor.order) != nil
             if value.isEmpty { config.strings[descriptor.order] = nil } else {
                 config.strings[descriptor.order, default: .init()].append(value, replacing: replace)
             }
-            return 0
+            return .success
         }
-        return assign(input, value: value, config: config)
+        return assign(descriptor, value: value, config: config)
     }
 }
 
 nonisolated extension ScrollMultiplier {
-    mutating func assign(_ bytes: ConfigurationSchema.Bytes) -> Int32 {
+    mutating func assign(_ bytes: ConfigurationSchema.Bytes) -> OptionAssignment {
         func number(_ bytes: ConfigurationSchema.Bytes) -> Double? {
             ConfigurationSchema.floatText(bytes).flatMap(Double.init)
         }
@@ -351,17 +309,17 @@ nonisolated extension ScrollMultiplier {
             }
         } catch {
             switch error {
-            case .unclosedQuote: return 8
-            case .unfinishedEscape: return 9
-            case .illegalEscape: return 10
-            case .valueRequired: return 2
+            case .unclosedQuote: return .unclosedQuote
+            case .unfinishedEscape: return .unfinishedEscape
+            case .illegalEscape: return .illegalEscape
+            case .valueRequired: return .valueRequired
             case .invalid, .rejected:
-                guard let value = number(bytes) else { return 3 }
+                guard let value = number(bytes) else { return .invalidValue }
                 next = .init(precision: value, discrete: value)
             }
         }
         self = next
-        return 0
+        return .success
     }
 }
 
@@ -386,8 +344,8 @@ nonisolated extension ConfigurationSchema {
         }
     }
 
-    static func scalarError(_ key: Bytes, raw: Bytes, fields: UnsafeBufferPointer<ConfigField>) -> ScalarError? {
-        guard let input = field(key, in: fields)?.input else { return nil }
+    static func scalarError(_ key: Bytes, raw: Bytes) -> ScalarError? {
+        guard let input = field(key)?.input else { return nil }
         var text = raw[...]
         while text.first == 32 || text.first == 9 { text = text.dropFirst() }
         while text.last == 32 || text.last == 9 { text = text.dropLast() }
@@ -407,11 +365,11 @@ nonisolated extension ConfigurationSchema {
         case ConfigFieldKind.scrollMultiplier:
             var pair = ScrollMultiplier(precision: 1, discrete: 3)
             switch pair.assign(value) {
-            case 0: return check(pair.precision) ?? check(pair.discrete)
-            case 2: return .valueRequired
-            case 8: return .unclosedQuote
-            case 9: return .unfinishedEscape
-            case 10: return .illegalEscape
+            case .success: return check(pair.precision) ?? check(pair.discrete)
+            case .valueRequired: return .valueRequired
+            case .unclosedQuote: return .unclosedQuote
+            case .unfinishedEscape: return .unfinishedEscape
+            case .illegalEscape: return .illegalEscape
             default: return .invalidValue
             }
         case ConfigFieldKind.signed, ConfigFieldKind.unsigned:

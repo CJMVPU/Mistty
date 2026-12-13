@@ -8,7 +8,7 @@ struct ConfigTests {
     @Test func sessionCollectionsRemainValidAfterGenerationRelease() throws {
         weak var previous: OptionGeneration?
         func compile() throws -> SessionDefaults {
-            let generation = try ConfigurationStorage.openGeneration(dark: false)
+            let generation = ConfigurationStorage.openGeneration(dark: false)
             previous = generation
             let source = "env = KEY=first\nenv = KEY=last\ninput = raw:hello\ninput = path:/tmp/fixture\n"
             try Array(source.utf8).withUnsafeBufferPointer { bytes in
@@ -23,7 +23,7 @@ struct ConfigTests {
     }
 
     @Test func inheritedFontFamiliesAndAxisResetsAreIndependent() throws {
-        var generation = try ConfigurationStorage.openGeneration(dark: false)
+        var generation = ConfigurationStorage.openGeneration(dark: false)
         func load(_ text: String) throws {
             try Array(text.utf8).withUnsafeBufferPointer { bytes in
                 try ConfigurationStorage.loadText(bytes, path: .init(start: nil, count: 0), into: generation)
@@ -263,41 +263,39 @@ struct ConfigTests {
     }
 
     @Test func replayPreservesPaletteCommandBoundariesAndWarningsAcrossAppearanceChanges() throws {
-        let source = try ConfigurationStorage.openGeneration(dark: false)
-        let original = source.palette
+        let source = ConfigurationStorage.openGeneration(dark: false)
         func append(_ kind: ReplayKind, _ value: String) {
             Array(value.utf8).withUnsafeBufferPointer { bytes in
                 source.replay.append(kind, payload: bytes)
             }
         }
         append(ReplayKind.argument, "--title=light")
-        original[9 * 4] = 23
-        original[9 * 4 + 1] = 45
-        original[9 * 4 + 2] = 67
-        original[256 * 4 + 1] |= 2
-        source.replay.sealTheme(dark: false, palette: UnsafeBufferPointer(original))
+        source.palette.set(0x432d17, at: 9)
+        let original = source.palette
+        source.replay.sealTheme(dark: false, palette: original)
+        source.palette.set(0x123456, at: 9)
         append(ReplayKind.command, "")
         append(ReplayKind.argument, "echo")
         append(ReplayKind.warning, "after command")
         append(ReplayKind.argument, "")
         append(ReplayKind.argument, "--title=argument")
 
-        let dark = try ConfigurationStorage.openGeneration(dark: true)
-        let light = try ConfigurationStorage.openGeneration(dark: false)
-        try ConfigurationStorage.restore(source.replay, from: 0, dark: true, into: dark)
-        try ConfigurationStorage.restore(dark.replay, from: 0, dark: false, into: light)
-        #expect(!original.elementsEqual(dark.palette))
-        #expect(original.elementsEqual(light.palette))
+        let dark = ConfigurationStorage.openGeneration(dark: true)
+        let light = ConfigurationStorage.openGeneration(dark: false)
+        ConfigurationStorage.restore(source.replay, from: 0, dark: true, into: dark)
+        ConfigurationStorage.restore(dark.replay, from: 0, dark: false, into: light)
+        #expect(original != dark.palette)
+        #expect(original == light.palette)
         for config in [dark, light] {
-            let slot = ConfigurationStorage.fieldAddress("initial-command", in: config)
-            let command = slot.load(as: LaunchCommand.self)
-            let words = UnsafeBufferPointer(start: command.arguments, count: command.count).map {
-                String(bytes: UnsafeBufferPointer(start: $0.bytes, count: $0.count), encoding: .utf8)
+            guard case let .direct(arguments) = config.initialCommand else {
+                Issue.record("Replay lost the direct command")
+                return
             }
+            let words = arguments.map { String(bytes: $0, encoding: .utf8) }
             #expect(words == ["echo", "", "--title=argument"])
-            let messages = ConfigurationStorage.diagnostics(config).pointee
+            let messages = config.diagnostics
             try #require(messages.count == 1)
-            #expect(String(cString: messages.entries[0].detail) == "after command")
+            #expect(messages[0].settings.message == "after command")
         }
     }
 
@@ -321,27 +319,27 @@ struct ConfigTests {
     }
 
     @Test func bindingNodesReleaseOnTableResetAndGenerationDisposal() throws {
-        var generation: OptionGeneration? = try ConfigurationStorage.openGeneration(dark: false)
-        func configure(_ row: String) -> Int32 {
+        var generation: OptionGeneration? = ConfigurationStorage.openGeneration(dark: false)
+        func configure(_ row: String) -> OptionAssignment {
             Array(row.utf8).withUnsafeBufferPointer { NativeBindingSet.configure($0, in: generation!) }
         }
 
         weak let defaults = generation!.bindings.root.index
         #expect(defaults != nil)
-        #expect(configure("clear") == 0)
+        #expect(configure("clear") == .success)
         #expect(defaults == nil)
-        #expect(configure("mode/a>b=undo") == 0)
-        #expect(configure("chain=redo") == 0)
+        #expect(configure("mode/a>b=undo") == .success)
+        #expect(configure("chain=redo") == .success)
         let mode = Array("mode".utf8)
         weak let named = generation!.bindings.tables[mode]
         weak let child = named?.table.entries.values.first?.branch
         weak let chain = child?.table.entries.values.first
         #expect(named != nil && child != nil)
         #expect(chain?.actions.map(\.kind) == [.undo, .redo])
-        #expect(configure("mode/") == 0)
+        #expect(configure("mode/") == .success)
         #expect(chain == nil && child == nil && named == nil)
         #expect(generation!.bindings.tables[mode]?.table.entries.isEmpty == true)
-        #expect(configure("f1=quit") == 0)
+        #expect(configure("f1=quit") == .success)
         weak let finalNode = generation!.bindings.root.index
         #expect(finalNode != nil)
         generation = nil

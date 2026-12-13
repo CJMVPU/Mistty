@@ -10,9 +10,6 @@ nonisolated final class SessionEnvironment {
         case borrowed(UnsafeBufferPointer<UInt8>)
         case owned(Field)
 
-        init(_ field: SessionBytes) {
-            self = .borrowed(UnsafeBufferPointer(start: field.bytes, count: field.count))
-        }
         init(_ name: StaticString) {
             self = .borrowed(UnsafeBufferPointer(start: name.utf8Start, count: name.utf8CodeUnitCount))
         }
@@ -94,14 +91,14 @@ nonisolated final class SessionEnvironment {
     enum Failure: Error { case pathLength, optionsLength, home, allocation }
 
     func configure(_ request: SessionCommandConfig) throws {
-        let resources = request.resources.value
+        let resources = request.resources
         let colon = UInt8(ascii: ":")
-        set("TERM", resources == nil ? Array("xterm-256color".utf8) : request.terminal.value!)
+        set("TERM", resources == nil ? Array("xterm-256color".utf8) : request.terminal)
         set("COLORTERM", Array("truecolor".utf8))
         set("TERM_PROGRAM", Array("mistty".utf8))
-        set("TERM_PROGRAM_VERSION", request.version.value!)
+        set("TERM_PROGRAM_VERSION", request.version)
 
-        if let binary = request.binary.value {
+        if let binary = request.binary {
             let path = get("PATH") ?? []
             set("MISTTY_BIN_DIR", binary)
             if !path.split(separator: colon).contains(binary[...]) {
@@ -146,7 +143,7 @@ nonisolated final class SessionEnvironment {
         for (key, value) in request.surfaceEnvironment {
             set(.owned(Array(key.utf8.prefix { $0 != 0 })), .owned(Array(value.utf8.prefix { $0 != 0 })))
         }
-        if let cwd = request.cwd.value { set("PWD", cwd) }
+        if let cwd = request.cwd { set("PWD", cwd) }
         return try pack(request, arguments: arguments, integration: result)
     }
 
@@ -180,7 +177,7 @@ nonisolated final class SessionEnvironment {
         result.envp = UnsafePointer(pointers)
         let invocation = integration.command.map { SessionArguments(values: [$0], expression: true) } ?? arguments
         do {
-            try invocation.store(in: &result, cwd: request.cwd.value)
+            try invocation.store(in: &result, cwd: request.cwd)
         } catch {
             free(storage)
             throw error

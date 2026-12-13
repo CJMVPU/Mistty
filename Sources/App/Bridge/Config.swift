@@ -48,14 +48,14 @@ extension TerminalRuntime {
         }
 
         /// Synchronous core callbacks can replace this Config or its generation.
-        /// Keep the exact borrowed allocation alive through success or failure.
-        func withOptionBuffer<Result>(_ body: (OptionGeneration) throws -> Result) rethrows -> Result? {
+        /// Keep the exact handle alive through success or failure.
+        func withGeneration<Result>(_ body: (OptionGeneration) throws -> Result) rethrows -> Result? {
             guard let handle = state.handle else { return nil }
             return try withExtendedLifetime(handle) { try body(handle.value) }
         }
 
-        /// Keep command operands and directory bytes alive across reentrant session creation.
-        func withSessionSource<Result>(_ body: (PaneStyleUpdate, SessionDefaults, UnsafePointer<CChar>?, FontGridPlan) throws -> Result) rethrows -> Result? {
+        /// Project a single generation even across reentrant session creation.
+        func withSessionSource<Result>(_ body: (PaneStyleUpdate, SessionDefaults, String?, FontGridPlan) throws -> Result) rethrows -> Result? {
             guard let handle = state.handle else { return nil }
             guard let plan = handle.storage.allocation.fontPlan, let style = handle.paneStyle else { return nil }
             return try withExtendedLifetime(handle) { try body(style, handle.storage.allocation.session, handle.storage.display.title, plan) }

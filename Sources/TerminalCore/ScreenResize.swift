@@ -4,17 +4,16 @@ nonisolated struct ScreenResize {
     let fields: ScreenResizeFields
 
     private var active: ActiveScreenCursor { .init(cursor: fields.cursor, access: fields.access) }
-    private var dimensions: Int { fields.access.pointee.dimensions }
     private var top: PagePosition {
         PagePosition.locate(edge: fields.tail.pointee!, distance: UInt(fields.rows.pointee),
-                            fromEnd: true, dimensions: dimensions)!
+                            fromEnd: true)!
     }
 
     private func savedPosition() -> PagePosition? {
         guard let saved = fields.saved, saved.pointee.x < fields.cols.pointee else { return nil }
         var position = top
-        guard position.moveRows(UInt(saved.pointee.y), dimensions: dimensions, forward: true) == 0,
-              saved.pointee.x < PageDimensions(position.node!, offset: dimensions).columns else { return nil }
+        guard position.moveRows(UInt(saved.pointee.y), forward: true) == 0,
+              saved.pointee.x < PageDimensions(position.node!).columns else { return nil }
         position.x = saved.pointee.x
         return position
     }
@@ -78,7 +77,7 @@ nonisolated struct ScreenResize {
         let point = pin.pointee
         let position = PagePosition(node: point.node,
                                     y: point.y, x: point.x, garbage: point.garbage)
-        let row = top.rowDistance(to: position, dimensions: dimensions)
+        let row = top.rowDistance(to: position)
         guard row >= 0 else {
             saved.pointee.x = 0
             saved.pointee.y = 0
@@ -110,7 +109,7 @@ nonisolated struct ScreenResize {
         guard let start = prompts.next(from: &search, forward: false) else { return }
         position = start
         while let node = position.node {
-            let height = UInt16(PageDimensions(node, offset: dimensions).rows)
+            let height = UInt16(PageDimensions(node).rows)
             clearRows(at: position, count: height - position.y)
             position.node = node.pointee.next
             position.y = 0

@@ -40,8 +40,8 @@ nonisolated struct RectangularResizeStorage {
             precondition(grown, "Height growth must fit the reserved pages")
         }
         if added > 0, pullHistory, growth.pointee.viewportMode == .pin {
-            let top = PagePosition.locate(edge: chain.pointee.last!, distance: UInt(height), fromEnd: true, dimensions: growth.pointee.dimensions)!
-            if top.rowDistance(to: growth.pointee.viewport.pointee, dimensions: growth.pointee.dimensions) >= 0 {
+            let top = PagePosition.locate(edge: chain.pointee.last!, distance: UInt(height), fromEnd: true)!
+            if top.rowDistance(to: growth.pointee.viewport.pointee) >= 0 {
                 growth.pointee.viewportMode = .active
             }
         }

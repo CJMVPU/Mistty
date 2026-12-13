@@ -136,12 +136,12 @@ nonisolated public struct PaneDefaults {
 }
 
 nonisolated public struct SessionDefaults {
-    var command: LaunchCommand = .init()
-    var initial_command: LaunchCommand = .init()
+    var command: LaunchCommand = .unset
+    var initial_command: LaunchCommand = .unset
     var layout: PaneDefaults = .init()
     var grid: SessionGridDefaults = .init()
-    var term: LaunchArg = .init()
-    var trace_directory: LaunchArg = .init()
+    var term = [UInt8]()
+    var trace_directory: [UInt8]?
     var enquiry = [UInt8]()
     var clipboard_write_limit: Int = 0
     var color_depth: UInt8 = 0
@@ -151,8 +151,7 @@ nonisolated public struct SessionDefaults {
     var shell_features: UInt8 = 0
     var cursor_blink: Bool = false
     var inputs = [ConfigInput]()
-    var directory: UnsafePointer<UInt8>! = nil
-    var directory_len: Int = 0
+    var directory: [UInt8]?
     var wait_after_command: Bool = false
     var policy: SessionPolicy = .init()
 }

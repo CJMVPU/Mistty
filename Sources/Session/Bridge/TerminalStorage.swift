@@ -49,8 +49,8 @@ extension TerminalRuntime {
         func openGrid(layout: PaneLayout, launch: inout SessionLaunch) -> Bool {
             guard !gridOpen, grid.open(size: layout.grid, cell: layout.geometry.cell, defaults: launch.grid) else { return false }
             if let directory = launch.directory {
-                let bytes = UnsafeRawPointer(directory).assumingMemoryBound(to: UInt8.self)
-                if !grid.buffers.pointee.store(.directory, bytes, launch.directoryLength) {
+                let stored = directory.withUnsafeBufferPointer { grid.buffers.pointee.store(.directory, $0.baseAddress!, $0.count) }
+                if !stored {
                     TerminalRuntime.logger.warning("Unable to store initial terminal directory")
                 }
             }

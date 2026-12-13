@@ -13,8 +13,8 @@ nonisolated struct TerminalScalarWriter {
     // The active cursor always owns a resident mapping. Only the previous
     // row lookup can cross into compressed history.
     var page: ScalarPage {
-        let node = UnsafeMutableRawPointer(cursor.pointee.page_pin.pointee.coordinates.node!)
-        return ScalarPage((node + operations.pointee.access.pointee.reader.header).assumingMemoryBound(to: PhysicalPageHeader.self))
+        let node = cursor.pointee.page_pin.pointee.coordinates.node!
+        return ScalarPage(node.pointer(to: \.header)!)
     }
     var direct: Bool { cursor.pointee.hyperlink_id == 0 && !ScreenCharset.needsMapping(screen.pointee.charset.pointee) }
     var needsScalarRun: Bool { cursor.pointee.hyperlink_id != 0 || ScreenCharset.singleShiftPending(screen.pointee.charset.pointee) }
@@ -227,7 +227,7 @@ nonisolated struct ScalarPage {
         .init(items: base + Int(header.pointee.styles.items), ledger: header.pointer(to: \.styles.ledger)!)
     }
     var links: PageHyperlinkStorage {
-        let items = (base + Int(header.pointee.hyperlink_set.items)).assumingMemoryBound(to: PhysicalHyperlinkItem.self)
+        let items = header.pointee.hyperlinkItems
         return .init(map: header.pointee.hyperlink_map, first_reference: items.pointer(to: \.metadata.references)!,
                      ledger: header.pointer(to: \.hyperlink_set.ledger)!, stride: MemoryLayout<PhysicalHyperlinkItem>.stride)
     }
@@ -250,7 +250,7 @@ nonisolated struct ScalarGraphemeCell {
     var graphemes: PageGraphemes { .init(base: page.base, layout: page.header.pointee.grapheme_map) }
     var suffix: UnsafeBufferPointer<UInt32> {
         let entry = graphemes.lookup(key)!
-        return .init(start: (page.base + Int(entry.offset)).assumingMemoryBound(to: UInt32.self), count: entry.count)
+        return .init(start: page.header.pointee.memory.address(at: entry.offset, as: UInt32.self, count: entry.count), count: entry.count)
     }
     func append(_ cp: UInt32) -> Bool { graphemes.append(key, row: row, codepoint: cp, arena: page.arena) == .success }
 }

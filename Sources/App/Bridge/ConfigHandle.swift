@@ -22,13 +22,10 @@ extension TerminalRuntime {
         /// Temporary settings parsers are created, read and freed on the calling
         /// executor. No raw handle leaves settingsProjection or crosses an await.
         private nonisolated static func makeSettingsConfig(input: SettingsPayload, source: URL, dark: Bool, cli: Bool = false) -> ConfigurationStorage? {
-            source.path.withCString { path in
-                var request = ConfigurationRequest(path: path, model: input, input: .model, dark: dark, cli: cli, finalize: true)
-                return compile(&request)
-            }
+            compile(.init(input: .model(input, path: Array(source.path.utf8)), dark: dark, cli: cli, finalize: true))
         }
 
-        private nonisolated static func compile(_ request: inout ConfigurationRequest) -> ConfigurationStorage? {
+        private nonisolated static func compile(_ request: ConfigurationRequest) -> ConfigurationStorage? {
             try? ConfigurationStorage.compile(request, strict: false)
         }
 
@@ -37,12 +34,11 @@ extension TerminalRuntime {
             guard let storage = Self.makeSettingsConfig(input: input, source: source, dark: dark) else {
                 return ([:], [SettingsDiagnostic(kind: .core, message: "Unable to create the settings parser.")])
             }
-            defer { withExtendedLifetime(storage) {} }
             let config = storage.value
             var values: [String: String] = [:]
             let metadata = storage.metadata
-            let display = SettingsValues(config, metadata)
-            var errors = diagnostics(metadata)
+            let display = SettingsValues(config)
+            var errors = metadata.diagnostics.map(\.settings)
             for field in fields {
                 try Task.checkCancellation()
                 guard let entry = display.formatted(field.key) else {
@@ -63,25 +59,18 @@ extension TerminalRuntime {
             let value = storage.value
             let metadata = storage.metadata
             self.parsedTheme = metadata.theme
-            self.displayValues = SettingsValues(value, metadata)
-            self.settingsDiagnostics = Self.diagnostics(metadata)
+            self.displayValues = SettingsValues(value)
+            self.settingsDiagnostics = metadata.diagnostics.map(\.settings)
             self.sourceSnapshot = metadata.sources
         }
 
         func replayIfNeeded(dark: Bool) -> ConfigHandle? {
             guard parsedTheme >= 0, (parsedTheme != 0) != dark else { return nil }
-            var request = ConfigurationRequest()
-            request.replay = value
-            request.dark = dark
-            return withExtendedLifetime(storage) { Self.compile(&request).map(ConfigHandle.init(adopting:)) }
+            return Self.compile(.init(input: .replay(value), dark: dark)).map(ConfigHandle.init(adopting:))
         }
 
         func keybindTrigger(for action: String) -> KeyTrigger {
             keyBindings.trigger(for: action)
-        }
-
-        private nonisolated static func diagnostics(_ metadata: ConfigMetadata) -> [SettingsDiagnostic] {
-            UnsafeBufferPointer(start: metadata.diagnostics, count: metadata.count).map(SettingsDiagnostic.init(core:))
         }
 
         func report(_ messages: [String]) {
@@ -133,23 +122,13 @@ extension TerminalRuntime {
         /// Startup snapshots contain file input only. CLI overrides are applied
         /// afterward and never written into the shared successful snapshot.
         static func load(data: Data, source: URL, cli: Bool = false, dark: Bool = false) -> ConfigHandle? {
-            source.path.withCString { path in
-                data.withUnsafeBytes { bytes in
-                    var request = ConfigurationRequest(path: path, bytes: bytes.bindMemory(to: UInt8.self).baseAddress, length: bytes.count, model: nil,
-                                                          input: .bytes, dark: dark, cli: cli && !isRunningInXcode(), finalize: true, replay: nil)
-                    return compile(&request).map(ConfigHandle.init(adopting:))
-                }
-            }
+            let input = ConfigurationRequest.Input.bytes(data, path: Array(source.path.utf8))
+            return compile(.init(input: input, dark: dark, cli: cli && !isRunningInXcode(), finalize: true)).map(ConfigHandle.init(adopting:))
         }
 
         static func load(at path: String?, finalize: Bool) -> ConfigHandle? {
-            func loadPath(_ bytes: UnsafePointer<CChar>?) -> ConfigurationStorage? {
-                var request = ConfigurationRequest(path: bytes, bytes: nil, length: 0, model: nil,
-                                                       input: bytes == nil ? .defaults : .file,
-                                                       dark: false, cli: !isRunningInXcode(), finalize: finalize, replay: nil)
-                return compile(&request)
-            }
-            let config = path.map { $0.withCString(loadPath) } ?? loadPath(nil)
+            let input = path.map { ConfigurationRequest.Input.file(Array($0.utf8)) } ?? .defaults
+            let config = compile(.init(input: input, cli: !isRunningInXcode(), finalize: finalize))
             guard let cfg = config else {
                 logger.critical("Failed to allocate the terminal configuration")
                 return nil
@@ -169,18 +148,4 @@ extension TerminalRuntime {
         }
 
     }
-}
-
-nonisolated extension SettingsDiagnostic {
-    init(core: DiagnosticRecord) {
-        let field = String(cString: core.key)
-        key = field.isEmpty ? nil : field
-        kind = .core
-        message = String(cString: core.detail)
-        if let path = core.source, core.source_len > 0 {
-            source = String(bytes: UnsafeRawBufferPointer(start: path, count: Int(core.source_len)), encoding: .utf8)
-        }
-        line = UInt(bitPattern: core.line)
-    }
-
 }

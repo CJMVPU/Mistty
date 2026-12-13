@@ -23,14 +23,14 @@ nonisolated struct KittyDeletion {
     }
 
     private var active: PagePosition {
-        PagePosition.locate(edge: access.tail, distance: UInt(access.rows), fromEnd: true, dimensions: access.dimensions)!
+        PagePosition.locate(edge: access.tail, distance: UInt(access.rows), fromEnd: true)!
     }
 
     private func point(x: UInt32, y: UInt32) -> PagePosition? {
         guard x < access.columns, y <= UInt16.max else { return nil }
         var pin = active
-        guard pin.moveRows(UInt(y), dimensions: access.dimensions, forward: true) == 0,
-              x < PageDimensions(pin.node!, offset: access.dimensions).columns else { return nil }
+        guard pin.moveRows(UInt(y), forward: true) == 0,
+              x < PageDimensions(pin.node!).columns else { return nil }
         pin.x = UInt16(x)
         return pin
     }
@@ -149,7 +149,7 @@ nonisolated struct KittyDeletion {
         if case .position(_, _, let z?) = match, placement.z != z { return false }
         guard let tracked = placement.trackedPin?.pointee, !tracked.garbage else { return false }
         let pin = PagePosition(node: tracked.node, y: tracked.y, x: tracked.x, garbage: false)
-        if case .visible(let top) = match, top.rowDistance(to: pin, dimensions: access.dimensions) >= 0 { return true }
+        if case .visible(let top) = match, top.rowDistance(to: pin) >= 0 { return true }
         let images = store.table.pointee
         let slot = images.index(of: id)
         guard slot >= 0 else { return false }
@@ -165,7 +165,7 @@ nonisolated struct KittyDeletion {
         }
 
         func reaches(_ target: PagePosition) -> Bool {
-            let distance = pin.rowDistance(to: target, dimensions: access.dimensions)
+            let distance = pin.rowDistance(to: target)
             return distance >= 0 && distance < grid.rows
         }
     }

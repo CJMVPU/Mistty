@@ -4,26 +4,18 @@ import Foundation
 /// their exact bytes, including family names which are not valid Unicode.
 nonisolated struct ConfigurationFontPlan {
     let config: OptionGeneration
-    let fields: UnsafeBufferPointer<ConfigField>
-
-    private func field(_ name: String) -> ConfigField {
-        Array(name.utf8).withUnsafeBufferPointer { ConfigurationSchema.field($0, in: fields)! }
-    }
-
-    private func slot<T>(_ name: String, as type: T.Type) -> T {
-        (config.bytes + field(name).input.offset).load(as: type)
-    }
+    private func field(_ name: String) -> ConfigField { NativeOptions.shared.byName[name]! }
 
     private static func key(_ family: Data, style: Data? = nil, axes: [FontGridPlan.Key.Axis] = []) -> FontGridPlan.Key {
         .init(family: family, style: style, scalar: 0, size: 0, bold: false, italic: false, monospace: false, axes: axes)
     }
 
-    func make(resources: FontResourcesRecord) -> FontGridPlan {
+    func make(resources: FontResources) -> FontGridPlan {
         var settings = FontGridPlan.Settings()
         settings.synthetic = UInt8(ConfigurationSchema.atom(field("font-synthetic-style"), in: config).bits)
         for (index, suffix) in ["", "-bold", "-italic", "-bold-italic"].enumerated() {
             let style = ConfigurationSchema.atom(field("font-style" + suffix), in: config)
-            let bytes = Data(UnsafeBufferPointer(start: style.data, count: Int(style.bits)))
+            let bytes = Data(style.data)
             let disabled = bytes.elementsEqual("false".utf8)
             if disabled && index > 0 { settings.enabled &= ~(1 << (index - 1)) }
             let name = disabled || bytes.elementsEqual("default".utf8) ? nil : bytes
@@ -36,9 +28,9 @@ nonisolated struct ConfigurationFontPlan {
         settings.rules = config.fontMappings.map {
             .init(first: $0.first, last: $0.last, key: Self.key(Data($0.bytes)))
         }
-        let values = Self.metricNames.map { slot("adjust-" + $0, as: ConfigMetric.self) }
+        let values = Self.metricNames.map { config.metrics[field("adjust-" + $0).order] ?? .init() }
         settings.metrics = Self.orderedMetrics(values)
-        return FontGridPlan(settings: settings, resources: FontResources(resources))
+        return FontGridPlan(settings: settings, resources: resources)
     }
 
     static let metricNames = ["cell-width", "cell-height", "font-baseline", "underline-position", "underline-thickness",

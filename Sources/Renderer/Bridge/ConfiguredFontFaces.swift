@@ -156,8 +156,8 @@ nonisolated final class ConfiguredFontFaces {
         return metrics
     }
 
-    private static func contains(_ ranges: UnsafePointer<FontRange>, _ count: Int, _ scalar: UInt32) -> Bool {
-        var first = 0, last = count
+    private static func contains<C: RandomAccessCollection>(_ ranges: C, _ scalar: UInt32) -> Bool where C.Element == FontRange, C.Index == Int {
+        var first = ranges.startIndex, last = ranges.endIndex
         while first < last {
             let middle = (first + last) / 2
             let range = ranges[middle]
@@ -175,9 +175,9 @@ nonisolated final class ConfiguredFontFaces {
     func index(_ scalar: UInt32, style: Style, presentation: Presentation?) -> Int32 {
         guard let resources = plan.resources else { return -1 }
         let data = TerminalUnicode.shared
-        let emoji = Self.contains(data.emoji, data.emojiCount, scalar)
+        let emoji = Self.contains(UnsafeBufferPointer(start: data.emoji, count: data.emojiCount), scalar)
         let mode = presentation ?? (emoji ? .defaultEmoji : .defaultText)
-        let sprite = Self.contains(resources.assets.sprites, resources.assets.sprite_count, scalar) ? Self.sprite : nil
+        let sprite = Self.contains(resources.sprites, scalar) ? Self.sprite : nil
         return CoreTextFontCollection.lookup(.init(scalar: scalar, style: style, sprite: sprite, presentation: mode), plan: plan,
             collection: { self.collection }, mappedFace: { font, axes in
                 font.map { self.append($0, axes: axes, style: .regular, fallback: false, adjustSize: true) } ?? -1

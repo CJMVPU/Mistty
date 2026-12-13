@@ -32,7 +32,7 @@ nonisolated struct ActiveScreenScroll {
             return 0
         }
         let edit = fields.history
-        var tail = grid.growth(dimensions: edit.dimensions, mode: .retain)
+        var tail = grid.growth(mode: .retain)
         guard HistoryPageChain(context: edit.storage).grow(&tail, count: 1, width: grid.pointee.cols) else { return -1 }
         return tail.appended == nil ? 0 : 1
     }
@@ -59,7 +59,7 @@ nonisolated struct ActiveScreenScroll {
         let grew = growHistory()
         guard grew >= 0 else { return false }
         var destination = pin
-        let remaining = destination.moveRows(1, dimensions: fields.access.pointee.dimensions, forward: true)
+        let remaining = destination.moveRows(1, forward: true)
         precondition(remaining == 0)
         if grew == 0 && pin.node == grid.pointee.pages.last {
             // The new zero row is already the last row of this mapping.
@@ -74,7 +74,7 @@ nonisolated struct ActiveScreenScroll {
                 var first = PagePosition(node: node, y: 0, x: 0, garbage: false)
                 rotateSuffix(first, invalidate: !fresh)
                 let previous = node.pointee.prev!
-                let last = UInt16(PageDimensions(previous, offset: active.dimensions).rows - 1)
+                let last = UInt16(PageDimensions(previous).rows - 1)
                 let source = PagePosition(node: previous, y: last, x: 0, garbage: false)
                 active.copyRow(from: source, to: &first, left: 0, end: grid.pointee.cols, revision: fields.revision)
                 active.page(first).pointee.dirty = true
@@ -115,7 +115,7 @@ nonisolated struct ActiveScreenScroll {
         let blank = active.blankCell
         guard blank != 0 else { return }
         let rowStart = cursor.pointee.page_cell! - Int(cursor.pointee.x)
-        let columns = PageDimensions(pin.node!, offset: fields.access.pointee.dimensions).columns
+        let columns = PageDimensions(pin.node!).columns
         rowStart.update(repeating: blank, count: Int(min(UInt(grid.pointee.cols), columns)))
     }
 
@@ -124,7 +124,7 @@ nonisolated struct ActiveScreenScroll {
         // where it still owns its style and hyperlink references.
         let original = pin
         let edit = fields.history
-        let start = PagePosition.locate(edge: grid.pointee.pages.last!, distance: UInt(grid.pointee.rows - top), fromEnd: true, dimensions: edit.dimensions)!
+        let start = PagePosition.locate(edge: grid.pointee.pages.last!, distance: UInt(grid.pointee.rows - top), fromEnd: true)!
         edit.shift(from: start, following: limit > 0 ? UInt(limit) : nil)
         cursor.pointee.page_pin.pointee.coordinates = original
         active.refresh()

@@ -10,7 +10,7 @@ nonisolated extension ScreenGridLifetime {
         grid.pointee.total_rows = Int(options.rows)
         let capacity = HistoryPageChain.standardCapacity(width: options.cols)
         grid.pointee.limits.lines = .init(explicit_limit: options.max_lines, min: Int(capacity.rows))
-        grid.pointee.limits.bytes = .init(explicit_limit: options.max_bytes, min: minimumHistoryBytes(storage.layout.pool_bytes, capacity.rows, options.rows))
+        grid.pointee.limits.bytes = .init(explicit_limit: options.max_bytes, min: minimumHistoryBytes(storage.pools.buffers.item_size, capacity.rows, options.rows))
         guard ScreenAllocationProbe.grid(0), HistoryPageLifetime(pools: storage.pools).initialize(nodes: 1, buffers: 4) else { return false }
         var committed = false
         defer { if !committed { destroy() } }

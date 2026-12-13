@@ -21,9 +21,8 @@ nonisolated struct ContentRow {
 // Keep a borrowed mapping only until the scan enters another page.
 nonisolated struct ScreenContentRows {
     let reader: UnsafePointer<ScreenPageReader>
-    var dimensions: Int { reader.pointee.dimensions }
     private var node: PageChain.Page?
-    private var memory: UnsafeRawPointer?
+    private var memory = HistoryRawMapping()
     private var headers: UnsafePointer<UInt64>?
     private var columns = 0
 
@@ -33,12 +32,12 @@ nonisolated struct ScreenContentRows {
         if node != position.node {
             node = position.node
             let page = reader.pointee.page(node!).pointee
-            memory = UnsafeRawPointer(page.memory.memory!)
+            memory = page.memory
             headers = page.rowHeaders
             columns = Int(page.size.cols)
         }
         let header = headers![Int(position.y)]
-        let cells = (memory! + Int(UInt32(truncatingIfNeeded: header))).assumingMemoryBound(to: UInt64.self)
+        let cells = UnsafePointer(memory.cells(for: header))
         return ContentRow(cells: cells, count: columns, header: header)
     }
 }

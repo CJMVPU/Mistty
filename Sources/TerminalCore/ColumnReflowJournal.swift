@@ -31,7 +31,7 @@ nonisolated final class ColumnReflowJournal: @unchecked Sendable {
         var count = 0, largest = 0
         var current = chain.first
         while let page = current {
-            if let raw = warmMapping(page, layout: context.layout) {
+            if let raw = warmMapping(page) {
                 count += 1
                 largest = max(largest, raw.length)
             }
@@ -40,10 +40,9 @@ nonisolated final class ColumnReflowJournal: @unchecked Sendable {
         return ColumnReflowJournal(pages: count, largest: largest, simulate: context.simulate_reclaim)
     }
 
-    private static func warmMapping(_ page: PageChain.Page, layout: HistoryNodeLayout) -> HistoryRawMapping? {
-        let base = UnsafeRawPointer(page)
-        guard (base + layout.residency_offset).load(as: HistoryCompressedBlock.self).encoded == nil else { return nil }
-        return (base + layout.mapping_offset).load(as: HistoryRawMapping.self)
+    private static func warmMapping(_ page: PageChain.Page) -> HistoryRawMapping? {
+        guard page.pointee.cold.encoded == nil else { return nil }
+        return page.pointee.header.memory
     }
 
     init?(pages: Int, largest: Int, simulate: Bool) {
@@ -70,7 +69,7 @@ nonisolated final class ColumnReflowJournal: @unchecked Sendable {
 
     func reclaim(_ page: PageChain.Page, staged: Int, context: HistoryCompression) {
         guard staged - claimed + shortfall.load(ordering: .relaxed) > 4 * 1_024 * 1_024,
-              let raw = Self.warmMapping(page, layout: context.layout),
+              let raw = Self.warmMapping(page),
               context.allow_discard?() != false else { return }
         append(raw)
     }

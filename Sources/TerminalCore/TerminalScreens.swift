@@ -204,7 +204,7 @@ nonisolated extension ScreenResources {
     func scrollImages(_ geometry: TerminalGeometry) -> TerminalScrollImages? {
         guard images.table.pointee.count != 0 else { return nil }
         let tail = scroll.history.grid.pointer(to: \.pages.last)!
-        return .init(placements: images, tail: UnsafePointer(tail), dimensions: scroll.access.pointee.dimensions,
+        return .init(placements: images, tail: UnsafePointer(tail),
                      cell: .init(width: geometry.width_px / UInt32(geometry.cols), height: geometry.height_px / UInt32(geometry.rows)))
     }
 }
@@ -241,8 +241,8 @@ nonisolated extension TerminalGrid {
         guard expected == activity else { return (activity, false) }
         let storage = history.storage
         var context = HistoryCompression(pools: storage.pools,
-            layout: storage.layout, simulate_reclaim: !storage.advise, allow_discard: nil)
-        return (activity, scanColdHistory(grid, using: &context, dimensions: screen.scroll.access.pointee.dimensions, mode: 0))
+            simulate_reclaim: !storage.advise, allow_discard: nil)
+        return (activity, scanColdHistory(grid, using: &context, mode: 0))
     }
 
     // Only registered screens are stationary. A resize can replace the alternate

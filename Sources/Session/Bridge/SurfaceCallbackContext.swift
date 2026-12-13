@@ -200,7 +200,7 @@ extension TerminalRuntime {
 
         func open(app: TerminalRuntime.App, mailbox: AppEventMailbox,
                   style: PaneStyleUpdate, font: (plan: FontGridPlan, size: Float), launch: inout SessionLaunch,
-                  traceDirectory: LaunchArg) -> TerminalRuntime.Surface? {
+                  traceDirectory: [UInt8]?) -> TerminalRuntime.Surface? {
             host.pointee.mailbox = mailbox
             host.pointee.status = status
             guard let workers else { return nil }

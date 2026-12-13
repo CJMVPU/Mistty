@@ -7,7 +7,7 @@ nonisolated struct HistoryPageChain {
     private var lifetime: HistoryPageLifetime { .init(pools: context.pools) }
 
     func header(_ node: Node) -> UnsafeMutablePointer<PhysicalPageHeader> {
-        (UnsafeMutableRawPointer(node) + context.layout.mapping_offset).assumingMemoryBound(to: PhysicalPageHeader.self)
+        node.pointer(to: \.header)!
     }
 
     func view(_ node: Node) -> HistoryPageView {
@@ -15,20 +15,14 @@ nonisolated struct HistoryPageChain {
     }
 
     func cold(_ node: Node) -> UnsafeMutablePointer<HistoryCompressedBlock> {
-        (UnsafeMutableRawPointer(node) + context.layout.residency_offset).assumingMemoryBound(to: HistoryCompressedBlock.self)
-    }
-
-    private func ownership(_ node: Node) -> UnsafeMutablePointer<UInt8> {
-        (UnsafeMutableRawPointer(node) + context.layout.ownership_offset).assumingMemoryBound(to: UInt8.self)
+        node.pointer(to: \.cold)!
     }
 
     func acquire(_ layout: PhysicalPageLayout, exact: Bool, serial: inout UInt64, total: UnsafeMutablePointer<Int>?) -> Node? {
-        guard let allocation = lifetime.acquire(bytes: layout.total_size, exact: exact, serial: &serial, total: total) else { return nil }
+        guard let (node, allocation) = lifetime.acquire(bytes: layout.total_size, exact: exact, total: total) else { return nil }
         if allocation.reuseError != 0 { HistoryPageResidency.report(allocation.reuseError, reuse: true) }
-        let node = allocation.node!.assumingMemoryBound(to: ScreenPageLinks.self)
-        node.pointee = .init(prev: nil, next: nil, serial: allocation.serial)
-        cold(node).pointee = .init()
-        ownership(node).pointee = allocation.pooled ? 0 : 1
+        node.initialize(to: .init(serial: serial, pooled: allocation.pooled))
+        serial += 1
         let page = header(node)
         ScreenPageHeader.initialize(at: page, memory: allocation.memory, layout: layout, baseOffset: 0)
         page.pointee.size.rows = 0
@@ -36,12 +30,7 @@ nonisolated struct HistoryPageChain {
     }
 
     func resident(_ node: Node) -> UnsafeMutablePointer<PhysicalPageHeader> {
-        let page = header(node)
-        let block = cold(node)
-        if block.pointee.encoded != nil {
-            HistoryPageResidency.makeResident(block, into: page.pointee.memory, advise: context.advise)
-        }
-        return page
+        ScreenPageReader(advise: context.advise).page(node)
     }
 
     private func discardCold(_ node: Node) {
@@ -53,10 +42,7 @@ nonisolated struct HistoryPageChain {
 
     func release(_ node: Node, mode: HistoryPageLifetime.ReturnMode, total: UnsafeMutablePointer<Int>?) {
         discardCold(node)
-        let mapping = header(node).pointee.memory
-        let allocation = HistoryPageAllocation(node: UnsafeMutableRawPointer(node), memory: mapping.memory, length: mapping.length,
-                                               reuseError: 0, pooled: ownership(node).pointee == 0)
-        lifetime.destroy(allocation, mode: mode, total: total)
+        lifetime.destroy(node, mode: mode, total: total)
     }
 
     func release(_ chain: PageChain.Chain) {
@@ -74,7 +60,7 @@ nonisolated struct HistoryPageChain {
         var newBytes = 0
         var remaining = rows
         while remaining != 0 {
-            let pooled = layout.total_size <= context.layout.pool_bytes
+            let pooled = layout.total_size <= context.pools.buffers.item_size
             guard ScreenAllocationProbe.page(pooled: pooled),
                   let node = acquire(layout, exact: false, serial: &nextSerial, total: &newBytes) else {
                 release(&chain)
@@ -91,8 +77,8 @@ nonisolated struct HistoryPageChain {
     }
 
     private func fits(_ node: Node, _ layout: PhysicalPageLayout) -> Bool {
-        if layout.total_size <= context.layout.pool_bytes { return ownership(node).pointee == 0 }
-        return ownership(node).pointee != 0 && header(node).pointee.memory.length == layout.total_size
+        if layout.total_size <= context.pools.buffers.item_size { return node.pointee.pooled }
+        return !node.pointee.pooled && header(node).pointee.memory.length == layout.total_size
     }
 
     private func clear(_ node: Node, layout: PhysicalPageLayout, keepResident: Bool = false) {
@@ -115,7 +101,7 @@ nonisolated struct HistoryPageChain {
         let chain = edges.chain
         let first = chain.pointee.first!
         let oldRows = Int(header(first).pointee.size.rows)
-        let overBudget = UInt(edges.bytes.pointee + context.layout.pool_bytes) > UInt(bitPattern: state.byteLimit)
+        let overBudget = UInt(edges.bytes.pointee + context.pools.buffers.item_size) > UInt(bitPattern: state.byteLimit)
         let prune = overBudget && first != chain.pointee.last &&
             edges.total.pointee - oldRows + 1 >= Int(edges.activeRows)
         let recycle = prune && edges.prefix == nil && fits(first, layout)
@@ -151,7 +137,7 @@ nonisolated struct HistoryPageChain {
                 edges.bytes.pointee -= retainedBytes(first)
                 PageChain.insert(prefix, after: prefix.pointee.last, page: first)
             } else if recycle {
-                let warmPoolBuffer = ownership(first).pointee == 0 && cold(first).pointee.encoded == nil
+                let warmPoolBuffer = first.pointee.pooled && cold(first).pointee.encoded == nil
                 discardCold(first)
                 clear(first, layout: layout, keepResident: warmPoolBuffer)
                 first.pointee.serial = state.serial.pointee
@@ -210,7 +196,7 @@ nonisolated struct HistoryPageChain {
     }
 
     func retainedBytes(_ node: Node) -> Int {
-        ownership(node).pointee == 0 ? context.layout.pool_bytes : header(node).pointee.memory.length
+        node.pointee.pooled ? context.pools.buffers.item_size : header(node).pointee.memory.length
     }
 
     /// Keep a suffix of suitable live mappings. When optional normalization

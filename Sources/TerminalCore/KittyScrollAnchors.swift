@@ -47,13 +47,13 @@ nonisolated extension KittyPlacements {
         }
     }
 
-    func scroll(region: KittyScrollRegion, origin: PagePosition, dimensions: Int, inPlace: Bool,
+    func scroll(region: KittyScrollRegion, origin: PagePosition, inPlace: Bool,
                 save: (UnsafeMutablePointer<TrackedPinSlot>, UInt32) -> Void) {
         let table = access.table.pointee
         let images = access.images.pointee
         var mutated = false
         visitPins { slot, pin, position in
-            guard !position.garbage, let row = UInt32(exactly: origin.rowDistance(to: position, dimensions: dimensions)),
+            guard !position.garbage, let row = UInt32(exactly: origin.rowDistance(to: position)),
                   !inPlace || (row >= region.top && row <= region.bottom) else { return }
             let index = images.index(of: table.keys[slot].image)
             guard index >= 0 else { save(pin, row); return }
@@ -84,12 +84,12 @@ nonisolated extension KittyPlacements {
         }
     }
 
-    func eraseHistory(origin: PagePosition, through boundary: PagePosition?, dimensions: Int, historyRows: Int) {
-        let last = boundary.map { origin.rowDistance(to: $0, dimensions: dimensions) } ?? historyRows - 1
+    func eraseHistory(origin: PagePosition, through boundary: PagePosition?, historyRows: Int) {
+        let last = boundary.map { origin.rowDistance(to: $0) } ?? historyRows - 1
         guard last >= 0 else { return }
         let before = access.table.pointee.count
         visitPins { slot, _, position in
-            let row = origin.rowDistance(to: position, dimensions: dimensions)
+            let row = origin.rowDistance(to: position)
             if row >= 0 && row <= last { remove(at: slot) }
         }
         if access.table.pointee.count != before {
@@ -101,7 +101,7 @@ nonisolated extension KittyPlacements {
 
 nonisolated extension TerminalScrollImages {
     private func origin(_ height: UInt16) -> PagePosition {
-        PagePosition.locate(edge: tail.pointee!, distance: UInt(height), fromEnd: true, dimensions: dimensions)!
+        PagePosition.locate(edge: tail.pointee!, distance: UInt(height), fromEnd: true)!
     }
 
     func withScroll(active: ActiveScreenCursor, grid: CursorGrid, region: CursorRegion, delta: Int32, history: Bool, _ body: () -> Bool) -> Bool {
@@ -112,13 +112,13 @@ nonisolated extension TerminalScrollImages {
         let bounds = KittyScrollRegion(delta: Int64(delta), cell: cell, top: region.top, bottom: region.bottom,
                                       left: region.left, right: region.right, columns: grid.columns)
         var saved = KittyScrollRestores()
-        KittyPlacements(access: placements).scroll(region: bounds, origin: origin(grid.rows), dimensions: dimensions, inPlace: !history) { pin, row in
+        KittyPlacements(access: placements).scroll(region: bounds, origin: origin(grid.rows), inPlace: !history) { pin, row in
             saved.append(pin, row: row)
         }
         defer {
             // A failed multi-row scroll can already have moved the active
             // window. Resolve the surviving pins against the current tail.
-            if saved.count != 0 { saved.apply(origin: origin(grid.rows), dimensions: dimensions, columns: grid.columns) }
+            if saved.count != 0 { saved.apply(origin: origin(grid.rows), columns: grid.columns) }
             saved.release()
         }
         return body()
@@ -161,12 +161,12 @@ private nonisolated struct KittyScrollRestores {
         if let items { memory.release(items, capacity * MemoryLayout<Entry>.stride) }
     }
 
-    func apply(origin: PagePosition, dimensions: Int, columns: UInt16) {
+    func apply(origin: PagePosition, columns: UInt16) {
         for index in 0..<count {
             let restore = items![index]
             var point = origin
-            guard restore.x < columns, point.moveRows(UInt(restore.y), dimensions: dimensions, forward: true) == 0,
-                  restore.x < PageDimensions(point.node!, offset: dimensions).columns else { continue }
+            guard restore.x < columns, point.moveRows(UInt(restore.y), forward: true) == 0,
+                  restore.x < PageDimensions(point.node!).columns else { continue }
             point.x = restore.x
             restore.pin.pointee.coordinates = point
         }

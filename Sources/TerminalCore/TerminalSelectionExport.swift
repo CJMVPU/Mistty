@@ -26,12 +26,11 @@ nonisolated extension TerminalGrid {
         guard format != .mixed, var bounds = read.bounds(region == .selection ? .selection : .screen) else { return nil }
         if region == .history {
             let grid = view.grid.pointee
-            let dimensions = view.pages.reader.pointee.dimensions
             guard !view.alternate, grid.total_rows > Int(grid.rows),
                   let end = PagePosition.locate(edge: grid.pages.last!, distance: UInt(grid.rows) + 1,
-                                                fromEnd: true, dimensions: dimensions) else { return nil }
+                                                fromEnd: true) else { return nil }
             bounds.end = end
-            bounds.end.x = UInt16(PageDimensions(end.node!, offset: dimensions).columns - 1)
+            bounds.end.x = UInt16(PageDimensions(end.node!).columns - 1)
         }
 
         var output = TerminalExportOutput(descriptor: descriptor, replacements: rules.replacements)

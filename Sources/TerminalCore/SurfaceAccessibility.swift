@@ -61,9 +61,8 @@ nonisolated final class SurfaceAccessibility {
             textRevision = snapshot!.textRevision
         }
         func region(_ start: PagePosition, _ end: PagePosition, rectangle: Bool) -> Region {
-            let dim = view.pages.reader.pointee.dimensions
-            return Region(firstRow: start.absoluteRow(last: grid.pages.last!, total: grid.total_rows, dimensions: dim),
-                          lastRow: end.absoluteRow(last: grid.pages.last!, total: grid.total_rows, dimensions: dim),
+            return Region(firstRow: start.absoluteRow(last: grid.pages.last!, total: grid.total_rows),
+                          lastRow: end.absoluteRow(last: grid.pages.last!, total: grid.total_rows),
                           firstColumn: Int(start.x), lastColumn: Int(end.x), rectangle: rectangle)
         }
         let visibleBounds = read.bounds(.viewport)!
@@ -75,7 +74,7 @@ nonisolated final class SurfaceAccessibility {
                 var rows = ScreenContentRows(reader: view.pages.reader)
                 if ContentRow.width(rows.row(end).cells[Int(end.x)]) == 3 {
                     var next = end
-                    if next.moveRows(1, dimensions: rows.dimensions, forward: true) == 0 {
+                    if next.moveRows(1, forward: true) == 0 {
                         end = next
                         end.x = 0
                     }
@@ -154,7 +153,7 @@ nonisolated final class SurfaceAccessibility {
             for y in 0..<Int(page.size.rows) {
                 defer { absoluteRow += 1 }
                 let header = page.rowHeaders[y]
-                let cells = (memory + Int(UInt32(truncatingIfNeeded: header))).assumingMemoryBound(to: UInt64.self)
+                let cells = page.memory.cells(for: header)
                 let row = ContentRow(cells: cells, count: Int(page.size.cols), header: header)
                 guard row.hasText else { newline(); continue }
                 if newlines > 0 {

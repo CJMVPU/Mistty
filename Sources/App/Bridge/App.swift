@@ -184,9 +184,9 @@ extension TerminalRuntime {
                                                 defaults: defaults, id: status.pointee.session_id) { launch, io, command in
                     guard context.prepareWorkers(io: io) else { return nil }
                     if let title {
-                        context.storeTitle(title, count: strlen(title))
-                    } else if command.count > 0, let first = command.arguments?.pointee, let bytes = first.bytes {
-                        context.storeTitle(bytes, count: first.count)
+                        title.withCString { context.storeTitle($0, count: strlen($0)) }
+                    } else if case let .direct(words) = command, let first = words.first {
+                        first.withUnsafeBytes { if let bytes = $0.baseAddress { context.storeTitle(bytes, count: $0.count) } }
                     }
                     return context.open(app: self, mailbox: mailbox, style: style, font: (plan, configuration.fontSize ?? 0),
                                         launch: &launch, traceDirectory: defaults.trace_directory)

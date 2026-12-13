@@ -72,16 +72,27 @@ nonisolated enum ConfigurationLaunch {
     }
 }
 
-nonisolated func configParseDirectory(_ pointer: UnsafePointer<UInt8>, _ count: Int, _ offset: UnsafeMutablePointer<Int>, _ length: UnsafeMutablePointer<Int>) -> Int32 {
-    let bytes = UnsafeBufferPointer(start: pointer, count: count)
-    let value = bytes.drop(while: \.isConfigWhitespace).dropLast(while: \.isConfigWhitespace)
-    guard !value.isEmpty else { return -1 }
-    let bare = value.count >= 2 && value.first == 34 && value.last == 34 ? value.dropFirst().dropLast() : value
-    if bare.elementsEqual("home".utf8) { return ConfigurationLaunch.Directory.home.rawValue }
-    if bare.elementsEqual("inherit".utf8) { return ConfigurationLaunch.Directory.inherit.rawValue }
-    offset.pointee = bare.startIndex
-    length.pointee = bare.count
-    return ConfigurationLaunch.Directory.path.rawValue
+nonisolated struct ConfigDirectory: Equatable {
+    var kind = ConfigurationLaunch.Directory.automatic
+    var path: [UInt8]?
+
+    mutating func assign(_ bytes: UnsafeBufferPointer<UInt8>) -> OptionAssignment {
+        if bytes.isEmpty { self = .init(); return .success }
+        let value = bytes.drop(while: \.isConfigWhitespace).dropLast(while: \.isConfigWhitespace)
+        guard !value.isEmpty else { return .valueRequired }
+        let bare = value.count >= 2 && value.first == 34 && value.last == 34 ? value.dropFirst().dropLast() : value
+        if bare.elementsEqual("home".utf8) { self = .init(kind: .home) } else if bare.elementsEqual("inherit".utf8) { self = .init(kind: .inherit) } else { self = .init(kind: .path, path: Array(bare)) }
+        return .success
+    }
+
+    var spelling: [UInt8] {
+        switch kind {
+        case .path: path ?? []
+        case .home: Array("home".utf8)
+        case .inherit: Array("inherit".utf8)
+        case .automatic: []
+        }
+    }
 }
 
 private extension UInt8 {

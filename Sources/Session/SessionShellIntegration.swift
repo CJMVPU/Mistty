@@ -135,7 +135,7 @@ nonisolated private struct ShellIntegration {
 nonisolated extension SessionEnvironment {
     func integrate(_ request: SessionCommandConfig, arguments invocation: SessionArguments) throws -> (shell: Int32, command: Field?) {
         guard request.shell >= 0 else { return (-1, nil) }
-        guard let resources = request.resources.value else { return (-2, nil) }
+        guard let resources = request.resources else { return (-2, nil) }
         let arguments = invocation.integrationTokens
         guard let shell = SessionShell(rawValue: request.shell) ?? arguments.first.flatMap(SessionShell.detect) else { return (0, nil) }
         let recipe = ShellIntegration(environment: self, resources: resources, processEnvironment: request.processEnvironment)

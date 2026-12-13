@@ -142,7 +142,7 @@ Debug 可用 `MISTTY_CONFIG_PATH` 指定独立测试配置。首次运行时，�
 
 命令面板使用 `Sources/App/Features/Command Palette/CommandPalette.xcstrings`，支持英文、简体中文、繁体中文和日文，随 macOS 应用语言选择译文。新增内置命令时同步标题、说明和三套译文，运行 `python3 Scripts/check-localizations.py` 检查覆盖。自定义命令文本及动作标识不参与翻译。原有译者署名见 `Docs/TRANSLATORS.md`；其他语言可从 Git 历史查询。构建无需 gettext。
 
-默认文楷 Medium 使用 `@embedFile` 编入核心，由 CoreText 直接从内存加载，不依赖应用 Resources 中的 TTF 文件。字体测试校验嵌入数据的 SHA-256，并覆盖中文、合成粗体与斜体。OFL 许可仍随应用分发。终端字体统一使用 CoreText。Inspector 及 Dear ImGui、FreeType、libpng、独立 zlib 依赖已移除；常规日志和自动化测试保留。Kitty 图像的 PNG 解码与 zlib 解压均由 Swift 直接调用 Wuffs。
+默认文楷 Medium 链接到 Mach-O 的只读段，Swift 共享字体数据和矢量字形范围，CoreText 从内存加载，不依赖应用 Resources 中的 TTF 文件。字体测试校验嵌入数据的 SHA-256，并覆盖中文、合成粗体与斜体。OFL 许可仍随应用分发。终端字体统一使用 CoreText。Inspector 及 Dear ImGui、FreeType、libpng、独立 zlib 依赖已移除；常规日志和自动化测试保留。Kitty 图像的 PNG 解码与 zlib 解压均由 Swift 直接调用 Wuffs。
 
 `+list-themes`、`+list-colors`、`+list-keybinds` 只输出文本，`--plain` 保留兼容。主题名称、主题文件加载及配置中的 `theme = ...` 不变；不再提供终端交互预览或自动写入主题配置。
 
@@ -242,6 +242,9 @@ python3 Scripts/summarize-window-clock-experiment.py /private/tmp/clock-metal-ru
 不使用 XCTest 作为延迟测量宿主，也不修改用户配置。需要保持桌面解锁且实验窗口处于前台。
 `--phases echo-active,mixed` 可选择扩样本场景；完整矩阵默认包含所有场景。
 `--rate system` 使用与正式构建相同的系统默认帧率策略；默认 `--rate max` 请求屏幕最高帧率。
+混合负载默认使用 4 个可见窗格，可用 `--mixed-panes 8` 切换到 8 个。首个窗格持续输出，
+最后一个接收输入，其余窗格保持静止。结果中的 `processCPUSeconds` 为应用进程在该阶段的 CPU 时间，
+`processCPUPercent` 使用单个逻辑核心为 100% 的口径，包含预热后的负载切换和收尾，不含 PTY 子进程。
 窗口 GPU 时间线按同一帧序号关联首次提交、开头清屏的 GPU 开始、末尾屏障的 GPU 结束和呈现时间。
 新增清屏反馈仅在 `render-trace` 已开启的 surface 上注册；关闭诊断时不增加该反馈。
 `enqueue_to_gpu_start_ms` 包含队列/drawable 等待；`gpu_window_span_ms` 包含中间 CPU 提交间隙，
@@ -274,10 +277,9 @@ Metal GPU 执行时间、帧间隔、复制字节、尾部段数和动画定时�
 只设置目录不会开启记录。
 修改后重启 Mistty 生效。
 关闭时不创建日志线程或缓冲区，也不采集新增时间戳。开启时，每个 surface
-使用有界的 256 条内存缓冲和一个 utility 优先级写入线程，累计 64 条后批量写盘；
-退出时刷新剩余记录。刷新回调、GPU 完成回调和绘制线程只尝试写入缓冲，
-遇到锁竞争或缓冲已满就丢弃并计数，不等待磁盘。`trace_records_dropped`
-非零时应将统计视为不完整；开启诊断仍有计时、原子操作和后台 I/O 开销。
+使用 256 条常规记录和 32 条优先记录的共享缓冲，累计 64 条后由后台队列批量写盘。
+退出时刷新剩余记录。生产者最多尝试获取锁 8 次，仍有竞争或缓冲已满就分类计数，渲染线程不等待磁盘。
+`trace_records_dropped` 非零时应将统计视为不完整。开启诊断仍有计时、原子操作和后台 I/O 开销。
 
 新增 `vsync_interval_ms`（不跨 DisplayLink 停启统计）、`draw_lock_wait_ms`、
 `draw_total_ms`、`swap_chain_rebuild_ms` 和 `main_queue_wait_ms`。

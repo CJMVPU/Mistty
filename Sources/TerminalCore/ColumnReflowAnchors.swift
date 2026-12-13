@@ -12,7 +12,6 @@ nonisolated struct ReflowAnchorGrid {
     let rows: UInt16
     let columns: UInt16
     let y: UInt16
-    private var dimensions: Int { grid.dimensions }
     private var store: PinStore { UnsafeMutablePointer(mutating: grid.pins) }
     private var x: UInt16 { grid.cursor_x }
 
@@ -22,7 +21,7 @@ nonisolated struct ReflowAnchorGrid {
     }
 
     private var active: PagePosition {
-        PagePosition.locate(edge: grid.chain.pointee.last!, distance: UInt(rows), fromEnd: true, dimensions: dimensions)!
+        PagePosition.locate(edge: grid.chain.pointee.last!, distance: UInt(rows), fromEnd: true)!
     }
 
     private func position(of slot: PinSlot) -> PagePosition {
@@ -33,8 +32,8 @@ nonisolated struct ReflowAnchorGrid {
     private func cursor(from top: PagePosition) -> PagePosition? {
         if let slot = grid.cursor_pin { return position(of: slot) }
         var target = top
-        guard x < columns, target.moveRows(UInt(y), dimensions: dimensions, forward: true) == 0,
-              UInt(x) < PageDimensions(target.node!, offset: dimensions).columns else { return nil }
+        guard x < columns, target.moveRows(UInt(y), forward: true) == 0,
+              UInt(x) < PageDimensions(target.node!).columns else { return nil }
         target.x = x
         return target
     }
@@ -42,7 +41,7 @@ nonisolated struct ReflowAnchorGrid {
     // A suspended page's rows may move when borrowed. Count its headers before
     // touching another page, including the cursor row and the active top row.
     private func continuations(from top: PagePosition, through cursor: PagePosition) -> Int {
-        guard top.rowDistance(to: cursor, dimensions: dimensions) >= 0 else { return 0 }
+        guard top.rowDistance(to: cursor) >= 0 else { return 0 }
         var count = 0
         var page = cursor.node!
         var last = Int(cursor.y)
@@ -52,7 +51,7 @@ nonisolated struct ReflowAnchorGrid {
             for row in first...last where headers[row] & (1 << 33) != 0 { count += 1 }
             if page == top.node { return count }
             page = page.pointee.prev!
-            last = Int(PageDimensions(page, offset: dimensions).rows) - 1
+            last = Int(PageDimensions(page).rows) - 1
         }
     }
 
@@ -89,22 +88,22 @@ nonisolated struct ReflowAnchorGrid {
         var total = 0
         var next = grid.chain.pointee.first
         while let page = next, total < rows {
-            total += Int(PageDimensions(page, offset: dimensions).rows)
+            total += Int(PageDimensions(page).rows)
             next = page.pointee.next
         }
         if total < rows, !grow(Int(rows) - total) { return false }
         guard grid.history.growth.viewportMode == .pin || anchors.top != nil || anchors.cursor != nil else { return true }
         let top = active
-        if grid.history.growth.viewportMode == .pin, top.rowDistance(to: grid.history.growth.viewport.pointee, dimensions: dimensions) >= 0 {
+        if grid.history.growth.viewportMode == .pin, top.rowDistance(to: grid.history.growth.viewport.pointee) >= 0 {
             grid.history.growth.viewportMode = .active
         }
         if let oldTop = anchors.top {
-            let padding = top.rowDistance(to: position(of: oldTop), dimensions: dimensions)
+            let padding = top.rowDistance(to: position(of: oldTop))
             return padding <= 0 || grow(padding)
         }
         guard let slot = anchors.cursor else { return true }
         let cursor = position(of: slot)
-        let row = top.rowDistance(to: cursor, dimensions: dimensions)
+        let row = top.rowDistance(to: cursor)
         guard row >= 0 else { return true }
         let extraWraps = max(0, continuations(from: top, through: cursor) - anchors.wrapped)
         let remaining = max(0, Int(rows) - row - 1)

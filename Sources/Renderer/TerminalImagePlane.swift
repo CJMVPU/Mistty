@@ -102,8 +102,8 @@ nonisolated final class TerminalImagePlane {
         if slots.count != 0 { TerminalImagePlacements.prune(slots, using: images) }
         guard table.count != 0 else { return }
 
-        let pages = read.view.grid.pointee, dimensions = read.view.pages.reader.pointee.dimensions
-        let top = start.absoluteRow(last: pages.pages.last!, total: pages.total_rows, dimensions: dimensions)
+        let pages = read.view.grid.pointee
+        let top = start.absoluteRow(last: pages.pages.last!, total: pages.total_rows)
         let pixelCell = KittyExtent(width: size.width_px / UInt32(size.cols), height: size.height_px / UInt32(size.rows))
         let viewport = KittyViewport(x: 0, y: 0, columns: Int64(size.cols), rows: Int64(size.rows))
         var deferred: [RenderImageAnchor] = []
@@ -116,7 +116,7 @@ nonisolated final class TerminalImagePlane {
                     guard let pin = entry.pin?.pointee.coordinates else { deferred.append(entry); continue }
                     if pin.garbage { continue }
                     entry.x += Int64(pin.x)
-                    entry.y += Int64(pin.absoluteRow(last: pages.pages.last!, total: pages.total_rows, dimensions: dimensions) - top)
+                    entry.y += Int64(pin.absoluteRow(last: pages.pages.last!, total: pages.total_rows) - top)
                     batch[anchored] = entry
                     anchored += 1
                 }

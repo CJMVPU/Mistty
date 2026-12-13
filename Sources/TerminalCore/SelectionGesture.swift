@@ -155,7 +155,7 @@ nonisolated struct GestureState {
             var pixels = input.pixels
             var start = click, end = current
             pixels.clickX = x
-            guard pixels.select(start: &start, end: &end, dimensions: host.dimensions) else { return .empty }
+            guard pixels.select(start: &start, end: &end) else { return .empty }
             result = GestureRange(start: start, end: end, rectangle: pixels.rectangle)
             dragged = true
         case .word:
@@ -195,7 +195,6 @@ nonisolated enum GestureQuery: UInt8 { case word, between, line, fullLine, outpu
 
 nonisolated protocol GestureProvider {
     var screens: TerminalScreens { get }
-    var dimensions: Int { get }
     func track(_ pin: UnsafePointer<PagePosition>) -> PinSlot?
     func untrack(_ screen: UnsafeMutablePointer<ScreenRecord>, _ pin: PinSlot)
     func scroll(_ delta: Int8, _ pin: inout PagePosition) -> Bool

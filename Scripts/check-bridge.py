@@ -43,6 +43,19 @@ for path in SOURCES.rglob("*.swift"):
         errors.append(f"{path.relative_to(ROOT)}: keep Swift app and configuration references under ARC")
     if path.relative_to(SOURCES).parts[0] in {"Session", "Renderer", "TerminalCore"} and re.search(r"\bOptionGeneration\b", code):
         errors.append(f"{path.relative_to(ROOT)}: pass a projection instead of the app configuration generation")
+    # The option store and its app projections have no unmanaged backing
+    # block. Byte buffers used during a synchronous parse remain permitted.
+    if path.parent == SOURCES / "App/Bridge" and path.name in {
+        "NativeOptions.swift", "ConfigurationLoad.swift", "ConfigurationDisplay.swift",
+        "ConfigurationSession.swift", "ConfigurationDiagnostics.swift", "ConfigurationNames.swift",
+        "ConfigurationCommand.swift", "ConfigurationKeyRemaps.swift", "SettingsValues.swift",
+    } and re.search(r"\b(?:Unsafe(?:Mutable)?RawPointer|malloc|calloc|realloc|posix_memalign|free|assumingMemoryBound)\b", code):
+        errors.append(f"{path.relative_to(ROOT)}: use Swift-owned option values and typed projections")
+    if path.relative_to(SOURCES).parts[0] == "TerminalCore" and re.search(
+        r"\b(?:HistoryNodeLayout|ScreenPageLinks|mapping_offset|residency_offset|ownership_offset)\b"
+        r"|MemoryLayout<HistoryNodeRecord>\.offset\s*\(", code
+    ):
+        errors.append(f"{path.relative_to(ROOT)}: access typed history node fields directly")
     for allowed in opaque_boundaries.get(path.relative_to(SOURCES).as_posix(), ()):
         code = code.replace(allowed, "", 1)
     if re.search(r"\.\s*(?:toOpaque|fromOpaque)\s*\(|@convention\s*\(\s*c\s*\)", code):

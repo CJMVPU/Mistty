@@ -222,7 +222,7 @@ nonisolated extension ClearHistory {
     mutating func scrollClear() -> Bool {
         let pages = HistoryPageChain(context: storage)
         let count = occupiedRows(in: pages)
-        var growth = grid.growth(dimensions: storage.dimensions, mode: .retain)
+        var growth = grid.growth(mode: .retain)
         return pages.grow(&growth, count: count, width: grid.pointee.cols)
     }
 

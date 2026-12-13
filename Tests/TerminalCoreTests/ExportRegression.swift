@@ -62,7 +62,7 @@ enum ExportRegression {
                     }
                     if fixture.cold == true {
                         let history = grid.activeStorage.scroll.history
-                        let stats = HistoryPageResidency.stats(first: history.grid.pointee.pages.first, layout: history.storage.layout)
+                        let stats = HistoryPageResidency.stats(first: history.grid.pointee.pages.first, poolBytes: history.storage.pools.buffers.item_size)
                         try check(stats.compressed_pages == 2, "export thawed a history page")
                     }
                 } catch {
@@ -99,10 +99,10 @@ enum ExportRegression {
         }
         if fixture.cold == true {
             var compression = HistoryCompression(pools: storage.pools,
-                layout: storage.layout, simulate_reclaim: !storage.advise, allow_discard: nil)
+                simulate_reclaim: !storage.advise, allow_discard: nil)
             let first = history.grid.pointee.pages.first!
             for node in [first, first.pointee.next!] {
-                let result = HistoryPageResidency.compress(.init(node), using: &compression)
+                let result = HistoryPageResidency.compress(node, using: &compression)
                 try check(result == .compressed, "history compression")
             }
         }
@@ -162,12 +162,11 @@ enum ExportRegression {
                     // the last row of the first page, including the node transition.
                     let view = grid.textView()
                     let storage = view.grid.pointee
-                    let dimensions = view.pages.reader.pointee.dimensions
-                    let start = Int(PageDimensions(storage.pages.first!, offset: dimensions).rows) - 1
+                    let start = Int(PageDimensions(storage.pages.first!).rows) - 1
                     try check(map.runCount == 2, "expected two page runs")
                     for index in 0..<map.count {
                         guard let pin = map.position(at: index) else { throw ReplayError("missing pin") }
-                        let row = pin.absoluteRow(last: storage.pages.last!, total: storage.total_rows, dimensions: dimensions)
+                        let row = pin.absoluteRow(last: storage.pages.last!, total: storage.total_rows)
                         try check((start...start + 1).contains(row), "pin outside selection")
                         let word = UInt64(row - start) << 32 | UInt64(pin.x)
                         withUnsafeBytes(of: word) { points.append(contentsOf: $0) }
@@ -204,14 +203,14 @@ enum ExportRegression {
             if let box = fixture.bounds {
                 func cell(_ column: Int, _ row: Int) throws -> PagePosition {
                     guard var cell = PagePosition.locate(edge: view.grid.pointee.pages.first!, distance: UInt(row),
-                                                         fromEnd: false, dimensions: view.pages.reader.pointee.dimensions) else {
+                                                         fromEnd: false) else {
                         throw ReplayError("missing row \(row)")
                     }
                     cell.x = UInt16(column)
                     return cell
                 }
                 let first = view.grid.pointee.pages.first!
-                let offset = fixture.crossPage == true ? Int(PageDimensions(first, offset: view.pages.reader.pointee.dimensions).rows) - 1 : 0
+                let offset = fixture.crossPage == true ? Int(PageDimensions(first).rows) - 1 : 0
                 region.start = try cell(box[0], box[1] + offset)
                 region.end = try cell(box[2], box[3] + offset)
             }

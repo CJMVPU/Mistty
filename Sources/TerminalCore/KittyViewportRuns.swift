@@ -7,14 +7,13 @@ nonisolated extension TerminalGrid {
         let access = lifetime.pointee
         withUnsafeTemporaryAllocation(of: KittyPlaceholderRun.self, capacity: 32) { runs in
             for y in 0..<Int(geometry.pointee.rows) {
-                if y != 0 && pin.moveRows(1, dimensions: access.reader.dimensions, forward: true) != 0 { break }
+                if y != 0 && pin.moveRows(1, forward: true) != 0 { break }
                 let page = access.page(pin.node!).pointee
                 let header = page.rowHeaders[Int(pin.y)]
                 guard header & EraseRowFlag.placeholder != 0 else { continue }
                 let base = page.memory.memory!
-                let offset = Int(UInt32(truncatingIfNeeded: header))
                 var row = KittyPlaceholderRow(memory: base.assumingMemoryBound(to: UInt8.self),
-                    cells: UnsafePointer((base + offset).assumingMemoryBound(to: UInt64.self)),
+                    cells: UnsafePointer(page.memory.cells(for: header)),
                     styles: UnsafeRawPointer(base + Int(page.styles.items)), graphemes: page.grapheme_map,
                     column: 0, end: UInt32(page.size.cols))
                 while row.column < row.end {

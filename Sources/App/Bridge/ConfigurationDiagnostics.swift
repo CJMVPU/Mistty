@@ -1,40 +1,34 @@
-import Darwin
+/// CLI output preserves the original bytes, even for non-UTF-8 paths.
+nonisolated struct ConfigurationDiagnostic: Sendable {
+    enum Origin: Sendable {
+        case none
+        case commandLine
+        case file([UInt8])
 
-nonisolated extension ConfigDiagnostics {
-    /// Each row owns one block for its three strings. Appending may move the
-    /// row array while pointers to the strings stay valid until disposal.
-    mutating func append(_ item: DiagnosticRecord) -> Bool {
-        let size = item.key_len + item.detail_len + item.source_len + 3
-        guard let storage = malloc(size)?.bindMemory(to: CChar.self, capacity: size) else { return false }
-        if count == capacity {
-            let next = max(4, capacity * 2)
-            guard let allocation = realloc(entries, next * MemoryLayout<DiagnosticRecord>.stride) else {
-                free(storage)
-                return false
+        var bytes: [UInt8]? {
+            switch self {
+            case .none: nil
+            case .commandLine: Array("cli".utf8)
+            case .file(let path): path
             }
-            entries = allocation.bindMemory(to: DiagnosticRecord.self, capacity: next)
-            capacity = next
         }
-        var destination = storage
-        func copy(_ source: UnsafePointer<CChar>?, count: Int) -> UnsafePointer<CChar> {
-            let start = destination
-            if count > 0 { destination.initialize(from: source!, count: count) }
-            destination[count] = 0
-            destination += count + 1
-            return UnsafePointer(start)
-        }
-        var owned = item
-        owned.key = copy(item.key, count: item.key_len)
-        owned.detail = copy(item.detail, count: item.detail_len)
-        if item.source != nil { owned.source = copy(item.source, count: item.source_len) }
-        entries[count] = owned
-        count += 1
-        return true
     }
 
-    mutating func release() {
-        for index in 0..<count { free(UnsafeMutablePointer(mutating: entries[index].key)) }
-        free(entries)
-        self = .init()
+    var key = [UInt8]()
+    let message: [UInt8]
+    var origin = Origin.none
+    var line = 0
+
+    var settings: SettingsDiagnostic {
+        var value = SettingsDiagnostic(key: key.isEmpty ? nil : configurationString(key), kind: .core, message: configurationString(message))
+        value.source = origin.bytes.flatMap { String(validating: $0, as: UTF8.self) }
+        value.line = UInt(line)
+        return value
     }
+}
+
+/// Match the previous C string display boundary, including replacement of invalid UTF-8.
+nonisolated func configurationString(_ bytes: some Collection<UInt8>) -> String {
+    // swiftlint:disable:next optional_data_string_conversion
+    String(decoding: bytes.prefix { $0 != 0 }, as: UTF8.self)
 }

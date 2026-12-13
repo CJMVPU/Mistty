@@ -61,7 +61,7 @@ import Testing
             let current = SettingsStore.Input(values: ["title": "Discard me", "font-size": "75", "theme": themes.brokenDark])
             let previous = SettingsStore.Input(values: ["title": "Previous", "theme": previousIsDamaged ? themes.brokenDark : themes.valid])
             let data = try JSONEncoder().encode(SettingsStore.Record(current: current, previous: previous))
-            var value = try ConfigurationStorage.openGeneration(dark: false)
+            var value = ConfigurationStorage.openGeneration(dark: false)
                 try data.withUnsafeBytes { raw in
                 try Array(root.appendingPathComponent("settings.json").path.utf8).withUnsafeBufferPointer { path in
                     try ConfigurationStorage.applyRecord(raw.bindMemory(to: UInt8.self), path: path, to: &value)
@@ -69,12 +69,12 @@ import Testing
             }
             defer { withExtendedLifetime(value) {} }
             let projection = ConfigurationStorage.project(value)
-            let values = SettingsValues(value, projection.metadata)
+            let values = SettingsValues(value)
             #expect(values.formatted("title") == (previousIsDamaged ? "title = \n" : "title = Previous\n"))
             #expect(projection.session.layout.points != 75)
-            #expect(projection.metadata.count == 1)
-            let diagnostic = try #require(projection.metadata.diagnostics).pointee
-            let message = String(cString: diagnostic.detail)
+            #expect(projection.metadata.diagnostics.count == 1)
+            let diagnostic = try #require(projection.metadata.diagnostics.first)
+            let message = diagnostic.settings.message
             #expect(message.contains(previousIsDamaged ? "built-in defaults" : "previous successful settings"))
         }
     }

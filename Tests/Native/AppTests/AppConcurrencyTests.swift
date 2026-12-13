@@ -122,7 +122,7 @@ struct AppConcurrencyTests {
 
     @Test func nativePaletteMatchesConfigurationForEveryIndex() {
         let native = TerminalGridResources.shared
-        let expected = UnsafeBufferPointer(start: NativeOptions.shared.catalog.default_palette, count: 256)
+        let expected = ConfigurationPalette.defaults
         #expect(UnsafeBufferPointer(start: native.builtIn, count: 256).elementsEqual(expected))
         #expect(native.screen.image_policy.file && native.screen.image_policy.shared_memory)
     }

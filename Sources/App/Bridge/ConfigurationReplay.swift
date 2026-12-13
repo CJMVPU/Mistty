@@ -1,5 +1,10 @@
 import OSLog
 
+nonisolated enum ReplayKind: Equatable {
+    case argument, command, directory, warning
+    case palette(ConfigurationPalette)
+}
+
 /// Byte offsets let include ordering change without moving the original bytes.
 nonisolated final class ConfigurationReplay {
     struct Appearances: OptionSet {
@@ -14,17 +19,21 @@ nonisolated final class ConfigurationReplay {
         let kind: ReplayKind
         var appearances: Appearances
     }
-    var entries: [Entry] = []
-    var bytes: [UInt8] = []
+    private(set) var entries: [Entry] = []
+    fileprivate(set) var bytes: [UInt8] = []
 
     func append(_ kind: ReplayKind, appearances: Appearances = .both, payload: UnsafeBufferPointer<UInt8>) {
         entries.append(Entry(offset: bytes.count, length: payload.count, kind: kind, appearances: appearances))
         bytes.append(contentsOf: payload)
     }
 
-    func sealTheme(dark: Bool, palette: UnsafeBufferPointer<UInt8>) {
+    func appendPalette(_ palette: ConfigurationPalette, appearances: Appearances) {
+        entries.append(.init(offset: bytes.count, length: 0, kind: .palette(palette), appearances: appearances))
+    }
+
+    func sealTheme(dark: Bool, palette: ConfigurationPalette) {
         let appearance: Appearances = dark ? .dark : .light
-        append(ReplayKind.palette, appearances: appearance, payload: palette)
+        appendPalette(palette, appearances: appearance)
         for index in entries.indices {
             if entries[index].kind == ReplayKind.command { break }
             if entries[index].kind == ReplayKind.argument { entries[index].appearances.formIntersection(appearance) }
@@ -43,11 +52,11 @@ nonisolated final class ConfigurationReplay {
 
 /// The source journal remains alive while its bytes are borrowed.
 nonisolated func withReplayArguments(_ journal: ConfigurationReplay, from start: Int, dark: Bool,
-                                     config: OptionGeneration, consume: (() -> UnsafeBufferPointer<UInt8>?) throws -> Void) rethrows {
+                                     config: OptionGeneration, consume: (() -> UnsafeBufferPointer<UInt8>?) -> Void) {
     guard start < journal.entries.count else { return }
-    try journal.bytes.withUnsafeBufferPointer { bytes in
+    journal.bytes.withUnsafeBufferPointer { bytes in
         var cursor = ReplayCursor(entries: journal.entries[start...], bytes: bytes, appearance: dark ? .dark : .light, config: config)
-        try consume { cursor.next() }
+        consume { cursor.next() }
     }
 }
 
@@ -61,10 +70,10 @@ private nonisolated struct ReplayCursor {
 
     mutating func next() -> UnsafeBufferPointer<UInt8>? {
         while let entry = entries.popFirst() {
+            let matches = entry.appearances.contains(appearance)
             // Empty command arguments are valid. Only a nil pointer signals end of input.
             let pointer = bytes.baseAddress.map { $0 + entry.offset } ?? ("" as StaticString).utf8Start
             let payload = UnsafeBufferPointer(start: pointer, count: entry.length)
-            let matches = entry.appearances.contains(appearance)
             switch entry.kind {
             case ReplayKind.command:
                 return .init(start: ("-e" as StaticString).utf8Start, count: 2)
@@ -75,13 +84,11 @@ private nonisolated struct ReplayCursor {
                     Logger(subsystem: "com.cjmvpu.mistty", category: "config").warning("Error expanding paths: \(String(describing: error), privacy: .public)")
                 }
             case ReplayKind.warning:
-                if ConfigurationStorage.appendWarning(config, pointer, entry.length) { preserve(entry, payload) }
-            case ReplayKind.palette:
-                precondition(config.palette.count == payload.count)
-                if matches { config.palette.baseAddress!.update(from: pointer, count: payload.count) }
-                // Keep the opposite appearance's palette for the next theme change.
+                config.diagnostics.append(.init(message: Array(payload)))
                 preserve(entry, payload)
-            default: preconditionFailure("Invalid configuration replay operation")
+            case .palette(let palette):
+                if matches { config.palette = palette }
+                config.replay.appendPalette(palette, appearances: entry.appearances)
             }
         }
         return nil
@@ -89,24 +96,5 @@ private nonisolated struct ReplayCursor {
 
     private func preserve(_ entry: ConfigurationReplay.Entry, _ payload: UnsafeBufferPointer<UInt8>) {
         config.replay.append(entry.kind, appearances: entry.appearances, payload: payload)
-    }
-}
-
-nonisolated func parseConfigurationInput(_ bytes: UnsafeBufferPointer<UInt8>, fd: Int32, path: UnsafeBufferPointer<UInt8>,
-                                         config: OptionGeneration, recordSource: Bool,
-                                         assign: (UnsafeBufferPointer<UInt8>, UnsafePointer<UInt8>?, Int, Int) -> Bool) -> ConfigurationText.Result {
-    if recordSource {
-        if config.sources == nil { config.sources = ConfigurationSources() }
-        config.sources?.append(path: path, bytes: bytes)
-    }
-    return ConfigurationText.parse(bytes: bytes, fd: fd) { argument, line, equal in
-        let start = argument.baseAddress!
-        let end = equal ?? argument.count
-        let key = UnsafeBufferPointer(start: start + 2, count: end - 2)
-        if recordSource || !key.elementsEqual("palette".utf8) {
-            config.replay.append(.argument, payload: argument)
-        }
-        let value = equal.map { start + $0 + 1 }
-        return assign(key, value, equal.map { argument.count - $0 - 1 } ?? 0, line)
     }
 }

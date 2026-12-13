@@ -1,9 +1,7 @@
 import Foundation
 
 enum SessionLaunchRegression {
-    private static func field(_ value: StaticString) -> SessionBytes {
-        .init(bytes: value.utf8Start, count: value.utf8CodeUnitCount)
-    }
+    private static func field(_ value: String) -> [UInt8] { Array(value.utf8) }
 
     static func run() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -12,14 +10,12 @@ enum SessionLaunchRegression {
         try FileManager.default.createDirectory(at: integration.appendingPathComponent("bash"), withIntermediateDirectories: true)
         try FileManager.default.createDirectory(at: integration.appendingPathComponent("zsh"), withIntermediateDirectories: true)
         try Data().write(to: integration.appendingPathComponent("bash/mistty.bash"))
-        try Array(root.path.utf8).withUnsafeBufferPointer { path in
-            var config = SessionCommandConfig()
-            config.resources = .init(bytes: path.baseAddress, count: path.count)
-            config.terminal = field("xterm-mistty")
-            config.version = field("1.0")
-            try shells(config, directory: integration.path)
-            try launch(config)
-        }
+        var config = SessionCommandConfig()
+        config.resources = Array(root.path.utf8)
+        config.terminal = field("xterm-mistty")
+        config.version = field("1.0")
+        try shells(config, directory: integration.path)
+        try launch(config)
     }
 
     private static func shells(_ config: SessionCommandConfig, directory: String) throws {
@@ -89,7 +85,7 @@ enum SessionLaunchRegression {
         request.blink = true
         request.cwd = field("/tmp")
         request.binary = field("/test/bin")
-        request.arguments = [field("/bin/sh"), field("-c"), field("echo hello"), field("")]
+        request.command = .direct([field("/bin/sh"), field("-c"), field("echo hello"), field("")])
         request.overrides = [.init(key: Array("TERM".utf8), value: Array("override".utf8)),
                              .init(key: Array("CUSTOM".utf8), value: Array("initial".utf8))]
         request.surfaceEnvironment = ["CUSTOM": "surface", "PWD": "old"]

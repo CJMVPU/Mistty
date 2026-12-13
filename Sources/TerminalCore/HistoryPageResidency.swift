@@ -21,11 +21,10 @@ nonisolated enum HistoryPageResidency {
         return length - MemoryLayout<HistoryCompressedBlock>.stride - 1
     }
 
-    static func compress(_ node: UnsafeMutableRawPointer, using config: UnsafePointer<HistoryCompression>) -> Attempt {
+    static func compress(_ node: PageChain.Page, using config: UnsafePointer<HistoryCompression>) -> Attempt {
         let context = config.pointee
-        let block = (node + context.layout.residency_offset).assumingMemoryBound(to: HistoryCompressedBlock.self)
-        guard block.pointee.encoded == nil else { return .alreadyCompressed }
-        let raw = (node + context.layout.mapping_offset).load(as: HistoryRawMapping.self)
+        guard node.pointee.cold.encoded == nil else { return .alreadyCompressed }
+        let raw = node.pointee.header.memory
         let required = scratchBytes(for: raw.length)
         guard required > 0 else { return .declined }
 
@@ -42,23 +41,22 @@ nonisolated enum HistoryPageResidency {
             ScreenMemory().release(encoded, length, alignment: 1)
             return .declined
         }
-        block.pointee = .init(encoded: encoded, length: length)
+        node.pointee.cold = .init(encoded: encoded, length: length)
         return .compressed
     }
 
     // Diagnostics may inspect metadata on a discarded mapping but never its bytes.
-    static func stats(first: UnsafeMutablePointer<ScreenPageLinks>?, layout: HistoryNodeLayout) -> HistoryMemoryStats {
+    static func stats(first: PageChain.Page?, poolBytes: Int) -> HistoryMemoryStats {
         var result = HistoryMemoryStats()
         var current = first
         while let node = current {
             current = node.pointee.next
-            let base = UnsafeRawPointer(node)
-            let length = (base + layout.mapping_offset).load(as: HistoryRawMapping.self).length
-            let block = (base + layout.residency_offset).load(as: HistoryCompressedBlock.self)
-            let pooled = base.load(fromByteOffset: layout.ownership_offset, as: UInt8.self) == 0
+            let length = node.pointee.header.memory.length
+            let block = node.pointee.cold
+            let pooled = node.pointee.pooled
             // Each live mapping is disjoint, so these totals fit the process address space.
             result.raw_bytes &+= length
-            result.resident_backing_bytes &+= pooled ? layout.pool_bytes : length
+            result.resident_backing_bytes &+= pooled ? poolBytes : length
             if block.encoded == nil {
                 result.resident_pages &+= 1
             } else {

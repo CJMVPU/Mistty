@@ -13,11 +13,10 @@ nonisolated struct ScreenLink {
         let page = view.pages.reader.pointee.page(pin.node!).pointee
         let offset = UInt32(truncatingIfNeeded: page.rowHeaders[Int(pin.y)]) + UInt32(pin.x) * 8
         let base = page.memory.memory!
-        guard (base + Int(offset)).load(as: UInt64.self) & CellWord.hyperlink != 0,
+        guard page.memory.address(at: offset, as: UInt64.self).pointee & CellWord.hyperlink != 0,
               let id = PageCellMap<UInt16>(base: base, layout: page.hyperlink_map).lookup(offset) else { return nil }
-        let address = Int(page.hyperlink_set.items) + Int(id) * MemoryLayout<PhysicalHyperlinkItem>.stride
-        let link = (base + address).load(as: PhysicalHyperlinkEntry.self)
-        let bytes = (base + Int(link.uri_offset)).assumingMemoryBound(to: UInt8.self)
+        let link = page.hyperlinkItems[Int(id)].value
+        let bytes = page.memory.address(at: link.uri_offset, as: UInt8.self, count: link.uri_length)
         guard let text = String(bytes: UnsafeBufferPointer(start: bytes, count: link.uri_length), encoding: .utf8) else { return nil }
         return .init(text: text, osc8: true, span: .init(start: pin, end: pin, rectangle: false))
     }

@@ -8,7 +8,7 @@ nonisolated extension ScreenViewport {
     }
     private var activeOffset: Int { total - height }
     var active: PagePosition {
-        PagePosition.locate(edge: chain.last!, distance: UInt(height), fromEnd: true, dimensions: dimensions)!
+        PagePosition.locate(edge: chain.last!, distance: UInt(height), fromEnd: true)!
     }
     var current: PagePosition {
         switch location {
@@ -18,7 +18,7 @@ nonisolated extension ScreenViewport {
         }
     }
 
-    private func isActive(_ pin: PagePosition) -> Bool { active.rowDistance(to: pin, dimensions: dimensions) >= 0 }
+    private func isActive(_ pin: PagePosition) -> Bool { active.rowDistance(to: pin) >= 0 }
 
     private mutating func pin(_ target: PagePosition, preferTop: Bool) {
         if isActive(target) {
@@ -40,7 +40,7 @@ nonisolated extension ScreenViewport {
                 if !forward && amount > UInt(offset) { location = .top; return }
             }
             var target = anchor.pointee
-            if target.moveRows(amount, dimensions: dimensions, forward: forward) != 0 {
+            if target.moveRows(amount, forward: forward) != 0 {
                 location = forward ? .active : .top
             } else if forward && !cached && isActive(target) {
                 location = .active
@@ -51,7 +51,7 @@ nonisolated extension ScreenViewport {
         } else {
             guard (forward ? location == .top : location == .active) && amount > 0 else { return }
             var target = current
-            _ = target.moveRows(amount, dimensions: dimensions, forward: forward)
+            _ = target.moveRows(amount, forward: forward)
             pin(target, preferTop: true)
         }
     }
@@ -69,15 +69,15 @@ nonisolated extension ScreenViewport {
                 let delta = Int(row) - offset
                 if delta == 0 { return }
                 if delta.magnitude <= edgeDistance {
-                    _ = anchor.pointee.moveRows(delta.magnitude, dimensions: dimensions, forward: delta > 0)
+                    _ = anchor.pointee.moveRows(delta.magnitude, forward: delta > 0)
                     offset = Int(row)
                     return
                 }
             }
             let edge = fromEnd ? chain.last! : chain.first!
-            var target = PagePosition.locate(edge: edge, distance: edgeDistance, fromEnd: fromEnd, dimensions: dimensions)!
+            var target = PagePosition.locate(edge: edge, distance: edgeDistance, fromEnd: fromEnd)!
             if hasAnchor && anchor.pointee.x != 0 {
-                target.x = min(anchor.pointee.x, UInt16(PageDimensions(target.node!, offset: dimensions).columns - 1))
+                target.x = min(anchor.pointee.x, UInt16(PageDimensions(target.node!).columns - 1))
             }
             anchor.pointee = target
             location = .pin
@@ -121,7 +121,7 @@ nonisolated extension UnsafeMutablePointer where Pointee == ScreenGridStorage {
     func navigate(_ action: ScreenViewport.Action, amount: UInt, target: PagePosition?, reader: UnsafePointer<ScreenPageReader>) {
         guard pointee.limits.bytes.explicit_limit != 0 else { pointee.viewport = ScreenViewport.Mode.active.rawValue; return }
         let anchor = pointee.viewport_pin!.pointer(to: \.coordinates)!
-        var viewport = ScreenViewport(chain: pointee.pages, anchor: anchor, reader: reader, dimensions: reader.pointee.dimensions,
+        var viewport = ScreenViewport(chain: pointee.pages, anchor: anchor, reader: reader,
                                       total: pointee.total_rows, height: Int(pointee.rows), offset: pointee.viewport_pin_row_offset.value,
                                       mode: pointee.viewport, cached: pointee.viewport_pin_row_offset.valid)
         viewport.navigate(action, amount: amount, target: target)

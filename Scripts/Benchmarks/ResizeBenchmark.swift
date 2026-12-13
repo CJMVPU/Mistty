@@ -42,10 +42,10 @@ struct ResizeBenchmark {
         let storage = history.storage
         if compress {
             var context = HistoryCompression(pools: storage.pools,
-                layout: storage.layout, simulate_reclaim: !storage.advise, allow_discard: nil)
-            _ = scanColdHistory(history.grid, using: &context, dimensions: screen.scroll.access.pointee.dimensions, mode: incremental ? 1 : 2)
+                simulate_reclaim: !storage.advise, allow_discard: nil)
+            _ = scanColdHistory(history.grid, using: &context, mode: incremental ? 1 : 2)
         }
-        let stats = HistoryPageResidency.stats(first: history.grid.pointee.pages.first, layout: storage.layout)
+        let stats = HistoryPageResidency.stats(first: history.grid.pointee.pages.first, poolBytes: storage.pools.buffers.item_size)
         return stats
     }
 

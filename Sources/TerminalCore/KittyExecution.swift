@@ -279,8 +279,7 @@ nonisolated extension KittyExecution {
         let pages = screen.scroll.history.grid.pointee
         let cursor = screen.scroll.cursor.pointee
         withUnsafePointer(to: store) { images in
-            let access = KittyDeleteAccess(images: images, tail: pages.pages.last, cell: cell,
-                dimensions: screen.scroll.access.pointee.dimensions, rows: pages.rows, columns: pages.cols,
+            let access = KittyDeleteAccess(images: images, tail: pages.pages.last, cell: cell, rows: pages.rows, columns: pages.cols,
                 terminal_columns: geometry.cols, cursor_x: cursor.x, cursor_y: cursor.y)
             var deletion = KittyDeletion(command: command, access: access, warning: KittyDeletion.warning(for: command))
             deletion.execute()

@@ -60,7 +60,7 @@ struct ScreenBenchmark {
         var pin = read.viewport
         var pages = [UnsafeMutablePointer<PhysicalPageHeader>]()
         for row in 0..<read.view.grid.pointee.rows {
-            if row > 0 { precondition(pin.moveRows(1, dimensions: reader.dimensions, forward: true) == 0) }
+            if row > 0 { precondition(pin.moveRows(1, forward: true) == 0) }
             let page = reader.page(pin.node!)
             if pages.last != page { pages.append(page) }
         }
@@ -128,7 +128,7 @@ struct ScreenBenchmark {
         let read = SurfaceTextRead(view: grid.textView())
         let reader = read.view.pages.reader.pointee
         var middle = read.viewport
-        precondition(middle.moveRows(UInt(read.view.grid.pointee.rows / 2), dimensions: reader.dimensions, forward: true) == 0)
+        precondition(middle.moveRows(UInt(read.view.grid.pointee.rows / 2), forward: true) == 0)
         let header = UnsafeMutablePointer(mutating: reader.page(middle.node!).pointee.rowHeaders) + Int(middle.y)
         let partial = mode == "hold-partial" || mode == "hold-partial-full"
         let change = Data("\u{1b}[Hx".utf8)

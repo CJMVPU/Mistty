@@ -3,9 +3,9 @@
 nonisolated struct ConfigurationEnvironment: Equatable {
     private(set) var entries = [LaunchVariable]()
 
-    mutating func assign(_ bytes: UnsafeBufferPointer<UInt8>) -> Int32 {
-        if bytes.isEmpty { entries.removeAll(); return 0 }
-        guard let equal = bytes.firstIndex(of: 61) else { return 2 }
+    mutating func assign(_ bytes: UnsafeBufferPointer<UInt8>) -> OptionAssignment {
+        if bytes.isEmpty { entries.removeAll(); return .success }
+        guard let equal = bytes.firstIndex(of: 61) else { return .valueRequired }
         func trim(_ bytes: Slice<UnsafeBufferPointer<UInt8>>) -> Slice<UnsafeBufferPointer<UInt8>> {
             var first = bytes.startIndex, end = bytes.endIndex
             func whitespace(_ byte: UInt8) -> Bool { byte == 32 || (9...13).contains(byte) }
@@ -21,7 +21,7 @@ nonisolated struct ConfigurationEnvironment: Equatable {
             let entry = LaunchVariable(key: Array(key), value: Array(value))
             if let index { entries[index] = entry } else { entries.append(entry) }
         }
-        return 0
+        return .success
     }
 
     static func == (lhs: Self, rhs: Self) -> Bool {

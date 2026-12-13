@@ -52,7 +52,7 @@ struct TerminalCoreProbe {
         defer { grid.close() }
         let cursor = grid.primaryStorage.activeCursor
         let first = grid.textView().grid.pointee.pages.first!
-        let rows = UInt16(PageDimensions(first, offset: grid.textView().pages.reader.pointee.dimensions).rows)
+        let rows = UInt16(PageDimensions(first).rows)
         precondition(rows < height)
         func write(_ scalar: UInt64, x: UInt16, y: UInt16, flags: UInt64) {
             cursor.position(x: x, y: y)

@@ -13,12 +13,11 @@ nonisolated struct SurfaceTextRead {
     let view: SurfaceTextView
     var hasSelection: Bool { view.selection.start != nil }
     private var grid: ScreenGridStorage { view.grid.pointee }
-    private var dimensions: Int { view.pages.reader.pointee.dimensions }
     private var first: PagePosition { .init(node: grid.pages.first, y: 0, x: 0, garbage: false) }
 
     var viewport: PagePosition {
         switch ScreenViewport.Mode(rawValue: grid.viewport)! {
-        case .active: PagePosition.locate(edge: grid.pages.last!, distance: UInt(grid.rows), fromEnd: true, dimensions: dimensions)!
+        case .active: PagePosition.locate(edge: grid.pages.last!, distance: UInt(grid.rows), fromEnd: true)!
         case .top: first
         case .pin: grid.viewport_pin.pointee.coordinates
         }
@@ -26,8 +25,8 @@ nonisolated struct SurfaceTextRead {
 
     private func bottom(from start: PagePosition) -> PagePosition {
         var bottom = start
-        precondition(bottom.moveRows(UInt(grid.rows - 1), dimensions: dimensions, forward: true) == 0)
-        bottom.x = UInt16(PageDimensions(bottom.node!, offset: dimensions).columns - 1)
+        precondition(bottom.moveRows(UInt(grid.rows - 1), forward: true) == 0)
+        bottom.x = UInt16(PageDimensions(bottom.node!).columns - 1)
         return bottom
     }
 
@@ -36,13 +35,13 @@ nonisolated struct SurfaceTextRead {
         case .selection:
             guard let first = view.selection.start, let last = view.selection.end else { return nil }
             var start = first.pointee.coordinates, end = last.pointee.coordinates
-            _ = ScreenSelection.normalize(top: &start, bottom: &end, rectangle: view.selection.rectangle, dimensions: dimensions)
+            _ = ScreenSelection.normalize(top: &start, bottom: &end, rectangle: view.selection.rectangle)
             return (start, end, view.selection.rectangle)
         case .word:
             var hit = viewport
             guard view.mouse_y < grid.rows, view.mouse_x < grid.cols,
-                  hit.moveRows(UInt(view.mouse_y), dimensions: dimensions, forward: true) == 0,
-                  UInt(view.mouse_x) < PageDimensions(hit.node!, offset: dimensions).columns else { return nil }
+                  hit.moveRows(UInt(view.mouse_y), forward: true) == 0,
+                  UInt(view.mouse_x) < PageDimensions(hit.node!).columns else { return nil }
             hit.x = view.mouse_x
             var word = ScreenContentSelection(query: ContentQuery(chain: grid.pages, reader: view.pages.reader,
                                                                   scalars: view.word_chars, count: view.word_count,
@@ -54,7 +53,7 @@ nonisolated struct SurfaceTextRead {
             return (start, bottom(from: start), false)
         case .screen:
             let node = grid.pages.last!
-            let size = PageDimensions(node, offset: dimensions)
+            let size = PageDimensions(node)
             return (first, .init(node: node, y: UInt16(size.rows - 1), x: UInt16(size.columns - 1), garbage: false), false)
         }
     }
@@ -78,9 +77,9 @@ nonisolated struct SurfaceTextRead {
         }
         let start = bounds.start.precedes(top) ? top : bounds.start
         let end = last.precedes(bounds.end) ? last : bounds.end
-        let y = top.rowDistance(to: start, dimensions: dimensions)
+        let y = top.rowDistance(to: start)
         let offset = y * Int(grid.cols) + Int(start.x)
-        let through = top.rowDistance(to: end, dimensions: dimensions) * Int(grid.cols) + Int(end.x)
+        let through = top.rowDistance(to: end) * Int(grid.cols) + Int(end.x)
         let point = CGPoint(x: Double(Int(start.x) * Int(view.cell_width) + Int(view.left)) / Double(view.scale_x),
                             y: Double((y + 1) * Int(view.cell_height) - Int(view.baseline) + Int(view.top)) / Double(view.scale_y))
         return Snapshot(text: text, viewportCellRange: NSRange(location: offset, length: through - offset + 1), topLeft: point)

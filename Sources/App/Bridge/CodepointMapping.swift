@@ -79,16 +79,16 @@ nonisolated enum CodepointMapping {
         }
     }
 
-    static func assign(_ input: UnsafeBufferPointer<UInt8>, clipboard: Bool, into rows: inout [Row]) -> Int32 {
-        if input.isEmpty { rows.removeAll(); return 0 }
-        guard let equal = input.firstIndex(of: 61) else { return 3 }
+    static func assign(_ input: UnsafeBufferPointer<UInt8>, clipboard: Bool, into rows: inout [Row]) -> OptionAssignment {
+        if input.isEmpty { rows.removeAll(); return .success }
+        guard let equal = input.firstIndex(of: 61) else { return .invalidValue }
         let value = trim(input[(equal + 1)...])
         var scalar: Int32 = -1
         if clipboard {
             if value.starts(with: "U+".utf8) {
-                guard let point = try? hex(value.dropFirst(2), replacement: true) else { return 3 }
+                guard let point = try? hex(value.dropFirst(2), replacement: true) else { return .invalidValue }
                 scalar = Int32(point)
-            } else if String(validating: value, as: UTF8.self) == nil { return 3 }
+            } else if String(validating: value, as: UTF8.self) == nil { return .invalidValue }
         }
         var ranges = Ranges(text: trim(input[..<equal]))
         var pairs: [UInt32] = []
@@ -101,7 +101,7 @@ nonisolated enum CodepointMapping {
                 rows.append(Row(first: pairs[index], last: pairs[index + 1], scalar: scalar, text: text))
             }
         }
-        return valid ? 0 : 3
+        return valid ? .success : .invalidValue
     }
 
     struct Row: Equatable {

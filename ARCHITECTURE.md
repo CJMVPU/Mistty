@@ -110,7 +110,13 @@ publish the affected rows and accessibility changes. ED and DECSED apply the
 active-screen row ranges, prompt scrollback policy and allocation-failure
 fallback in the same native command path. Swift tracks ISO and DEC protection and
 borrows additional screen pages only when an erase crosses a page boundary. The Swift stores use
-page-relative offsets so copied pages can be read at a new address. Swift sizes
+page-relative offsets so copied pages can be read at a new address.
+Each pool slot holds a typed `HistoryNodeRecord` with links, a serial number,
+the compressed block, the physical header and the allocation policy. Navigation
+reads the dimensions from the header while the cell mapping remains cold.
+`ScreenPageReader` selects a resident mapping or a temporary snapshot.
+`HistoryRawMapping` resolves typed row, cell and table addresses against that
+mapping and checks bounds and alignment in debug builds. Swift sizes
 the grid and its six metadata stores, acquires a destination from the page
 pools or a dedicated mapping, and copies the requested rows before publishing
 a replacement or split. Tracked positions move by node identity, so splitting a
@@ -454,8 +460,7 @@ missing view and is denied. The native Metal setup receives the NSView separatel
 Swift initializes process limits and locale. The App tracks launch readiness
 on the main actor. Each Session starts and joins its own I/O and render workers.
 Each session copies its key remaps, Option-key setting and close policy when
-adopting a configuration. A key event borrows the copied mappings only for
-modifier translation.
+adopting a configuration. Modifier translation reads the two fixed Swift arrays directly.
 
 App-wide and surface-specific effective configurations are distinct. Conditional
 configuration and inherited surface overrides must survive native refactors.
@@ -474,26 +479,29 @@ Swift copies presentation values from the immutable configuration generation.
 The application publishes its new generation, then updates each live session
 with the effective appearance and inherited overrides for that surface.
 
-`ConfigurationStorage` allocates each generation. Swift reads and parses source
-bytes, checks saved input in both appearances, resolves include order, applies
-CLI arguments and restores the replay journal. Source errors retain their file
-and line or argument position. Swift field definitions provide the offsets,
-widths, enum origins and reset values of scalar fields. Swift reads and writes
-optional and tagged values directly and owns the generation arena, diagnostic
-rows, font families, feature lists and the display, session and font projections.
-Each option generation owns the binding tree, replay journal, source layers,
-paths and collection values through Swift references or value semantics.
-Only fixed-layout fields have byte offsets. Collection fields that share
-a kind, such as the four font families, use the schema declaration order
-as their key. Inheriting a family shares array storage until the next write.
-An unsuccessful compile drops the candidate generation through ARC. The
-current configuration stays alive until the replacement is published.
+`ConfigurationRequest.Input` distinguishes files, stored settings, in-memory
+text, built-in defaults and appearance replay. Each case owns its operands.
+`ConfigurationStorage` validates both appearances, orders includes, applies
+CLI overrides and publishes the resulting generation. Diagnostics retain the
+original bytes and their source location. The CLI writes these bytes directly.
+The settings editor converts them to text at the display boundary.
+
+`NativeOptions` builds an immutable name index and default scalar words once.
+Declaration order determines both storage indices and serialization order.
+The schema masks each scalar write to its declared width before decoding
+signed integers, IEEE bit patterns, enum origins or optional tags.
+Commands, paths, metrics, remaps and quick-terminal sizes use their own
+Swift types. The replay journal shares palette colors and masks through
+copy-on-write. Inherited font families also share their arrays until mutation.
+A failed candidate is released through ARC before publication.
 
 The main actor prepares one immutable render style on demand per handle.
 Each pane receives this style and its own mutable scene. A new handle builds
 its own style. Session defaults carry palette words, environment variables,
-enquiry bytes and startup inputs as Swift arrays. The session borrows command
-and directory bytes only during launch preparation.
+enquiry bytes, directory paths and startup inputs as Swift arrays.
+`LaunchCommand` distinguishes an unset command, a shell expression and direct
+arguments. Empty arguments and non-UTF-8 bytes survive through preparation.
+The process launcher creates the terminated argv and environment blocks.
 
 App builds the root, named tables and sequence children while applying
 declarations. The Swift parser owns byte strings and numeric operands. It
@@ -507,8 +515,7 @@ action changed the configuration. The commands belong to the original chain.
 
 `TerminalRuntime.ConfigSnapshot` is an immutable, Sendable copy of native display and window
 settings, loaded state and diagnostics. Strings, command-palette entries and colors are owned Swift
-values. The private decoder borrows the handle only while constructing the value;
-there is no C pointer or resource owner in the published snapshot.
+values. The snapshot remains usable after the original parser is released.
 
 `TerminalRuntime.Config` remains the observable facade. One stored generation pairs the
 handle and snapshot, so replacement publishes both with one state assignment.
@@ -526,7 +533,7 @@ opacity or title-font override must not overwrite the App snapshot.
 
 The app creates a snapshot from one typed view of the 50 display and window
 fields. App projects these values from the effective Swift configuration.
-Swift copies borrowed strings and resolves appearance and unloaded defaults.
+The typed view owns its strings. The snapshot resolves appearance and unloaded defaults.
 Optional positions and colors carry presence flags. Native diagnostics read
 structured records in batches and format the text in Swift. The command
 palette and App Intents share a process-wide Swift catalog of 84 actions.
@@ -597,8 +604,7 @@ run by the scope check, enforces this source boundary.
   A confirmation resolves once and uses the approved snapshot of the
   clipboard. No raw request pointer reaches UI code.
 - `TerminalRuntime.SurfaceConfiguration` owns the native creation values and confines
-  temporary C strings, environment arrays, userdata and view pointers to creation.
-  SurfaceView is initialized with App, not a raw app pointer.
+  temporary C strings to filesystem and process APIs. SurfaceView receives a typed App.
 
 Swift copies each query directly into the search request queue. Consecutive
 pending queries share the last slot. Navigation preserves the order of queries.

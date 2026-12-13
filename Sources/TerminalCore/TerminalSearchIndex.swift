@@ -8,10 +8,10 @@ nonisolated final class TerminalSearchIndex {
         let serial: UInt64
         let rows: UInt16
 
-        init(_ node: PageChain.Page, dimensions: Int) {
+        init(_ node: PageChain.Page) {
             address = UInt(bitPattern: node)
             serial = node.pointee.serial
-            rows = UInt16(PageDimensions(node, offset: dimensions).rows)
+            rows = UInt16(PageDimensions(node).rows)
         }
     }
 
@@ -82,9 +82,8 @@ nonisolated final class TerminalSearchIndex {
     func refresh(_ grid: TerminalGrid) {
         let view = grid.textView()
         let state = view.grid.pointee
-        let dimensions = view.pages.reader.pointee.dimensions
         let anchor = state.viewport_pin!.pointer(to: \.coordinates)!
-        let viewport = ScreenViewport(chain: state.pages, anchor: anchor, reader: nil, dimensions: dimensions,
+        let viewport = ScreenViewport(chain: state.pages, anchor: anchor, reader: nil,
                                       total: state.total_rows, height: Int(state.rows), offset: state.viewport_pin_row_offset.value,
                                       mode: state.viewport, cached: state.viewport_pin_row_offset.valid)
         screen = view.alternate ? 1 : 0
@@ -112,7 +111,7 @@ nonisolated final class TerminalSearchIndex {
                 visible = start..<(start + Int(state.rows))
             }
             if page == bottom.node { active = pages.count }
-            let key = Key(page, dimensions: dimensions)
+            let key = Key(page)
             pages.append(Page(key: key, node: page, first: row))
             row += Int(key.rows)
             node = page.pointee.next
@@ -164,7 +163,7 @@ nonisolated final class TerminalSearchIndex {
         // owns every link from refresh. A changed chain requires a fresh walk.
         if topology != 0 && chain.topology == topology {
             let node = pages[index].node
-            return Key(node, dimensions: view.pages.reader.pointee.dimensions) == pages[index].key ? node : nil
+            return Key(node) == pages[index].key ? node : nil
         }
         var node: PageChain.Page?
         if index < pages.count / 2 {
@@ -174,7 +173,7 @@ nonisolated final class TerminalSearchIndex {
             node = chain.last
             for _ in (index + 1)..<pages.count { node = node?.pointee.prev }
         }
-        guard let node, Key(node, dimensions: view.pages.reader.pointee.dimensions) == pages[index].key else { return nil }
+        guard let node, Key(node) == pages[index].key else { return nil }
         return node
     }
 
@@ -187,7 +186,7 @@ nonisolated final class TerminalSearchIndex {
               index + extra < pages.count else { return nil }
         var next = node.pointee.next
         for offset in 0..<extra {
-            guard let page = next, Key(page, dimensions: view.pages.reader.pointee.dimensions) == pages[index + offset + 1].key else { return nil }
+            guard let page = next, Key(page) == pages[index + offset + 1].key else { return nil }
             next = page.pointee.next
         }
         return extra

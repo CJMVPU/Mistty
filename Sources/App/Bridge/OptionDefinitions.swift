@@ -1,5 +1,4 @@
-/// Canonical declaration order for serialization. Field offsets are assigned by
-/// the Swift storage builder, independently of the standalone reference parser.
+/// Canonical declaration order for serialization and storage.
 nonisolated extension NativeOptions {
     static var definitions: [Field] { [
         .init("font-family", ConfigFieldKind.strings),

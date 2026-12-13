@@ -11,15 +11,14 @@ nonisolated extension UnsafeMutablePointer where Pointee == ScreenGridStorage {
                      limit: Int(bitPattern: max(UInt(bitPattern: lines.explicit_limit), UInt(bitPattern: lines.min))))
     }
 
-    func growth(dimensions: Int, mode: HistoryPageLifetime.ReturnMode) -> HistoryTail {
+    func growth(mode: HistoryPageLifetime.ReturnMode) -> HistoryTail {
         let edges = edges(mode: mode)
         let limits = pointee.limits
         let viewport = pointee.viewport_pin!.pointer(to: \.coordinates)!
         return HistoryTail(edges: edges, viewport: viewport, modeStorage: pointer(to: \.viewport)!,
                            viewportOffset: pointee.viewport_pin_row_offset.valid ? pointer(to: \.viewport_pin_row_offset.value) : nil,
                            serial: pointer(to: \.page_serial)!, count: rowCount,
-                           byteLimit: Int(bitPattern: max(UInt(bitPattern: limits.bytes.explicit_limit), UInt(bitPattern: limits.bytes.min))),
-                           dimensions: dimensions, appended: nil)
+                           byteLimit: Int(bitPattern: max(UInt(bitPattern: limits.bytes.explicit_limit), UInt(bitPattern: limits.bytes.min))), appended: nil)
     }
 }
 
@@ -27,8 +26,7 @@ nonisolated extension UnsafeMutablePointer where Pointee == ScreenGridStorage {
 // move without relocating the associated graphemes, links or styles.
 nonisolated extension HistoryRowEdit {
     private var pages: HistoryPageChain { .init(context: storage) }
-    var dimensions: Int { storage.dimensions }
-    var growth: HistoryTail { grid.growth(dimensions: dimensions, mode: .reclaim) }
+    var growth: HistoryTail { grid.growth(mode: .reclaim) }
     private var edges: HistoryEdges { grid.edges(mode: .reclaim) }
 
     private func borrow(_ node: PageChain.Page) -> HistoryPageView {
@@ -71,9 +69,9 @@ nonisolated extension HistoryRowEdit {
         }
     }
 
-    private func crossPagePins(on node: PageChain.Page, last: UInt16, dimensions: Int) {
+    private func crossPagePins(on node: PageChain.Page, last: UInt16) {
         let previous = node.pointee.prev!
-        let tail = UInt16(PageDimensions(previous, offset: dimensions).rows - 1)
+        let tail = UInt16(PageDimensions(previous).rows - 1)
         let store = edges.pins.pointee
         for index in 0..<store.count {
             let pin = store.items[index]!
@@ -88,7 +86,7 @@ nonisolated extension HistoryRowEdit {
     func shift(from first: PagePosition, following: UInt?) {
         HistoryRowCount.mark(&grid.pointee.page_compression.activity_serial)
         let anchor = grid.pointee.viewport_pin!.pointer(to: \.coordinates)!
-        var viewport = ScreenViewport(chain: grid.pointee.pages, anchor: anchor, reader: nil, dimensions: dimensions,
+        var viewport = ScreenViewport(chain: grid.pointee.pages, anchor: anchor, reader: nil,
                                       total: grid.pointee.total_rows, height: Int(grid.pointee.rows), offset: grid.pointee.viewport_pin_row_offset.value,
                                       mode: grid.pointee.viewport, cached: grid.pointee.viewport_pin_row_offset.valid)
         shift(from: first.node!, row: first.y, following: following, viewport: &viewport)
@@ -127,7 +125,7 @@ nonisolated extension HistoryRowEdit {
                 }
             } else {
                 viewport.shiftCache(on: node, from: start, through: last, crossesPage: true)
-                crossPagePins(on: node, last: last, dimensions: viewport.dimensions)
+                crossPagePins(on: node, last: last)
             }
 
             if endsHere { return }
@@ -178,7 +176,7 @@ nonisolated extension HistoryRowEdit {
         growth.count.mark()
         let first = PagePosition(node: edges.chain.pointee.first!, y: 0, x: 0, garbage: false)
         let last = PagePosition.locate(edge: edges.chain.pointee.last!, distance: UInt(edges.activeRows) + 1,
-                                       fromEnd: true, dimensions: growth.dimensions)!
+                                       fromEnd: true)!
         growth.fixViewport(afterRemoving: remove(from: first, through: last, history: true))
     }
 

@@ -37,7 +37,7 @@ nonisolated extension PageGridResize {
         state.pointee.cols = width
         let storage = history.storage
         let residency = HistoryCompression(pools: storage.pools,
-                                           layout: storage.layout, simulate_reclaim: !storage.advise, allow_discard: allow_discard)
+                                           simulate_reclaim: !storage.advise, allow_discard: allow_discard)
         let journal = ColumnReflowJournal.open(source, bytes: originalBytes, context: residency)
         var current = source.first
         var writer = ReflowWriter(node: first, header: pages.header(first))

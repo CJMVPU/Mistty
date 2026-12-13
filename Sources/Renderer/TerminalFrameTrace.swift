@@ -68,10 +68,18 @@ nonisolated final class TerminalFrameTrace: @unchecked Sendable {
         records.append(.init(name: name, time: time, a: a, b: b, c: c))
     }
 
+    // A producer or the writer may be finishing a buffer swap. Retry only
+    // within a fixed budget. Neither the render worker nor the PTY may wait
+    // for a preempted producer, disk I/O or a full buffer.
+    private func tryAcquire() -> Bool {
+        for _ in 0..<8 where lock.try() { return true }
+        return false
+    }
+
     // Keep 32 slots for timing pairs when a PTY burst fills ordinary capacity.
     private func enqueue(_ count: Int = 1, priority: Bool = true, _ body: () -> Void) {
         guard !failed.load(ordering: .relaxed) else { return }
-        guard lock.try() else {
+        guard tryAcquire() else {
             contended.wrappingAdd(1, ordering: .relaxed)
             return
         }

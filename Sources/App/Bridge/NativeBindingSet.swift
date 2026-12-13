@@ -17,20 +17,20 @@ nonisolated final class NativeBindingSet {
         if preset {
             for var line in Self.defaults {
                 let status = line.withUTF8 { install($0, in: root) }
-                precondition(status == 0, "Invalid default binding \(line)")
+                precondition(status == .success, "Invalid default binding \(line)")
             }
         }
     }
 
-    static func configure(_ bytes: UnsafeBufferPointer<UInt8>, in config: OptionGeneration) -> Int32 {
+    static func configure(_ bytes: UnsafeBufferPointer<UInt8>, in config: OptionGeneration) -> OptionAssignment {
         if bytes.isEmpty || bytes.elementsEqual("clear".utf8) {
             config.bindings = NativeBindingSet(preset: bytes.isEmpty)
-            return 0
+            return .success
         }
         return config.bindings.configure(bytes)
     }
 
-    private func configure(_ bytes: UnsafeBufferPointer<UInt8>) -> Int32 {
+    private func configure(_ bytes: UnsafeBufferPointer<UInt8>) -> OptionAssignment {
         let trigger = bytes.prefix { $0 != 61 }
         guard let slash = trigger.firstIndex(of: 47), slash > 0,
               !trigger[..<slash].contains(where: { $0 == 43 || $0 == 62 }) else {
@@ -42,22 +42,22 @@ nonisolated final class NativeBindingSet {
         if binding.isEmpty {
             tables[name] = Node()
             last = nil
-            return 0
+            return .success
         }
         let table = tables[name, default: Node()]
         tables[name] = table
-        guard !binding.starts(with: "chain=".utf8) else { return 4 }
+        guard !binding.starts(with: "chain=".utf8) else { return .invalidFormat }
         return install(binding, in: table)
     }
 
-    private func install(_ bytes: UnsafeBufferPointer<UInt8>, in table: Node) -> Int32 {
-        var failure: Int32 = 4
+    private func install(_ bytes: UnsafeBufferPointer<UInt8>, in table: Node) -> OptionAssignment {
+        var failure = OptionAssignment.invalidFormat
         let ok = BindingDefinition.read(bytes) { row in
             let input = Array(row.action)
             guard let action = ParsedBindingAction(input) else {
                 let name = input.prefix { $0 != 58 }
                 let kind = String(bytes: name, encoding: .utf8).flatMap(BindingCommand.Kind.init(rawValue:))
-                if !name.isEmpty && (kind == nil || kind == .cursorKey) { failure = 15 }
+                if !name.isEmpty && (kind == nil || kind == .cursorKey) { failure = .invalidAction }
                 return false
             }
             if row.chain {
@@ -113,7 +113,7 @@ nonisolated final class NativeBindingSet {
             }
             return true
         }
-        return ok ? 0 : failure
+        return ok ? .success : failure
     }
 
     static func key(_ trigger: Trigger) -> Key {

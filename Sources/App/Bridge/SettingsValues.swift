@@ -4,31 +4,17 @@ import Foundation
 /// Compound values may emit several lines. Swift owns the accumulated bytes.
 nonisolated struct SettingsValues {
     let config: OptionGeneration
-    private let fields: UnsafeBufferPointer<ConfigField>
+    init(_ config: OptionGeneration) { self.config = config }
 
-    init(_ config: OptionGeneration, _ metadata: ConfigMetadata) {
-        self.config = config
-        fields = .init(start: metadata.fields, count: metadata.field_count)
-    }
-
-    private func field(named name: String) -> ConfigField? {
-        var name = name
-        return name.withUTF8 { ConfigurationSchema.field($0, in: fields) }
-    }
-
-    private typealias Kind = ConfigurationAtomKind
+    private func field(named name: String) -> ConfigField? { NativeOptions.shared.byName[name] }
 
     /// Check that storing an explicit seed preserves its effective values
     /// in both themes, including compound settings with type-specific equivalence rules.
     func hasSameSettings(as other: Self) -> Bool {
-        fields.allSatisfy { field in
-            if strcmp(field.key, "config-file") == 0 || strcmp(field.key, "config-default-files") == 0 { return true }
+        NativeOptions.shared.fields.allSatisfy { field in
+            if field.key == "config-file" || field.key == "config-default-files" { return true }
             return matches(field, other)
         }
-    }
-
-    private func keyRemaps(_ field: ConfigField) -> ConfigKeyRemaps {
-        (config.bytes + field.input.offset).load(as: ConfigKeyRemaps.self)
     }
 
     private func mappings(_ field: ConfigField) -> [CodepointMapping.Row] {
@@ -40,15 +26,7 @@ nonisolated struct SettingsValues {
     }
 
     private func command(_ field: ConfigField) -> LaunchCommand {
-        (config.bytes + field.input.offset).assumingMemoryBound(to: LaunchCommand.self).pointee
-    }
-
-    private func scrollMultiplier(_ field: ConfigField) -> ScrollMultiplier {
-        (config.bytes + field.input.offset).assumingMemoryBound(to: ScrollMultiplier.self).pointee
-    }
-
-    private func quickSize(_ field: ConfigField) -> QuickTerminalSize {
-        .init(from: config.bytes.advanced(by: field.input.offset).assumingMemoryBound(to: ConfigQuickTerminalSize.self).pointee)
+        field.order == NativeOptions.shared.initialCommand ? config.initialCommand : config.command
     }
 
     private func atom(_ field: ConfigField) -> ConfigAtom {
@@ -61,17 +39,17 @@ nonisolated struct SettingsValues {
             return config.bindings.matches(other.config.bindings)
         }
         if field.input.kind == ConfigFieldKind.link {
-            return (config.bytes + field.input.offset).load(as: Bool.self) == (other.config.bytes + field.input.offset).load(as: Bool.self)
+            return config.links == other.config.links
         }
         if field.input.kind == ConfigFieldKind.directory {
-            let a = (config.bytes + field.input.offset).load(as: ConfigDirectory.self), b = (other.config.bytes + field.input.offset).load(as: ConfigDirectory.self)
-            return a.tag == b.tag && a.path.configBytes.elementsEqual(b.path.configBytes)
+            let a = config.directory, b = other.config.directory
+            return a == b
         }
         if field.input.kind == ConfigFieldKind.theme {
-            let a = (config.bytes + field.input.offset).load(as: ConfigTheme.self), b = (other.config.bytes + field.input.offset).load(as: ConfigTheme.self)
-            return (a.light.bytes == nil) == (b.light.bytes == nil) && a.light.configBytes.elementsEqual(b.light.configBytes) && a.dark.configBytes.elementsEqual(b.dark.configBytes)
+            let a = config.theme, b = other.config.theme
+            return a.light == b.light && a.dark == b.dark
         }
-        if field.input.kind == ConfigFieldKind.keyRemaps { return keyRemaps(field).matches(other.keyRemaps(field)) }
+        if field.input.kind == ConfigFieldKind.keyRemaps { return config.remaps.matches(other.config.remaps) }
         if field.input.kind == ConfigFieldKind.sources { return config.inputs.rows == other.config.inputs.rows }
         if field.input.kind == ConfigFieldKind.boundaries { return config.boundaries == other.config.boundaries }
         if field.input.kind == ConfigFieldKind.env {
@@ -81,23 +59,22 @@ nonisolated struct SettingsValues {
             return mappings(field).elementsEqual(other.mappings(field))
         }
         if field.input.kind == ConfigFieldKind.path || field.input.kind == ConfigFieldKind.paths {
-            return equalConfigurationPaths(config.paths[field.order], other.config.paths[field.order])
+            return config.paths[field.order] == other.config.paths[field.order]
         }
         if field.input.kind == ConfigFieldKind.fontAxes {
             return fontAxes(field).elementsEqual(other.fontAxes(field)) { $0.id == $1.id && $0.value == $1.value }
         }
-        if field.input.kind == ConfigFieldKind.command { return command(field).matches(other.command(field)) }
+        if field.input.kind == ConfigFieldKind.command { return command(field) == other.command(field) }
         if field.input.kind == ConfigFieldKind.scrollMultiplier {
-            let left = scrollMultiplier(field), right = other.scrollMultiplier(field)
+            let left = config.scrollMultiplier, right = other.config.scrollMultiplier
             return left.precision == right.precision && left.discrete == right.discrete
         }
-        if field.input.kind == ConfigFieldKind.quickSize { return quickSize(field) == other.quickSize(field) }
+        if field.input.kind == ConfigFieldKind.quickSize { return config.quickSize == other.config.quickSize }
         let left = atom(field), right = other.atom(field)
-        guard left.kind == right.kind, let kind = Kind(rawValue: left.kind) else { return false }
-        switch kind {
+        guard left.kind == right.kind else { return false }
+        switch left.kind {
         case .text:
-            guard left.bits == right.bits else { return false }
-            return left.bits == 0 || memcmp(left.data!, right.data!, Int(left.bits)) == 0
+            return left.data == right.data
         case .float32:
             return Float(bitPattern: UInt32(truncatingIfNeeded: left.bits)) == Float(bitPattern: UInt32(truncatingIfNeeded: right.bits))
         case .float64, .metricScale: return Double(bitPattern: left.bits) == Double(bitPattern: right.bits)
@@ -127,9 +104,9 @@ nonisolated struct SettingsValues {
 
     /// Complete blocks stay visible on stdout if a later value exceeds the parser's limit.
     func writeConfiguration(comparedTo defaults: Self?, docs: [String: String], into output: ConfigurationOutput) throws {
-        for field in fields.sorted(by: { $0.order < $1.order }) {
+        for field in NativeOptions.shared.fields {
             if let defaults, matches(field, defaults) { continue }
-            let name = String(cString: field.key)
+            let name = field.key
             let help = docs[name]
             if let help {
                 for line in help.components(separatedBy: "\n") {
@@ -158,14 +135,14 @@ nonisolated struct SettingsValues {
         if name == "keybind" { return try writeBindings(docs: false, into: output) }
         if field.input.kind == ConfigFieldKind.boundaries { return try output.entry(name, value: config.boundaries.formatted()) }
         if field.input.kind == ConfigFieldKind.link { return }
-        if field.input.kind == ConfigFieldKind.directory { return try output.entry(name, value: (config.bytes + field.input.offset).load(as: ConfigDirectory.self).spelling) }
+        if field.input.kind == ConfigFieldKind.directory { return try output.entry(name, value: config.directory.spelling) }
         if field.input.kind == ConfigFieldKind.theme {
-            let names = (config.bytes + field.input.offset).load(as: ConfigTheme.self)
+            let names = config.theme
             guard let text = names.spelling else { throw ConfigurationStorage.ParseFailure(name: "WriteFailed") }
             return try output.entry(name, value: text)
         }
         if field.input.kind == ConfigFieldKind.keyRemaps {
-            let mappings = keyRemaps(field).rows
+            let mappings = config.remaps.rows
             if mappings.isEmpty { return try output.entry(name, value: [UInt8]()) }
             for row in mappings { try output.entry(name, value: row.spelling.utf8) }
             return
@@ -234,12 +211,12 @@ nonisolated struct SettingsValues {
             return try output.entry(name, value: bytes)
         }
         if field.input.kind == ConfigFieldKind.scrollMultiplier {
-            let pair = scrollMultiplier(field)
+            let pair = config.scrollMultiplier
             let text = "precision:" + Self.decimal(String(pair.precision)) + ",discrete:" + Self.decimal(String(pair.discrete))
             return try output.entry(name, value: text.utf8)
         }
         if field.input.kind == ConfigFieldKind.quickSize {
-            let size = quickSize(field)
+            let size = config.quickSize
             guard let primary = size.primary else { return }
             func axis(_ size: QuickTerminalSize.Size) -> String {
                 switch size {
@@ -251,9 +228,8 @@ nonisolated struct SettingsValues {
             return try output.entry(name, value: text.utf8)
         }
         let atom = atom(field)
-        guard let kind = Kind(rawValue: atom.kind) else { throw ConfigurationStorage.ParseFailure(name: "WriteFailed") }
         let value: String
-        switch kind {
+        switch atom.kind {
         case .empty: value = ""
         case .boolean: value = atom.bits == 0 ? "false" : "true"
         case .signed: value = String(Int64(bitPattern: atom.bits))
@@ -264,10 +240,10 @@ nonisolated struct SettingsValues {
         case .float64: value = Self.decimal(String(Double(bitPattern: atom.bits)))
         case .metricScale: value = Self.decimal(String((Double(bitPattern: atom.bits) - 1) * 100)) + "%"
         case .text:
-            let bytes = UnsafeBufferPointer(start: atom.data, count: Int(atom.bits))
+            let bytes = atom.data
             return try output.entry(name, value: bytes)
         case .flags:
-            value = ConfigurationSchema.choices(field.input).enumerated().map { bit, bytes in
+            value = field.input.choices.enumerated().map { bit, bytes in
                 let flag = String(validating: bytes, as: UTF8.self)!
                 return (atom.bits & (1 << bit) == 0 ? "no-" : "") + flag
             }.joined(separator: ",")

@@ -15,7 +15,7 @@ nonisolated struct ScreenEditRow {
 nonisolated extension ActiveScreenCursor {
     func withEditNeighbor(forward: Bool, _ body: (ScreenEditRow) -> Void) {
         var adjacent = pin
-        guard adjacent.moveRows(1, dimensions: dimensions, forward: forward) == 0 else { return }
+        guard adjacent.moveRows(1, forward: forward) == 0 else { return }
         let page = ScalarPage(self.page(adjacent))
         let rows = (page.base + Int(page.header.pointee.rows)).assumingMemoryBound(to: UInt64.self)
         body(.init(page: page, row: rows + Int(adjacent.y), blank: blankCell))

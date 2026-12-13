@@ -11,17 +11,16 @@ final class FormatterBenchmark {
         positions.runCount = 0
         let view = grid.textView()
         let storage = view.grid.pointee
-        let dimensions = view.pages.reader.pointee.dimensions
         guard var bounds = SurfaceTextRead(view: view).bounds(.screen) else { throw ReplayError("Missing grid") }
         if region == "history" {
             guard storage.total_rows > Int(storage.rows) else { return }
             guard let last = PagePosition.locate(edge: storage.pages.last!, distance: UInt(storage.rows) + 1,
-                                                 fromEnd: true, dimensions: dimensions) else { throw ReplayError("No history end") }
+                                                 fromEnd: true) else { throw ReplayError("No history end") }
             bounds.end = last
-            bounds.end.x = UInt16(PageDimensions(last.node!, offset: dimensions).columns - 1)
+            bounds.end.x = UInt16(PageDimensions(last.node!).columns - 1)
         } else if region == "active" {
             guard let first = PagePosition.locate(edge: storage.pages.last!, distance: UInt(storage.rows),
-                                                  fromEnd: true, dimensions: dimensions) else { throw ReplayError("No active screen") }
+                                                  fromEnd: true) else { throw ReplayError("No active screen") }
             bounds.start = first
         }
         let options = PageTextOptions(columns: 0, rows: 0, unwrap: unwrap, trackPoints: pins)
