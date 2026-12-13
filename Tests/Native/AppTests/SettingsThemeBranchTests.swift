@@ -75,7 +75,7 @@ import Testing
             let input = ThemeSelection.text(light: light, dark: dark, paired: true)
             let pair = SettingsThemeEditor.split(input)
             #expect(pair.0 == light && pair.1 == dark)
-            let store = SettingsStore(legacySource: source)
+            let store = SettingsStore(directory: source.deletingLastPathComponent().appendingPathComponent("Settings"))
             let draft = SettingsStore.Input(values: ["theme": input])
             let evaluation = store.evaluate(draft)
             #expect(evaluation.diagnostics.isEmpty)
@@ -103,7 +103,7 @@ import Testing
             cursor-color = cell-foreground
             bold-color = bright
             """.write(to: theme, atomically: true, encoding: .utf8)
-            let store = SettingsStore(legacySource: source)
+            let store = SettingsStore(directory: source.deletingLastPathComponent().appendingPathComponent("Settings"))
             let input = SettingsStore.Input(values: ["theme": theme.path])
             _ = try #require(store.load(cli: false))
             let record = try store.read()
@@ -133,7 +133,7 @@ import Testing
             let dark = root.appendingPathComponent("Dark")
             try "background = #123456".write(to: light, atomically: true, encoding: .utf8)
             try "background = invalid".write(to: dark, atomically: true, encoding: .utf8)
-            let store = SettingsStore(legacySource: source)
+            let store = SettingsStore(directory: source.deletingLastPathComponent().appendingPathComponent("Settings"))
             _ = try #require(store.load(cli: false))
             let before = try Data(contentsOf: store.url)
             let record = try store.read()
@@ -154,7 +154,7 @@ import Testing
             let dark = root.appendingPathComponent("Dark")
             try "background = #123456".write(to: light, atomically: true, encoding: .utf8)
             try "background = #654321".write(to: dark, atomically: true, encoding: .utf8)
-            let store = SettingsStore(legacySource: source)
+            let store = SettingsStore(directory: source.deletingLastPathComponent().appendingPathComponent("Settings"))
             let input = SettingsStore.Input(values: ["theme": "light:\(light.path),dark:\(dark.path)"])
             let result = store.evaluate(input)
             #expect(result.diagnostics.isEmpty)
@@ -163,7 +163,7 @@ import Testing
         }
     }
 
-    @Test func invalidDarkLegacyThemePreservesOriginalAndDoesNotCommitMigration() throws {
+    @Test func invalidDarkThemeSeedPreservesOriginalAndDoesNotCreateRecord() throws {
         try withSource { source in
             let root = source.deletingLastPathComponent()
             let light = root.appendingPathComponent("Light")
@@ -172,7 +172,7 @@ import Testing
             try "background = invalid".write(to: dark, atomically: true, encoding: .utf8)
             let original = Data("theme = light:\(light.path),dark:\(dark.path)\n".utf8)
             try original.write(to: source)
-            let store = SettingsStore(legacySource: source)
+            let store = SettingsStore(directory: source.deletingLastPathComponent().appendingPathComponent("Settings"), seed: source)
             let config = try #require(store.load(cli: false))
             #expect(!config.errors.isEmpty)
             #expect(!FileManager.default.fileExists(atPath: store.url.path))

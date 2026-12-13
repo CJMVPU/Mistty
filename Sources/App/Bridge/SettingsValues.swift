@@ -18,7 +18,7 @@ nonisolated struct SettingsValues {
 
     private typealias Kind = ConfigurationAtomKind
 
-    /// Source routing changes when a legacy file is imported. Compare its effective values
+    /// Check that storing an explicit seed preserves its effective values
     /// in both themes, including compound settings with type-specific equivalence rules.
     func hasSameSettings(as other: Self) -> Bool {
         fields.allSatisfy { field in

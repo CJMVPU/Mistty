@@ -1,8 +1,7 @@
 import Foundation
 import Darwin
 
-/// Application-owned settings. Legacy text files are copied once into immutable
-/// input layers; subsequent launches never consult those configuration files.
+/// Owns the settings record, its revision and recovery from the previous input.
 @MainActor final class SettingsStore {
     typealias Layer = SettingsLayer<String>
     typealias Input = SettingsInput<String>
@@ -22,7 +21,7 @@ import Darwin
     }
 
     let directory: URL
-    let legacySource: URL
+    private let seed: URL?
     var url: URL { directory.appendingPathComponent("settings.json") }
     var validationSource: URL { directory.appendingPathComponent("settings") }
     private(set) var startupErrors: [String] = []
@@ -34,9 +33,9 @@ import Darwin
     var beforeEvaluationForTesting: (@Sendable () -> Void)?
     #endif
 
-    init(legacySource: URL, directory: URL? = nil) {
-        self.legacySource = legacySource
-        self.directory = directory ?? legacySource.deletingLastPathComponent().appendingPathComponent("Settings", isDirectory: true)
+    init(directory: URL, seed: URL? = nil) {
+        self.directory = directory
+        self.seed = seed
     }
 
     func read() throws -> Record { try disk.read() }
@@ -63,7 +62,7 @@ import Darwin
         startupErrors = []
         startupValues = [:]
         do {
-            let record = try FileManager.default.fileExists(atPath: url.path) ? read() : migrate()
+            let record = try FileManager.default.fileExists(atPath: url.path) ? read() : createRecord()
             let recovery = evaluateRecovery(record)
             let evaluation = recovery.current
             switch recovery.source {
@@ -257,50 +256,38 @@ import Darwin
         try await withTaskCancellationHandler { try await task.value } onCancel: { task.cancel() }
     }
 
-    private func migrate() throws -> Record {
+    private func createRecord() throws -> Record {
         try disk.withLock {
-            // Another instance may have finished migration while we waited.
             if FileManager.default.fileExists(atPath: url.path) { return try read() }
-            return try importLegacy()
+            let input = try seed.map(readSeed) ?? Input()
+            let record = Record(current: input)
+            try disk.write(record)
+            return record
         }
     }
 
-    private func importLegacy() throws -> Record {
-        let exists = FileManager.default.fileExists(atPath: legacySource.path)
-        let original = exists ? try Data(contentsOf: legacySource) : Data()
-        var data = original
-        guard var checked = TerminalRuntime.ConfigHandle.load(data: data, source: legacySource) else { throw Failure.unreadable }
-        if !checked.errors.isEmpty {
-            let recoveryDirectory = directory.lastPathComponent.hasPrefix(".settings-state-") ?
-                legacySource.deletingLastPathComponent().appendingPathComponent(".config-state-" + legacySource.lastPathComponent) : nil
-            let legacy = SettingsLegacyMigration(source: legacySource, directory: recoveryDirectory)
-            guard let saved = legacy.successfulMigrationData(),
-                  let recovered = TerminalRuntime.ConfigHandle.load(data: saved, source: legacySource) else {
-                throw Failure.invalid([SettingsDiagnostic(kind: .storage, message: "The old configuration contains errors and could not be imported. The original file was preserved. Restore defaults to continue.")] + checked.settingsDiagnostics)
-            }
-            startupErrors = ["The old configuration contains errors. The last valid configuration was imported. The original file was preserved. Use Settings for future changes."] + checked.errors
-            data = saved
-            checked = recovered
-        }
+    /// Only an explicitly supplied test or debug configuration seeds a new record.
+    private func readSeed(_ source: URL) throws -> Input {
+        let data = try Data(contentsOf: source)
+        guard let checked = TerminalRuntime.ConfigHandle.load(data: data, source: source) else { throw Failure.unreadable }
+        guard checked.errors.isEmpty else { throw Failure.invalid(checked.settingsDiagnostics) }
         let layers = try checked.sourceFiles()
-        guard let darkChecked = TerminalRuntime.ConfigHandle.load(data: data, source: legacySource, dark: true) else { throw Failure.unreadable }
+        guard let darkChecked = TerminalRuntime.ConfigHandle.load(data: data, source: source, dark: true) else { throw Failure.unreadable }
         guard darkChecked.errors.isEmpty else { throw Failure.invalid(darkChecked.settingsDiagnostics) }
         // User includes currently have no conditional syntax. Require identical
         // source graphs rather than merging branches that could change meaning.
         guard try darkChecked.sourceFiles() == layers else { throw Failure.changed }
         let input = Input(layers: layers)
         // Compare against the bytes that will be imported before committing.
-        if exists, try Data(contentsOf: legacySource) != original { throw Failure.changed }
-        for layer in layers where layer.source != legacySource {
+        if try Data(contentsOf: source) != data { throw Failure.changed }
+        for layer in layers where layer.source != source {
             if try Data(contentsOf: layer.source) != Data(layer.text.utf8) { throw Failure.changed }
         }
         let evaluation = evaluate(input)
         guard evaluation.diagnostics.isEmpty else { throw Failure.invalid(evaluation.diagnostics) }
         guard let imported = evaluation.config, imported.hasSameSettings(as: checked),
               let darkImported = evaluation.darkConfig, darkImported.hasSameSettings(as: darkChecked) else { throw Failure.changed }
-        let record = Record(current: input)
-        try disk.write(record)
-        return record
+        return input
     }
 
     /// Disk and parser workers exchange immutable records/projections only.

@@ -1,6 +1,6 @@
 import Darwin
 
-/// Converts legacy configuration and theme text into arguments for the option schema.
+/// Converts configuration and theme text into arguments for the option schema.
 /// Work on bytes so paths, escape sequences and unrecognized option values survive unchanged.
 nonisolated enum ConfigurationText {
     static let maximumLineBytes = 4094

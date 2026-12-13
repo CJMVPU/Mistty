@@ -8,9 +8,9 @@ import Testing
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
-        let source = root.appendingPathComponent("legacy.conf")
+        let source = root.appendingPathComponent("seed.conf")
         if !text.isEmpty { try text.write(to: source, atomically: true, encoding: .utf8) }
-        let store = SettingsStore(legacySource: source, directory: root.appendingPathComponent("Settings"))
+        let store = SettingsStore(directory: root.appendingPathComponent("Settings"), seed: text.isEmpty ? nil : source)
         try body(store, source)
     }
 
@@ -18,9 +18,9 @@ import Testing
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
-        let source = root.appendingPathComponent("legacy.conf")
+        let source = root.appendingPathComponent("seed.conf")
         if !text.isEmpty { try text.write(to: source, atomically: true, encoding: .utf8) }
-        let store = SettingsStore(legacySource: source, directory: root.appendingPathComponent("Settings"))
+        let store = SettingsStore(directory: root.appendingPathComponent("Settings"), seed: text.isEmpty ? nil : source)
         try await body(store, source)
     }
 
@@ -228,7 +228,7 @@ import Testing
         }
     }
 
-    @Test func migrationCapturesIncludesAndNeverReadsThemAgain() throws {
+    @Test func seedCapturesIncludesAndNeverReadsThemAgain() throws {
         try withStore("title = Main\nconfig-file = child.conf\nfont-family = Menlo\nfont-family = Monaco") { store, source in
             let child = source.deletingLastPathComponent().appendingPathComponent("child.conf")
             try "title = Included\nfont-size = 19".write(to: child, atomically: true, encoding: .utf8)
@@ -271,7 +271,7 @@ import Testing
         "background = #000000\nforeground = #ffffff\nselection-background = #ff0000\nselection-foreground = #000000\n",
         "cursor-style-blink = false\ncursor-effect = false\nshell-integration = none\nbackground-image-fit = stretch\nbackground-image-opacity = 1\nbackground-image = ?image.png"
     ])
-    func migrationPreservesExplicitAppearance(_ text: String) throws {
+    func seedPreservesExplicitAppearance(_ text: String) throws {
         try withStore(text) { store, source in
             let original = try #require(TerminalRuntime.ConfigHandle.load(data: Data(text.utf8), source: source))
             let imported = try #require(store.parse(.init(layers: [.init(text: text, source: source)])))
@@ -340,7 +340,7 @@ import Testing
         }
     }
 
-    @Test func malformedLegacyIsPreservedUntilExplicitReset() throws {
+    @Test func malformedSeedIsPreservedUntilExplicitReset() throws {
         let original = "font-size = broken"
         try withStore(original) { store, source in
             #expect(store.load(cli: false)?.errors.isEmpty == false)
@@ -352,15 +352,16 @@ import Testing
         }
     }
 
-    @Test func migrationUsesLegacySuccessfulSnapshotWhenCurrentFileIsBroken() throws {
-        try withStore("title = Previous") { store, source in
-            try LegacySettingsFixture.write("title = Previous", source: source)
-            try "font-size = invalid".write(to: source, atomically: true, encoding: .utf8)
-            let migrated = try #require(store.load(cli: false))
-            #expect(migrated.formattedEntry("title") == "title = Previous\n")
-            #expect(!migrated.errors.isEmpty)
-            #expect(store.load(cli: false)?.errors.isEmpty == true)
-            #expect(try String(contentsOf: source, encoding: .utf8) == "font-size = invalid")
+    @Test func newStoreIgnoresTextOutsideItsSettingsDirectory() throws {
+        try withStore { store, source in
+            let file = source.deletingLastPathComponent().appendingPathComponent("config.mistty")
+            let text = Data("title = Ignored".utf8)
+            try text.write(to: file)
+            let loaded = try #require(store.load(cli: false))
+            #expect(loaded.errors.isEmpty)
+            #expect(loaded.formattedEntry("title") == "title = \n")
+            #expect(try store.read().current == SettingsStore.Input())
+            #expect(try Data(contentsOf: file) == text)
         }
     }
 
@@ -678,7 +679,7 @@ import Testing
     @Test func lockedSettingsTimeOutAndCancellationPreservesDraft() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
-        let store = SettingsStore(legacySource: root.appendingPathComponent("legacy"), directory: root)
+        let store = SettingsStore(directory: root)
         _ = store.load(cli: false)
         let original = try store.read().revision
         let model = SettingsModel(store: store)
@@ -715,7 +716,7 @@ import Testing
     @Test func asyncSaveKeepsMainActorAvailableAndRejectsStaleWriter() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
-        let store = SettingsStore(legacySource: root.appendingPathComponent("legacy"), directory: root)
+        let store = SettingsStore(directory: root)
         _ = store.load(cli: false)
         let model = SettingsModel(store: store)
         let title = try #require(SettingsField.byKey["title"])
@@ -763,7 +764,7 @@ import Testing
             search.stringValue = field.key
             controller.controlTextDidChange(Notification(name: NSText.didChangeNotification, object: search))
             model.edit(field, value: "19", deferred: true)
-            let competingStore = SettingsStore(legacySource: store.legacySource, directory: store.directory)
+            let competingStore = SettingsStore(directory: store.directory)
             var competingInput = original.current
             competingInput.values[field.key] = "23"
             let competing = try competingStore.save(competingInput, revision: original.revision)
@@ -822,7 +823,7 @@ import Testing
     @Test func settingsInputsHaveNoFocusRingAndFooterSharesOneRow() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
-        let store = SettingsStore(legacySource: root.appendingPathComponent("legacy"), directory: root)
+        let store = SettingsStore(directory: root)
         _ = store.load(cli: false)
         let controller = SettingsController(store: store)
         let window = try #require(controller.window)

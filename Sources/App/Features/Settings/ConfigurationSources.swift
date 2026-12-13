@@ -14,9 +14,8 @@ nonisolated final class ConfigurationSources {
 
     func append(_ other: ConfigurationSources) { layers.append(contentsOf: other.layers) }
 
-    /// Migration requires UTF-8, while the terminal parser accepts arbitrary
-    /// bytes. Preserve the legacy JSON decoder's type error for binary layers.
-    func migrationLayers() throws -> [SettingsLayer<String>] {
+    /// Stored text must be UTF-8 even when the terminal parser accepts arbitrary bytes.
+    func textLayers() throws -> [SettingsLayer<String>] {
         struct Position: CodingKey {
             let stringValue: String
             let intValue: Int?

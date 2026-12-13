@@ -85,7 +85,7 @@ import Testing
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
-        let store = SettingsStore(legacySource: root.appendingPathComponent("legacy.conf"), directory: root.appendingPathComponent("Settings"))
+        let store = SettingsStore(directory: root.appendingPathComponent("Settings"))
         try FileManager.default.createDirectory(at: store.directory, withIntermediateDirectories: true)
         try body(store, root)
     }

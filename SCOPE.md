@@ -25,7 +25,7 @@
 - 纯文本 CLI 列表、配置文件主题加载、常规日志及自动化测试。
 - 应用所需的 `include/PlatformSupport.h` 和 MisttyGPU 共享布局 `include/MisttyGPU.h`、正则接口 `include/MisttyRegex.h`，以及包含 PCRE2 和 Wuffs 的第三方静态库。
 - 帮助、终端描述、命令补全、主题、命令面板的原生中英日翻译资源以及可选手册/性能工具生成。这些直接用于应用或维护核心，不属于网站流程。
-- `TERM=xterm-mistty` 和必要的协议/接口名称；首次导入 `config.mistty` 时保留源文件，旧产品目录由独立迁移工具处理；日常设置保存到应用管理的 `Settings/settings.json`。首次迁移从 Application Support 下的旧配置及其引用文件导入，成功后不再读取旧文件；不扫描 XDG 或其他旧文件名。显式命令行文件引用和主题资源查找仍保留。
+- 默认终端类型为 `xterm-mistty`。应用与命令行从各自应用标识对应的 `Settings/settings.json` 读取设置。支持显式指定文本配置和读取主题文件。
 - 第三方依赖内的通用实现、协议中描述远端系统的内容、历史问题链接和版权归属。第三方源码能支持其他架构，并不意味着本项目会构建或交付这些目标。
 
 独立发行目前采取 ZIP + SHA-256 + 草稿 Release；Developer ID、公证和公开发布需要使用本项目维护者自己的签名凭据与发布操作。

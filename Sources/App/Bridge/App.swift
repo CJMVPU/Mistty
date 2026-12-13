@@ -67,13 +67,13 @@ extension TerminalRuntime {
         }
 
         init(configPath: String? = nil) {
-            // Initialize the global configuration.
+            let seed = configPath.map { URL(fileURLWithPath: $0) }
             if configPath == "/dev/null" {
                 self.config = Config(at: configPath)
-            } else if let source = configPath.map({ URL(fileURLWithPath: $0) }) ?? ConfigurationPath.legacy.appURL {
-                let directory = configPath == nil ? nil : source.deletingLastPathComponent()
-                    .appendingPathComponent(".settings-state-" + source.lastPathComponent)
-                let store = SettingsStore(legacySource: source, directory: directory)
+            } else if let directory = seed.map({
+                $0.deletingLastPathComponent().appendingPathComponent(".settings-state-" + $0.lastPathComponent)
+            }) ?? ConfigurationPath.settings.appURL?.deletingLastPathComponent() {
+                let store = SettingsStore(directory: directory, seed: seed)
                 self.settingsStore = store
                 self.config = Config(handle: store.load())
                 self.startupConfigurationErrors = self.config.errors

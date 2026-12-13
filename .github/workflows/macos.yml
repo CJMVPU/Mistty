@@ -64,7 +64,6 @@ jobs:
             python3 Scripts/check-localizations.py
             python3 -m unittest discover -s Scripts/tests
             python3 Scripts/check-swift6.py
-            swift -swift-version 6 Scripts/MigrateProfile.swift --self-test
             actionlint
           } 2>&1 | tee macos/build/ci-logs/quality.log
       - name: Check macOS-only boundaries

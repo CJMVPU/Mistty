@@ -11,11 +11,7 @@ to `$HOME/Library/Application Support/com.cjmvpu.mistty/Settings/settings.json`.
 Restart Mistty after saving to apply the changes. Debug builds use
 `com.cjmvpu.mistty.debug` instead of `com.cjmvpu.mistty`.
 
-On the first launch without stored settings, the application imports the old
-`$HOME/Library/Application Support/com.cjmvpu.mistty/config.mistty` file and its
-referenced configuration files. The import leaves those files unchanged;
-subsequent launches use the stored settings. XDG configuration directories are
-not searched.
+If settings are missing, Mistty starts with built-in defaults.
 
 Explicit command-line configuration files (`--config-file=/absolute/path/file`)
 and theme files continue to use the `key = value` syntax below. These examples

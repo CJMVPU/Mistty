@@ -15,8 +15,8 @@ The Xcode application compiles four source groups under `Sources` into the same 
 | TerminalCore | Physical keys, xterm and Kitty keyboard encoding, UTF-8 decoding, VT transition rules, control and escape commands, CSI command decoding, CSI and DCS parameters, OSC command decoding, SGR parsing, cursor movement and scroll margins, tab stops, paste and mouse encoding, terminal size replies, search windows, result storage and navigation, the search worker, stable tracked pins, the intrusive page chain, page mapping and layout, screen page and node buffer pools, history page growth, compaction and splitting, bulk writes and selective erasure of screen rows, and selection of cold scrollback pages for compression. |
 | Renderer | Window composition, MSL shaders compiled by Xcode, CoreText font discovery, fallback, metrics, synthetic styles, run shaping, icon placement, glyph rasterization and atlas packing, smooth scroll trajectories and hit projection, Metal device and pipelines, GPU buffer and texture allocation, pass and layer ordering, frame slots, submission and snapshots. |
 
-App resolves the build-specific Application Support paths for settings, legacy
-configuration and user themes. It also caches the resource path as immutable
+App resolves the build-specific Application Support paths for settings and
+user themes. It also caches the resource path as immutable
 filesystem bytes. Theme loading, the picker, the command line and shell
 integration use the same resolved location. Release builds honor an inherited
 resource directory first. Debug builds prefer the current executable's resources. The settings editor and recovery of saved
@@ -889,7 +889,7 @@ for its behavior. Both deliveries build and run an application.
 
 | Delivery | Swift owner and work | Interfaces | Behavioral acceptance |
 | --- | --- | ---: | --- |
-| 1 | App owns config construction, copying, source precedence, parsing, formatting and diagnostics | 17 | Legacy imports, recursive files, CLI overrides, key bindings and effective snapshots agree with the baseline |
+| 1 | App owns config construction, copying, source precedence, parsing, formatting and diagnostics | 17 | Structured settings, recursive files, CLI overrides, key bindings and effective snapshots agree with the baseline |
 | 1 | App owns settings catalog, equality, font access, model loading and returned strings | 5 | Open, edit, save and reload settings, check default font and verify returned values survive destruction of the producer |
 | 1 | TerminalCore owns text, selection, accessibility, quick-look word lookup, search and scroll-to-result | 11 | Live PTY search, UTF-16 ranges, wrapped text, compressed history and concurrent snapshot lifetime |
 | 1 | Renderer owns compositor state, frame submission, snapshots, tracing, font and resource queries | 9 | Offscreen pixels, multi-pane resize, frame pacing and GPU resource release |
@@ -957,9 +957,10 @@ tools and audits the signed app. Neither job requires a separate core compiler.
 Tagged releases require both jobs to pass.
 
 **Product identity.** Mistty.app ships one executable, `mistty`. Production and debug
-use `com.cjmvpu.mistty` and `com.cjmvpu.mistty.debug`. The standalone
-`Scripts/MigrateProfile.swift` tool handles the initial bundle ID transition.
-Version 0.7 reads both generations of settings through a common upgrade map.
+use `com.cjmvpu.mistty` and `com.cjmvpu.mistty.debug`. Both app and CLI read
+`Settings/settings.json` in the respective Application Support directory.
+Missing settings select built-in defaults. Explicit command-line files
+and user themes are resolved separately.
 Shell integration uses `MISTTY_*`, `TERM_PROGRAM=mistty` and `TERM=xterm-mistty`.
 The AppleScript suite is Mistty (`Msty`). Compiled scripts require recompilation.
 

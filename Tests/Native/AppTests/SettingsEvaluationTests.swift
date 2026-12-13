@@ -11,7 +11,7 @@ import Testing
         let dark = root.appendingPathComponent("dark")
         try "background = #123456\n".write(to: light, atomically: true, encoding: .utf8)
         try "background = #654321\n".write(to: dark, atomically: true, encoding: .utf8)
-        let store = SettingsStore(legacySource: root.appendingPathComponent("legacy"), directory: root)
+        let store = SettingsStore(directory: root)
         let input = SettingsStore.Input(values: ["theme": "light:\(light.path),dark:\(dark.path)"])
         TerminalRuntime.ConfigHandle.formattedEntryCallsForTesting = 0
         let evaluation = store.evaluate(input)
@@ -23,7 +23,7 @@ import Testing
 
     @Test func measureValidatedLargeDraftDecoding() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        let store = SettingsStore(legacySource: root.appendingPathComponent("legacy"), directory: root)
+        let store = SettingsStore(directory: root)
         let input = SettingsStore.Input(values: ["env": (0..<1000).map { "KEY\($0)=value" }.joined(separator: "\n")])
         var samples: [Double] = []
         var calls: [Int] = []
@@ -44,7 +44,7 @@ import Testing
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
-        let store = SettingsStore(legacySource: root.appendingPathComponent("legacy"), directory: root)
+        let store = SettingsStore(directory: root)
         _ = try #require(store.load(cli: false))
         let model = SettingsModel(store: store)
         let field = try #require(SettingsField.byKey["font-size"])

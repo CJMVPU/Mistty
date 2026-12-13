@@ -78,7 +78,7 @@ import Testing
         }
     }
 
-    @Test func migrationPreservesSourceThatClearsIncludeList() throws {
+    @Test func seedPreservesSourceThatClearsIncludeList() throws {
         try withSource { source in
             let child = source.deletingLastPathComponent().appendingPathComponent("child.conf")
             let rootText = "font-size = 18\nconfig-file = child.conf\nconfig-file = skipped.conf\n"
@@ -90,20 +90,20 @@ import Testing
             let snapshot = try checked.sourceFiles()
             #expect(snapshot.map(\.text) == [rootText, childText])
             #expect(try sourcePaths(snapshot.map(\.source)) == sourcePaths([source, child]))
-            let store = SettingsStore(legacySource: source)
+            let store = SettingsStore(directory: source.deletingLastPathComponent().appendingPathComponent("Settings"), seed: source)
             let config = try #require(store.load(cli: false))
             #expect(config.errors.isEmpty)
             #expect(config.formattedEntry("font-size") == "font-size = 23\n")
             #expect(try store.read().current.layers == snapshot)
             try FileManager.default.removeItem(at: source)
             try FileManager.default.removeItem(at: child)
-            let restarted = try #require(SettingsStore(legacySource: source).load(cli: false))
+            let restarted = try #require(SettingsStore(directory: source.deletingLastPathComponent().appendingPathComponent("Settings"), seed: source).load(cli: false))
             #expect(restarted.errors.isEmpty)
             #expect(restarted.formattedEntry("font-size") == "font-size = 23\n")
         }
     }
 
-    @Test func migrationPreservesActualOrderWhenChildReplacesIncludeList() throws {
+    @Test func seedPreservesActualOrderWhenChildReplacesIncludeList() throws {
         try withSource { source in
             let root = source.deletingLastPathComponent()
             let child = root.appendingPathComponent("child.conf")
@@ -123,7 +123,7 @@ import Testing
             #expect(try sourcePaths(snapshot.map(\.source)) == sourcePaths([source, child, grandchild]))
             let clone = TerminalRuntime.ConfigHandle(adopting: checked.storage)
             #expect(try clone.sourceFiles() == snapshot)
-            let store = SettingsStore(legacySource: source)
+            let store = SettingsStore(directory: source.deletingLastPathComponent().appendingPathComponent("Settings"), seed: source)
             let config = try #require(store.load(cli: false))
             #expect(config.errors.isEmpty)
             #expect(config.formattedEntry("font-size") == "font-size = 23\n")

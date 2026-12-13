@@ -13,7 +13,6 @@ struct ConfigTests {
                 kind.supportURL(bundleIdentifier: identifier, root: root).path
             }
             #expect(path(.settings) == "/Profiles/\(identifier)/Settings/settings.json")
-            #expect(path(.legacy) == "/Profiles/\(identifier)/config.mistty")
             #expect(path(.themes) == "/Profiles/\(identifier)/themes")
         }
     }
@@ -179,31 +178,28 @@ struct ConfigTests {
         #expect(try !initial.hasSameSettings(as: parse("title = café\nkeybind = clear\n")))
     }
 
-    @Test func defaultSourcesFallBackOnlyWhenTheSettingsRecordIsMissing() throws {
+    @Test func defaultSettingsIgnoreAdjacentTextAndReportUnreadableRecords() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         let settings = directory.appendingPathComponent("settings.json")
-        let legacy = directory.appendingPathComponent("config.mistty")
-        try Data("title = Legacy".utf8).write(to: legacy)
-        func read() throws -> (ConfigurationFile.UserSource, String) {
+        try Data("title = Ignored".utf8).write(to: directory.appendingPathComponent("config.mistty"))
+        func read() -> (ConfigurationFile.UserSource, String)? {
             var events: [(ConfigurationFile.UserSource, String)] = []
-            let result = ConfigurationFile.loadUserSources(settings: settings, legacy: { legacy }, consume: { kind, _, bytes in
+            ConfigurationFile.loadSettings(settings) { kind, _, bytes in
                 events.append((kind, String(bytes: bytes, encoding: .utf8)!))
-            })
-            #expect(result == .success)
-            #expect(events.count == 1)
-            return try #require(events.first)
+            }
+            #expect(events.count <= 1)
+            return events.first
         }
-        let fallback = try read()
-        #expect(fallback.0 == .legacy && fallback.1 == "title = Legacy")
+        #expect(read() == nil)
         try Data().write(to: settings)
-        let empty = try read()
+        let empty = try #require(read())
         #expect(empty.0 == .record && empty.1.isEmpty)
         let handle = try FileHandle(forWritingTo: settings)
         defer { try? handle.close() }
         try handle.truncate(atOffset: UInt64(ConfigurationFile.maximumRecordBytes + 1))
-        let oversized = try read()
+        let oversized = try #require(read())
         #expect(oversized.0 == .diagnostic && oversized.1 == "unable to read application settings: error.StreamTooLong")
     }
 

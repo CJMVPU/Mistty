@@ -7,9 +7,9 @@ import Testing
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
-        let source = root.appendingPathComponent("legacy.conf")
+        let source = root.appendingPathComponent("seed.conf")
         try "font-family = Menlo\n".write(to: source, atomically: true, encoding: .utf8)
-        let store = SettingsStore(legacySource: source)
+        let store = SettingsStore(directory: source.deletingLastPathComponent().appendingPathComponent("Settings"), seed: source)
         _ = try #require(store.load(cli: false))
         let model = SettingsModel(store: store)
         #expect(model.displayed["font-family-bold"] == "Menlo")
@@ -30,9 +30,9 @@ import Testing
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
-        let source = root.appendingPathComponent("legacy.conf")
+        let source = root.appendingPathComponent("seed.conf")
         try "font-family = Menlo\n".write(to: source, atomically: true, encoding: .utf8)
-        let store = SettingsStore(legacySource: source)
+        let store = SettingsStore(directory: source.deletingLastPathComponent().appendingPathComponent("Settings"), seed: source)
         _ = try #require(store.load(cli: false))
         let model = SettingsModel(store: store)
         let bold = try #require(SettingsField.byKey["font-family-bold"])

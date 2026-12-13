@@ -103,7 +103,7 @@ extension TerminalRuntime {
         /// Exact bytes captured by the parser, not paths reconstructed from the
         /// final config-file value or files reopened after validation.
         func sourceFiles() throws -> [SettingsStore.Layer] {
-            try sourceSnapshot?.migrationLayers() ?? []
+            try sourceSnapshot?.textLayers() ?? []
         }
 
         static var hasCLIOverrides: Bool {

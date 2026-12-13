@@ -2994,7 +2994,7 @@
       "values": []
     },
     "user": true,
-    "help": "When true, load saved settings from the Mistty profile in\n`$HOME/Library/Application Support/com.cjmvpu.mistty`. Without saved settings,\nread `config.mistty`.\n\nIf false, the default user configuration will not be loaded.\nThis is targeted directly at using Mistty from the CLI in a way\nthat minimizes external effects.\n\nThis is a CLI-only configuration. Setting this in a configuration file\nwill have no effect. It is not an error, but it will not do anything.\nThis configuration can only be set via CLI arguments."
+    "help": "When true, load `Settings/settings.json` from the Mistty profile in\n`$HOME/Library/Application Support/com.cjmvpu.mistty`. Without saved settings,\nuse the built-in defaults.\n\nIf false, the default user configuration will not be loaded.\nThis is targeted directly at using Mistty from the CLI in a way\nthat minimizes external effects.\n\nThis is a CLI-only configuration. Setting this in a configuration file\nwill have no effect. It is not an error, but it will not do anything.\nThis configuration can only be set via CLI arguments."
   },
   {
     "option": {

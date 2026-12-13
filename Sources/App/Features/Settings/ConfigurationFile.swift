@@ -96,27 +96,19 @@ nonisolated enum ConfigurationFile {
 }
 
 nonisolated extension ConfigurationFile {
-    enum LoadResult: Int32 { case success, missing, empty, failed, notFile, outOfMemory, readFailed, pathUnavailable }
+    enum LoadResult: Int32 { case success, missing, empty, failed, notFile, outOfMemory, readFailed }
 
-    /// A missing default file is an empty configuration. An explicit source
-    /// reports failure to its caller. Never reopen a descriptor after stat.
-    static func load(_ path: UnsafeBufferPointer<UInt8>, isDefault: Bool,
-                     consume: (UnsafeBufferPointer<UInt8>) -> Void, diagnose: ([UInt8]) -> Void) -> LoadResult {
+    static func load(_ path: UnsafeBufferPointer<UInt8>, consume: (UnsafeBufferPointer<UInt8>) -> Void) -> LoadResult {
         let fd: Int32
         do {
             fd = try open(path, allowEmpty: false)
         } catch {
-            let result: LoadResult
-            let reason: String
             switch error {
-            case .open(ENOENT): return isDefault ? .success : .missing
-            case .empty: return isDefault ? .success : .empty
-            case .kind: (result, reason) = (.notFile, "NotAFile")
-            default: (result, reason) = (.failed, "FileOpenFailed")
+            case .open(ENOENT): return .missing
+            case .empty: return .empty
+            case .kind: return .notFile
+            default: return .failed
             }
-            guard isDefault else { return result }
-            diagnose(Array("unable to read user configuration ".utf8) + path + ": error.".utf8 + reason.utf8)
-            return .success
         }
         defer { close(fd) }
         switch snapshot(fd, consume: consume) {
@@ -140,28 +132,24 @@ nonisolated extension ConfigurationFile {
         return data
     }
 
-    enum UserSource: UInt8 { case record, legacy, diagnostic }
+    enum UserSource { case record, diagnostic }
 
-    /// A present but unreadable settings record suppresses legacy fallback.
-    /// The caller parses the captured bytes without looking up either path again.
-    static func loadUserSources(settings: URL?, legacy: () -> URL?,
-                                consume: (UserSource, UnsafeBufferPointer<UInt8>, UnsafeBufferPointer<UInt8>) -> Void) -> LoadResult {
+    static func loadSettings(_ settings: URL?,
+                             consume: (UserSource, UnsafeBufferPointer<UInt8>, UnsafeBufferPointer<UInt8>) -> Void) {
         func diagnostic(_ message: [UInt8]) {
             message.withUnsafeBufferPointer { consume(.diagnostic, .init(start: nil, count: 0), $0) }
         }
         guard let settings else {
             diagnostic(Array("unable to read application settings: error.AppleAPIFailed".utf8))
-            return .success
+            return
         }
         do {
             let data = try record(at: settings)
             Array(settings.path.utf8).withUnsafeBufferPointer { path in
                 data.withUnsafeBytes { consume(.record, path, $0.bindMemory(to: UInt8.self)) }
             }
-            return .success
         } catch is RecordError {
             diagnostic(Array("unable to read application settings: error.StreamTooLong".utf8))
-            return .success
         } catch {
             let error = error as NSError
             let underlying = (error.userInfo[NSUnderlyingErrorKey] as? NSError) ?? error
@@ -169,12 +157,7 @@ nonisolated extension ConfigurationFile {
                 !(underlying.domain == NSPOSIXErrorDomain && underlying.code == Int(ENOENT)) {
                 let reason = underlying.domain == NSPOSIXErrorDomain ? openError(Int32(underlying.code)) : "ReadFailed"
                 diagnostic(Array("unable to read application settings: error.".utf8) + reason.utf8)
-                return .success
             }
-        }
-        guard let legacy = legacy() else { return .pathUnavailable }
-        return Array(legacy.path.utf8).withUnsafeBufferPointer { path in
-            load(path, isDefault: true) { consume(.legacy, path, $0) } diagnose: { diagnostic($0) }
         }
     }
 }

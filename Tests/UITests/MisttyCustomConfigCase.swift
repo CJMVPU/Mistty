@@ -20,8 +20,6 @@ class MisttyCustomConfigCase: XCTestCase {
 
     override func tearDown() async throws {
         try? FileManager.default.removeItem(at: configFile)
-        let state = configFile.deletingLastPathComponent().appendingPathComponent(".config-state-" + configFile.lastPathComponent)
-        try? FileManager.default.removeItem(at: state)
         let settings = configFile.deletingLastPathComponent().appendingPathComponent(".settings-state-" + configFile.lastPathComponent)
         try? FileManager.default.removeItem(at: settings)
     }

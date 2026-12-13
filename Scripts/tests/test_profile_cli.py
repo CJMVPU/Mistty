@@ -1,4 +1,4 @@
-"""Exercise upgrade paths with the packaged CLI in a disposable home."""
+"""Exercise settings isolation with the packaged CLI in a disposable home."""
 import json
 import os
 from pathlib import Path
@@ -23,7 +23,7 @@ class ProfileCliTests(unittest.TestCase):
         binary = Path(BINARY).resolve()
         return subprocess.check_output([binary, *args], env=self.env, cwd=self.home, timeout=10, text=True)
 
-    def test_fresh_and_repeat_upgrade(self):
+    def test_default_sources_use_only_settings_json(self):
         base = self.home / 'Library/Application Support'
         original = base / 'example.retired'
         current = base / 'com.cjmvpu.mistty'
@@ -35,7 +35,7 @@ class ProfileCliTests(unittest.TestCase):
         self.assertNotIn('font-size = 27', self.cli('+show-config'))
         current.mkdir(parents=True, exist_ok=True)
         (current / 'config.mistty').write_bytes(source.read_bytes())
-        self.assertIn('font-size = 27', self.cli('+show-config'))
+        self.assertNotIn('font-size = 27', self.cli('+show-config'))
         for profile, size in [(original, 28), (current, 29)]:
             settings = profile / 'Settings/settings.json'
             settings.parent.mkdir(parents=True, exist_ok=True)
@@ -45,8 +45,10 @@ class ProfileCliTests(unittest.TestCase):
             before = {p: p.read_bytes() for p in base.rglob('*') if p.is_file()}
             for _ in range(2):
                 result = self.cli('+show-config')
-                self.assertIn(f'font-size = {size if profile == current else 27}', result)
+                self.assertNotIn('font-size = 27', result)
+                self.assertNotIn('font-size = 28', result)
                 if profile == current:
+                    self.assertIn('font-size = 29', result)
                     self.assertIn('Menlo', result)
             for path, data in before.items():
                 self.assertEqual(path.read_bytes(), data)
@@ -60,22 +62,29 @@ class ProfileCliTests(unittest.TestCase):
         self.assertIn(b'new.invalid', new.read_bytes())
         self.assertEqual(old.read_bytes(), b'')
 
-    def test_upgrade_does_not_discard_other_values_or_edit_the_file(self):
+    def test_explicit_config_files_still_work(self):
+        source = self.home / 'config.mistty'
+        source.write_text('font-size = 27\n')
+        self.assertEqual(self.cli('+validate-config', f'--config-file={source}'), '')
+        source.write_text('font-size = invalid\n')
+        invalid = subprocess.run([BINARY, '+validate-config', f'--config-file={source}'], env=self.env,
+                                 cwd=self.home, capture_output=True, timeout=10, text=True)
+        self.assertEqual(invalid.returncode, 1)
+        self.assertIn('font-size', invalid.stdout + invalid.stderr)
+        self.assertEqual(self.cli('+validate-config'), '')
+
+    def test_current_names_survive_both_settings_inputs(self):
         root = self.home / 'Library/Application Support/com.cjmvpu.mistty'
         settings = root / 'Settings/settings.json'
         settings.parent.mkdir(parents=True)
         for values in (True, False):
-            original = {'claude-compatibility': 'true', 'window-theme': 'ghostty',
-                        'font-size': '27', 'theme': 'Ghostty Default Style Dark', 'term': 'xterm-ghostty'}
+            original = {'window-theme': 'mistty', 'font-size': '27', 'theme': 'Mistty Default Dark'}
             text = ''.join(f'{k} = {v}\n' for k, v in original.items())
-            layers = [] if values else [{'source': str(root / 'config.mistty'), 'text': text}]
+            layers = [] if values else [{'source': str(root / 'explicit.conf'), 'text': text}]
             source = json.dumps({'schema': 1, 'revision': str(uuid.uuid4()),
                                  'current': {'layers': layers, 'values': original if values else {}}})
             settings.write_text(source)
             result = self.cli('+show-config')
-            self.assertIn('font-size = 27', result)
-            self.assertIn('window-theme = mistty', result)
-            self.assertIn('theme = Mistty Default Dark', result)
-            self.assertNotIn('claude-compatibility', result)
-            self.assertNotIn('ghostty', result.lower())
+            for key, value in original.items():
+                self.assertIn(f'{key} = {value}', result)
             self.assertEqual(settings.read_text(), source)

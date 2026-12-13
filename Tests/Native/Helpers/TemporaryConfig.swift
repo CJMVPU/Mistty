@@ -33,10 +33,10 @@ class TemporaryConfig: TerminalRuntime.Config {
         replace(with: cfg)
     }
 
-    /// Save through the same store as Settings after an App has migrated this
+    /// Save through the same store as Settings after an App has loaded this
     /// fixture. Existing App and Config instances keep their loaded snapshots.
     func saveAppSettings(_ values: [String: String]) throws {
-        let store = SettingsStore(legacySource: temporaryFile, directory: settingsDirectory)
+        let store = SettingsStore(directory: settingsDirectory)
         let record = try store.read()
         var edited = record.current
         edited.values.merge(values) { _, new in new }

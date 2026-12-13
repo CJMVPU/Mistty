@@ -22,16 +22,14 @@ bash macos/package.sh
 
 `.github/workflows/macos.yml` 仅在推送 `v*` 版本标签时自动运行；普通分支推送和 PR 不自动触发。保留手动运行入口，执行测试与打包。推送版本标签时以标签版本构建，并在**当前仓库**创建草稿 Release。CI 默认没有 Developer ID / 公证凭据，草稿读取当前提交的 `RELEASE_NOTES.md`，并追加 ad-hoc 签名说明；发布前校验标签、源码版本和更新说明标题一致。核验后由仓库所有者发布草稿；工作流不会自动公开 Release。
 
-应用内“检查更新”打开本仓库 Releases 页面。已删除上游 Sparkle feed、公钥、自动下载更新逻辑及 Sentry 崩溃上传。不会向 Ghostty 上游发布仓库推送产物。
-
-应用最低系统版本为 macOS 27，包内所有可执行产物仅含 arm64。打包前使用 `Scripts/check-scope.py --app` 检查系统版本、原生光标配置和已移除的 GLSL 入口。
+应用内“检查更新”打开本仓库 Releases 页面。请从该页面下载并手动安装更新。
 
 ## 升级版本
 
-先更新仓库根目录的 `VERSION` 和 `RELEASE_NOTES.md`，再同步应用版本和构建号。以下命令以构建号从 54 递增到 55 为例。
+先更新仓库根目录的 `VERSION` 和 `RELEASE_NOTES.md`，再同步应用版本和构建号。以下命令以构建号从 56 递增到 57 为例。
 
 ```sh
-python3 Scripts/check-versions.py --sync-app-version --build-number 55
+python3 Scripts/check-versions.py --sync-app-version --build-number 57
 python3 Scripts/check-versions.py
 ```
 

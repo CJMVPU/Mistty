@@ -21,7 +21,7 @@ import Testing
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
-        let store = SettingsStore(legacySource: root.appendingPathComponent("legacy.conf"), directory: root.appendingPathComponent("Settings"))
+        let store = SettingsStore(directory: root.appendingPathComponent("Settings"))
         _ = try #require(store.load(cli: false))
         let original = try store.read()
         var input = original.current
@@ -31,7 +31,7 @@ import Testing
         #expect(try store.read().revision == original.revision)
         input.values["minimum-contrast"] = "21"
         let saved = try store.save(input, revision: original.revision)
-        let restarted = SettingsStore(legacySource: root.appendingPathComponent("legacy.conf"), directory: root.appendingPathComponent("Settings"))
+        let restarted = SettingsStore(directory: root.appendingPathComponent("Settings"))
         let config = try #require(restarted.load(cli: false))
         #expect(saved.current.values["minimum-contrast"] == "21")
         #expect(SettingsStore.values(config)["minimum-contrast"] == "21")

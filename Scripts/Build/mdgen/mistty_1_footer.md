@@ -5,13 +5,6 @@ _\$HOME/Library/Application Support/com.cjmvpu.mistty/Settings/settings.json_
 : Application-managed settings. Use Settings (Cmd+,) to edit them; restart after
 saving. Debug builds use `com.cjmvpu.mistty.debug` instead of `com.cjmvpu.mistty`.
 
-_\$HOME/Library/Application Support/com.cjmvpu.mistty/config.mistty_
-
-: Legacy configuration imported on the first application launch without stored
-settings, together with its referenced files. The import leaves the source files
-unchanged; subsequent launches use the application-managed settings.
-
-
 # ENVIRONMENT
 
 **TERM**

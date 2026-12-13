@@ -177,8 +177,9 @@ requires the anchor controller to remain registered with its owning app.
 ## Settings editing
 
 `SettingsStore` owns persisted input, revisions, atomic writes and recovery.
-Legacy files and successful snapshots are read only by
-`SettingsLegacyMigration` during first migration. No legacy writer remains.
+The application creates an empty record with built-in defaults when no
+settings exist. The previous valid input is stored in the same JSON record.
+An explicit debug or test seed is isolated from the normal settings directory.
 
 `SettingsModel` keeps raw draft input separate from resolved draft values,
 saved values and the running configuration snapshot. Invalid text stays in the

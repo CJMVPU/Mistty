@@ -3,20 +3,16 @@ import Testing
 @testable import Mistty
 
 @MainActor struct SettingsLaunchTests {
-    @Test func upgradePreservesCurrentAndPreviousSettings() throws {
-        let input = SettingsStore.Input(values: [
-            "claude-compatibility": "true", "window-theme": "ghostty", "term": "xterm-ghostty",
-            "theme": "Ghostty Default Style Dark", "font-family": "Menlo", "command": "echo ghostty",
+    @Test func currentAndPreviousSettingsRoundTripWithoutRewritingValues() throws {
+        let current = SettingsStore.Input(values: [
+            "window-theme": "mistty", "term": "xterm-mistty", "theme": "Mistty Default Dark", "font-family": "Menlo"
         ])
-        let record = SettingsStore.Record(current: input, previous: input)
+        let previous = SettingsStore.Input(values: ["font-family": "Monaco"])
+        let record = SettingsStore.Record(current: current, previous: previous)
         let bytes = try JSONEncoder().encode(record)
         let restored = try JSONDecoder().decode(SettingsStore.Record.self, from: bytes)
-        for settings in [restored.current, try #require(restored.previous)] {
-            #expect(settings.values == [
-                "window-theme": "mistty", "term": "xterm-mistty", "theme": "Mistty Default Dark",
-                "font-family": "Menlo", "command": "echo ghostty",
-            ])
-        }
+        #expect(restored.current == current)
+        #expect(restored.previous == previous)
         #expect(restored.revision == record.revision)
     }
 
@@ -159,7 +155,7 @@ import Testing
         withExtendedLifetime(view) {}
     }
 
-    @Test func migratedLaunchCommandsStartWithConfiguredDirectoryAndArguments() async throws {
+    @Test func seededLaunchCommandsStartWithConfiguredDirectoryAndArguments() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("launch \(UUID().uuidString)")
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
@@ -174,7 +170,7 @@ import Testing
         """.write(to: source, atomically: true, encoding: .utf8)
         let app = TerminalRuntime.App(configPath: source.path)
         #expect(app.config.errors.isEmpty)
-        let store = SettingsStore(legacySource: source, directory: root.appendingPathComponent(".settings-state-" + source.lastPathComponent))
+        let store = SettingsStore(directory: root.appendingPathComponent(".settings-state-" + source.lastPathComponent), seed: source)
         #expect(FileManager.default.fileExists(atPath: store.url.path))
         for marker in ["ready=first:$SHELL", "ready=next:42"] {
             let view = TerminalRuntime.SurfaceView(app, baseConfig: .init())

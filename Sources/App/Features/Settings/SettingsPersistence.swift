@@ -25,7 +25,6 @@ nonisolated extension SettingsInput: Codable where Text == String {
         let fields = try decoder.container(keyedBy: CodingKeys.self)
         self.init(layers: try fields.decode([SettingsLayer<String>].self, forKey: .layers),
                   values: try fields.decode([String: String].self, forKey: .values))
-        SettingsUpgrade.apply(&values) { $0 }
     }
 
     func encode(to encoder: any Encoder) throws {

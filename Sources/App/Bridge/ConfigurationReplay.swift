@@ -151,28 +151,15 @@ nonisolated func parseConfigurationInput(_ bytes: UnsafeBufferPointer<UInt8>, fd
         let start = argument.baseAddress!
         let end = equal ?? argument.count
         let key = UnsafeBufferPointer(start: start + 2, count: end - 2)
-        // Normalize before recording. A theme or appearance change reapplies
-        // journal entries as arguments, without going through the file parser.
-        if key.elementsEqual(SettingsUpgrade.retired.utf8) { return true }
-        func apply(_ argument: UnsafeBufferPointer<UInt8>) -> Bool {
-            if sources != nil || !key.elementsEqual("palette".utf8) {
-                if journal == nil {
-                    let owner = ConfigurationReplay()
-                    replay.pointee = Unmanaged.passRetained(owner).toOpaque()
-                    journal = owner
-                }
-                journal!.append(ReplayKind.argument, payload: argument)
+        if sources != nil || !key.elementsEqual("palette".utf8) {
+            if journal == nil {
+                let owner = ConfigurationReplay()
+                replay.pointee = Unmanaged.passRetained(owner).toOpaque()
+                journal = owner
             }
-            let value = equal.map { argument.baseAddress! + $0 + 1 }
-            return assign(key, value, equal.map { argument.count - $0 - 1 } ?? 0, line)
+            journal!.append(ReplayKind.argument, payload: argument)
         }
-        if let equal {
-            for (name, old, new) in SettingsUpgrade.replacements
-            where key.elementsEqual(name.utf8) && argument[(equal + 1)...].elementsEqual(old.utf8) {
-                let upgraded = Array(argument[...equal]) + new.utf8
-                return upgraded.withUnsafeBufferPointer(apply)
-            }
-        }
-        return apply(argument)
+        let value = equal.map { start + $0 + 1 }
+        return assign(key, value, equal.map { argument.count - $0 - 1 } ?? 0, line)
     }
 }

@@ -130,15 +130,11 @@ sh Scripts/check-terminal-core.sh /path/to/wuffs-v0.4.c /path/to/ucd
 - 拖放提供器通过 `Mutex` 保护异步加载结果，再完成 AppKit 要求的同步返回。终端详情通过 Observation 同时观察标题和路径，以一秒为失败截止时间，元数据就绪后立即继续。快捷指令缩略图直接生成最长边 256 像素的 PNG，在实体中保存编码结果供重复展示复用。
 - Swift Testing 的参数化数据必须能安全传递；依赖 UI 隔离的泛型类型在测试函数内部构建，保持原有案例覆盖。
 
-## 内部名称
-
-Xcode 工程、scheme 和 Swift 模块均为 `Mistty`。应用业务类型由 Swift 声明。终端协议、TERM 和转义序列遵循各自规范。旧配置的单次迁移见 [README](README.md#从-cghostty-升级)。
-
 ## 手动运行验证
 
 使用应用的绝对路径启动，避免命中其他版本的 Mistty。验证终端可执行命令、UTF-8 输出、分屏、标签页，以及修改配置后重启应用生效。AppleScript 必须继续受 `macos-applescript` 设置保护。
 
-独立测试配置在 Debug 下可通过 `MISTTY_CONFIG_PATH` 指定；该文件仅作为首次迁移种子，内部设置隔离在其同级 `.settings-state-<文件名>` 目录。重启测试需要通过设置 UI 保存，不能继续修改已迁移的旧文件。ReleaseLocal 使用 `--config-default-files=false --config-file=/absolute/path/test.mistty` 启动可执行文件。Release 不读取这个 Debug 专用环境变量，不要把个人 shell 的标题更新误判为隔离故障。
+Debug 可用 `MISTTY_CONFIG_PATH` 指定独立测试配置。首次运行时，应用读取指定文件及引用内容，将结果保存在同级 `.settings-state-<文件名>` 目录。后续测试通过设置窗口更改并保存。ReleaseLocal 可使用 `--config-default-files=false --config-file=/absolute/path/test.mistty` 启动。正式构建不读取 Debug 专用环境变量。
 
 ## 构建服务
 
@@ -147,8 +143,6 @@ Xcode 工程、scheme 和 Swift 模块均为 `Mistty`。应用业务类型由 Sw
 命令面板使用 `Sources/App/Features/Command Palette/CommandPalette.xcstrings`，支持英文、简体中文、繁体中文和日文，随 macOS 应用语言选择译文。新增内置命令时同步标题、说明和三套译文，运行 `python3 Scripts/check-localizations.py` 检查覆盖。自定义命令文本及动作标识不参与翻译。原有译者署名见 `Docs/TRANSLATORS.md`；其他语言可从 Git 历史查询。构建无需 gettext。
 
 默认文楷 Medium 使用 `@embedFile` 编入核心，由 CoreText 直接从内存加载，不依赖应用 Resources 中的 TTF 文件。字体测试校验嵌入数据的 SHA-256，并覆盖中文、合成粗体与斜体。OFL 许可仍随应用分发。终端字体统一使用 CoreText。Inspector 及 Dear ImGui、FreeType、libpng、独立 zlib 依赖已移除；常规日志和自动化测试保留。Kitty 图像的 PNG 解码与 zlib 解压均由 Swift 直接调用 Wuffs。
-
-Inspector 菜单、命令面板入口和默认 `super+alt+i` 绑定已移除。旧配置里的 `inspector:toggle/show/hide` 动作会报无效动作，应删除对应绑定；其他快捷键和配置继续生效。
 
 `+list-themes`、`+list-colors`、`+list-keybinds` 只输出文本，`--plain` 保留兼容。主题名称、主题文件加载及配置中的 `theme = ...` 不变；不再提供终端交互预览或自动写入主题配置。
 
@@ -255,8 +249,6 @@ python3 Scripts/summarize-window-clock-experiment.py /private/tmp/clock-metal-ru
 缺失、零呈现或时间顺序异常分别计数，不补零或钳制；异步反馈按帧序号归入原阶段。
 运行目录必须不存在。保存每次 `result.json`、trace 和汇总，失败轮次不得覆盖或静默忽略。
 暂停间隔不计作连续呈现掉帧；`clock_wakes` 只表示窗口信号处理次数，不是进程唤醒或能耗。
-预先约定与结果见 [窗口帧时钟验证](Docs/validation/2026-09-27-window-clock-plan.md)。
-
 ### 渲染性能对比
 
 使用相同的 ReleaseLocal 配置运行优化前后负载：
@@ -310,7 +302,6 @@ python3 Scripts/summarize-render-trace.py /private/tmp/mistty-render-trace
 分别覆盖乱序/合并/失效和非阻塞丢弃/并发计数/退出刷新；原生
 `focusVisibilityChangesAndSynchronousDisplayKeepRendering` 覆盖真实 Metal
 绘制下的焦点、可见性和同步重绘交错，但不替代电影并行播放时的实测。
-报告见 `RENDERER_PERFORMANCE.md`。
 
 Metal 4 每个在途帧独占可复用的命令缓冲区、分配器、参数表与 residency set，GPU 完成后才允许重用。
 开启 `MTL_DEBUG_LAYER=1` 运行应用可检查 Metal API；交互验收需覆盖单步、快速输入、连续导航、斜向移动、中文宽字符、选区、失焦和缩放。
@@ -393,10 +384,9 @@ OSC 52 和 OSC 5522 经 Swift 会话队列提交。`KittyClipboardStream` 独占
 修改字段类型或桥接规则时，运行`ConfigTests`、`ConfigSnapshotTests` 和 `MisttyConfigSnapshotUITests`。
 快捷键查询、动作参数解析、菜单反查和配置优先级由 App 模块负责。
 设置编辑器使用独立草稿句柄，绝不修改 App/Surface 正在使用的配置。`SettingsStore` 原子保存应用内部 JSON，
-以文件锁和 revision 拒绝过期草稿，成功记录同时保留上次有效输入。首次迁移复制主文件及引用内容，
-用核心逐项比较迁移前后的设置；旧文件保持原样，此后不参与加载。`SettingsDocumentReader` 统一解析内部输入，
-原生应用和 CLI 使用同一份记录。字段默认值、枚举及重复项类型由核心生成，界面只管理编辑状态和显示。
-`Mistty.SettingsBridge` 封装设置目录和嵌入字体的 C 接口；`ConfigHandle` 持有草稿解析结果。
+以文件锁和 revision 拒绝过期草稿，每次成功保存时保留上一版有效输入。应用和 CLI 默认只读取
+`Settings/settings.json`，没有记录时使用内置默认值。显式文本配置和主题仍由配置解析器处理。
+`ConfigHandle` 持有草稿解析结果。
 固定设置字体通过 CoreText 使用同一份嵌入字体，开启字体平滑加厚、强度固定 255；不查询终端字体设置。
 `+edit-config` 仅提示原生设置入口，不再创建或打开文本配置文件。热重载尚未接入，保存后重启生效。
 应用内部事件直接调用所属对象的类型化方法；共享状态使用 Observation。
@@ -407,10 +397,6 @@ NotificationCenter 只接收 AppKit 系统事件，订阅必须随原生宿主�
 快捷指令授权由 `Features/App Intents/IntentPermission.swift` 集中处理，遵守
 `macos-shortcuts` 的 allow/deny/ask 策略。允许结果继续使用原有 UserDefaults 键和
 `StoredPermission` 安全归档格式，以保留已有授权；拒绝不持久化。
-
-不再接受 `show_gtk_inspector`、`toggle_tab_overview`、`toggle_window_decorations`
-和 `prompt_window_title` 这四个旧动作。旧配置中的这些绑定会报告无效动作；
-标题提示应使用 `prompt_surface_title` 或 `prompt_tab_title`。
 
 `--ui-tests` 显式包含桌面测试，`--only-testing` 接受 Xcode 的目标/套件/测试标识。
 多个标识用逗号分隔；通过 `Scripts/build.py native` 也可重复传入 `--only-testing`。
@@ -426,10 +412,6 @@ Swift Testing 的单个方法标识应保留 `()`。测试入口检查 xcresult 
 
 应用固定使用 `Resources/Images/Mistty.icon` 中的 Icon Composer 图标；设计说明和导出图位于
 `Resources/Images/Mistty-icon-v4`，应用内静态展示使用 `AppIconImage.imageset`。
-不再提供运行时图标切换、自定义图层配色或 Dock 图标插件。
-旧配置中的 `macos-icon`、`macos-custom-icon`、`macos-icon-frame`、
-`macos-icon-ghost-color`、`macos-icon-screen-color` 已不支持；仍保留这些字段的用户配置
-会显示未知选项诊断，应删除相应行。
 
 ### IO 启动失败
 

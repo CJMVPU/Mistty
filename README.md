@@ -11,7 +11,7 @@ Mistty 是基于 [Ghostty](https://github.com/ghostty-org/ghostty) 独立维护�
 在 [Releases](https://github.com/CJMVPU/Mistty/releases) 选择对应版本的 macOS arm64 ZIP 和同名 `.sha256` 文件。签名与公证状态以该版本的发布说明为准。如果需要自行构建，参见[本地构建](#本地构建)。
 
 1. 在下载目录运行 `shasum -a 256 -c Mistty-<版本>-macos-arm64.zip.sha256`，将 `<版本>` 换成下载的版本号。
-2. 校验通过后解压。首次[从 cghostty 升级](#从-cghostty-升级)时，请先迁移配置。已使用 `com.cjmvpu.mistty` 的用户可以直接更新，无需再次迁移。
+2. 校验通过后解压 ZIP，得到 `Mistty.app`。
 3. 保存终端里的工作并退出旧版，再将 `Mistty.app` 移到“应用程序”。
 4. 启动 Mistty，按 `⌘,` 打开设置。
 
@@ -24,24 +24,15 @@ mistty +list-themes
 mistty +show-config
 ```
 
-## 从 cghostty 升级
+## 设置与终端环境
 
-正式版使用 `com.cjmvpu.mistty`，调试版使用 `com.cjmvpu.mistty.debug`。两者的设置、偏好和主题相互独立。全新安装可跳过迁移。正式版将设置保存到 `~/Library/Application Support/com.cjmvpu.mistty/Settings/settings.json`。没有 JSON 设置时，首次启动会导入同目录下的 `config.mistty` 及其引用的文件。
+按 `⌘,` 打开设置，保存后退出并重新启动 Mistty。正式版将设置保存在 `~/Library/Application Support/com.cjmvpu.mistty/Settings/settings.json`，调试版使用独立的 `com.cjmvpu.mistty.debug` 目录。没有设置时使用内置默认值。
 
-如果上一个版本仍使用旧标识，请在替换旧应用和首次启动新版之前，从仓库根目录运行[迁移工具](Scripts/MigrateProfile.swift)。以下示例假设旧应用安装在 `/Applications/Mistty.app`，新版已解压到下载目录。
+- 查看当前设置可运行 `mistty +show-config`，检查配置可运行 `mistty +validate-config`。用 `mistty +validate-config --config-file=/绝对路径/文件名` 检查指定的文本配置。
+- 本地终端使用 `TERM_PROGRAM=mistty`、`TERM=xterm-mistty` 和 `MISTTY_*` 环境变量。手动加载脚本见 [Shell 集成](Resources/ShellIntegration/README.md)。
+- 启用 `ssh-terminfo` 后，内置 SSH 集成按需在远端安装终端能力定义，失败时回退到 `xterm-256color`。使用系统 SSH 直连未安装该定义的主机时，可运行 `TERM=xterm-256color ssh 主机名`。
 
-1. 保存终端工作，退出两个版本。运行 `swift -swift-version 6 Scripts/MigrateProfile.swift --stage /Applications/Mistty.app`。工具转换正式版和调试版的设置、上一版设置和偏好，保留相对引用。如果目标文件已存在且内容不同，工具会停止。
-2. 用 `~/Downloads/Mistty.app/Contents/MacOS/mistty +show-config` 核对字体、主题和快捷键。确认无误后运行 `swift -swift-version 6 Scripts/MigrateProfile.swift --finish /Applications/Mistty.app`。工具再次核对目标文件和偏好，随后删除旧配置目录、旧备份及旧偏好域。
-3. 将新版移到“应用程序”。更换应用标识后，macOS 可能要求重新授予辅助功能或自动化权限。
-
-### 更新到 0.7.0
-
-- **命令和脚本**　使用 `mistty` 命令和 `MISTTY_*` 环境变量。旧命令别名及旧环境变量已移除。手工加载 Shell 集成的用户请更新[脚本路径](Resources/ShellIntegration/README.md)。
-- **终端环境**　默认使用 `TERM_PROGRAM=mistty` 和 `TERM=xterm-mistty`。内置 SSH 集成在启用 `ssh-terminfo` 时向远端安装终端能力定义，安装失败时回退到 `xterm-256color`。使用系统 SSH 直接连接尚未安装该定义的主机时，可临时使用 `TERM=xterm-256color ssh 主机名`。
-- **配置**　读取旧设置时会忽略已移除的 Claude 兼容开关，并转换旧终端类型、窗口主题及内置暗色主题名称。手写配置建议使用 `window-theme = mistty` 和 `theme = Mistty Default Dark`。Shell 集成不再包装 `claude` 或模拟其他终端。
-- **自动化**　AppleScript 使用 Mistty 字典，事件代码已更换。请用新应用字典从源文件重新编译脚本。直接发送 Apple Events 的工具需更新为 [Mistty.sdef](macos/Mistty.sdef) 中的代码。
-
-### 验证 AppleScript
+## AppleScript
 
 启动安装在“应用程序”中的 Mistty，打开一个终端窗口。在允许自动化访问且已启用 `macos-applescript` 的情况下，运行以下命令可读取应用名称、窗口数和终端数。指定完整路径可以避免同时安装调试版时选错应用。
 
@@ -49,13 +40,13 @@ mistty +show-config
 osascript -e 'tell application "/Applications/Mistty.app" to get {name, count of windows, count of terminals}'
 ```
 
-## 设置与窗口
+## 窗口与外观
 
 默认字体为 LXGW WenKai Mono Medium，字号 16 pt。窗口默认 157 列、43 行，平滑光标和平滑滚动默认开启。
 
 在 `Settings…` 中可以搜索字体和主题、预览颜色、逐行编辑快捷键与环境变量。复杂语法可在 `Advanced` 中编辑。非法值会阻止保存，保存失败时会保留草稿。点击 `Save` 后重启应用生效，`Restore Defaults` 可恢复默认值。
 
-设置界面使用内置字体和英文控件。普通窗口尺寸由启动设置决定，屏幕空间不足时会自动收缩。分屏可以调整，外层窗口不支持手动缩放、最大化或全屏。普通终端和快速终端均关闭系统外侧阴影，以避免台前调度恢复时出现透明暗框。旧配置项 `macos-window-shadow` 仍可读取。
+设置界面使用内置字体和英文控件。普通窗口尺寸由启动设置决定，屏幕空间不足时会自动收缩。分屏可以调整，外层窗口不支持手动缩放、最大化或全屏。普通终端和快速终端均关闭系统外侧阴影，以避免台前调度恢复时出现透明暗框。
 
 ## 架构
 

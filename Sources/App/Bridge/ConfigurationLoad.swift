@@ -155,24 +155,24 @@ nonisolated final class ConfigurationStorage: @unchecked Sendable {
         switch request.input {
         case .defaults:
             let bundle = configurationBundleIdentifier
-            result = ConfigurationFile.loadUserSources(settings: ConfigurationPath.settings.supportURL(bundleIdentifier: bundle),
-                                                       legacy: { ConfigurationPath.legacy.supportURL(bundleIdentifier: bundle) }, consume: { kind, path, bytes in
+            result = .success
+            let settings = ConfigurationPath.settings.supportURL(bundleIdentifier: bundle)
+            ConfigurationFile.loadSettings(settings) { kind, path, bytes in
                 consume {
                     switch kind {
                     case .record:
                         do { try applyRecord(bytes, path: path, to: &value) } catch let error as ParseFailure {
                             try warn(Array(("unable to read application settings: error." + error.name).utf8), on: value, replay: false)
                         }
-                    case .legacy: try loadText(bytes, path: path, into: value)
                     case .diagnostic: try warn(Array(bytes), on: value, replay: false)
                     }
                 }
-            })
+            }
         case .file, .themeFile:
             guard let path else { throw ParseFailure(name: "FileNotFound") }
-            result = ConfigurationFile.load(path, isDefault: false) { bytes in
+            result = ConfigurationFile.load(path) { bytes in
                 consume { try loadText(bytes, path: path, into: value) }
-            } diagnose: { message in consume { try warn(message, on: value, replay: false) } }
+            }
         case .bytes:
             if request.length > 0, let path {
                 try loadText(.init(start: request.bytes, count: request.length), path: path, into: value)
@@ -192,7 +192,6 @@ nonisolated final class ConfigurationStorage: @unchecked Sendable {
         case .failed: throw ParseFailure(name: "FileOpenFailed")
         case .outOfMemory: throw ParseFailure(name: "OutOfMemory")
         case .readFailed: throw ParseFailure(name: "ReadFailed")
-        case .pathUnavailable: throw ParseFailure(name: "AppleAPIFailed")
         }
     }
 

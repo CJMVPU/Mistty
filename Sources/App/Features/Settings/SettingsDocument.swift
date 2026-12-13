@@ -16,25 +16,6 @@ nonisolated struct SettingsRecord<Input: Sendable, Revision: Sendable>: Sendable
     var previous: Input?
 }
 
-/// Upgrade stored options without rewriting user files during a read. The CLI
-/// and the settings editor decode the same archive through separate readers.
-nonisolated enum SettingsUpgrade {
-    static let retired = "claude-compatibility"
-    static let replacements = [
-        ("term", "xterm-ghostty", "xterm-mistty"),
-        ("term", "ghostty", "mistty"),
-        ("window-theme", "ghostty", "mistty"),
-        ("theme", "Ghostty Default Style Dark", "Mistty Default Dark"),
-    ]
-
-    static func apply<Text: Hashable>(_ values: inout [Text: Text], encode: (String) -> Text) {
-        values.removeValue(forKey: encode(retired))
-        for (key, old, new) in replacements where values[encode(key)] == encode(old) {
-            values[encode(key)] = encode(new)
-        }
-    }
-}
-
 nonisolated enum SettingsGeneration: Int32, Sendable {
     case current, previous, defaults
 
@@ -134,9 +115,7 @@ nonisolated struct SettingsDocumentReader {
             }
         }
         try json.consume(.objectEnd)
-        var upgraded = values ?? [:]
-        SettingsUpgrade.apply(&upgraded) { Array($0.utf8) }
-        return .init(layers: layers ?? [], values: upgraded)
+        return .init(layers: layers ?? [], values: values ?? [:])
     }
 
     private func layer() throws(SettingsDecodeError) -> SettingsLayer<Bytes> {

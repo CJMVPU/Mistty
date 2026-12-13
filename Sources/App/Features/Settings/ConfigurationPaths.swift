@@ -2,11 +2,10 @@ import Foundation
 
 /// App and command-line readers use the same settings and theme paths.
 nonisolated enum ConfigurationPath: Int32 {
-    case legacy, settings, themes, bundledThemes
+    case settings, themes, bundledThemes
 
     private var relativePath: String {
         switch self {
-        case .legacy: "config.mistty"
         case .settings: "Settings/settings.json"
         case .themes, .bundledThemes: "themes"
         }
