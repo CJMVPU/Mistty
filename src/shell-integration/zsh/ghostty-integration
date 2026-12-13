@@ -26,8 +26,8 @@
 # ghostty-integration won't automatically run. Zsh users who want integration with
 # Ghostty in all shells should add the following lines to their .zshrc:
 #
-#   if [[ -n $CGHOSTTY_RESOURCES_DIR ]]; then
-#     source "$CGHOSTTY_RESOURCES_DIR"/shell-integration/zsh/ghostty-integration
+#   if [[ -n $MISTTY_RESOURCES_DIR ]]; then
+#     source "$MISTTY_RESOURCES_DIR"/shell-integration/zsh/ghostty-integration
 #   fi
 #
 # Implementation note: We can assume that alias expansion is disabled in this
@@ -296,14 +296,14 @@ _ghostty_deferred_init() {
     "${functions[_ghostty_zle_line_init]}
 
     # Add Ghostty binary to PATH if the path feature is enabled
-    if [[ "$GHOSTTY_SHELL_FEATURES" == *"path"* ]] && [[ -n "$CGHOSTTY_BIN_DIR" ]]; then
-      if [[ ":$PATH:" != *":$CGHOSTTY_BIN_DIR:"* ]]; then
-        builtin export PATH="$PATH:$CGHOSTTY_BIN_DIR"
+    if [[ "$GHOSTTY_SHELL_FEATURES" == *"path"* ]] && [[ -n "${MISTTY_BIN_DIR:-${CGHOSTTY_BIN_DIR-}}" ]]; then
+      if [[ ":$PATH:" != *":${MISTTY_BIN_DIR:-${CGHOSTTY_BIN_DIR-}}:"* ]]; then
+        builtin export PATH="$PATH:${MISTTY_BIN_DIR:-${CGHOSTTY_BIN_DIR-}}"
       fi
     fi
 
     # Claude compatibility is opt-in and never replaces a user's wrapper.
-    if [[ "${CGHOSTTY_CLAUDE_COMPATIBILITY-}" == 1 ]] &&
+    if [[ "${MISTTY_CLAUDE_COMPATIBILITY-${CGHOSTTY_CLAUDE_COMPATIBILITY-}}" == 1 ]] &&
        (( ! $+functions[claude] && ! $+aliases[claude] )); then
       claude() {
         builtin command env TERM_PROGRAM=ghostty TERM_PROGRAM_VERSION=1.2.0 claude "$@"
@@ -336,14 +336,14 @@ _ghostty_deferred_init() {
 
     # SSH Integration
     #
-    # Wrap `ssh` with `cghostty +ssh` and translate the shell-integration
+    # Wrap `ssh` with `mistty +ssh` and translate the shell-integration
     # feature flags into command options.
     if [[ "$GHOSTTY_SHELL_FEATURES" == *ssh-* ]]; then
       function ssh() {
         local flags=()
         [[ "$GHOSTTY_SHELL_FEATURES" != *ssh-env* ]] && flags+=(--forward-env=false)
         [[ "$GHOSTTY_SHELL_FEATURES" != *ssh-terminfo* ]] && flags+=(--terminfo=false)
-        "$CGHOSTTY_BIN_DIR/cghostty" +ssh $flags -- "$@"
+        "${MISTTY_BIN_DIR:-${CGHOSTTY_BIN_DIR-}}/mistty" +ssh $flags -- "$@"
       }
     fi
 

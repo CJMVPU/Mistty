@@ -87,7 +87,7 @@ import Synchronization
 
     @Test(arguments: ["native", "linear", "linear-corrected"], [1, 2])
     func panesShareClockCacheAndMoveWithoutLosingSession(blending: String, latency: Int) async throws {
-        let traceDirectory = FileManager.default.temporaryDirectory.appendingPathComponent("cghostty-window-\(blending)-\(UUID().uuidString)")
+        let traceDirectory = FileManager.default.temporaryDirectory.appendingPathComponent("mistty-window-\(blending)-\(UUID().uuidString)")
         print("Window compositor trace: \(traceDirectory.path)")
         let config = try TemporaryConfig("""
         cursor-style-blink = false
@@ -116,7 +116,7 @@ import Synchronization
         right.sizeDidChange(right.bounds.size)
         leftSurface.setVisible(true)
         rightSurface.setVisible(true)
-        #expect(leftSurface.compositorInfo.latency == Float(latency))
+        #expect(leftSurface.compositorLatency == Float(latency))
         let owner = try #require(left.windowCompositor)
         owner.updateGeometry()
         defer {
@@ -124,8 +124,12 @@ import Synchronization
         }
         #expect(right.windowCompositor === owner)
         #expect(owner.worker.paneCount == 2)
-        #expect(!(left.layer is CAMetalLayer))
-        #expect(!(right.layer is CAMetalLayer))
+        for view in [left, right] {
+            let layer = try #require(view.layer)
+            #expect(!(layer is CAMetalLayer))
+            #expect(layer.contentsScale == first.backingScaleFactor)
+            #expect(view.wantsLayer && view.clipsToBounds)
+        }
         #expect(owner.host.layer is CAMetalLayer)
         try await wait("colored panes text and first display", worker: owner.worker, diagnostics: { "left: " + NativeTestWait.surfaceState(leftSurface, view: left, expectedText: "ready-red") + "\nright: " + NativeTestWait.surfaceState(rightSurface, view: right, expectedText: "ready-green") }, {
             leftSurface.readContents(viewport: false).contains("ready-red") &&
@@ -210,7 +214,7 @@ import Synchronization
     }
 
     @Test func closeReleasesSessionEvenWhileLayerRemainsRetained() async throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("cghostty-window-close-\(UUID().uuidString)")
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("mistty-window-close-\(UUID().uuidString)")
         let config = try TemporaryConfig("""
         cursor-style-blink = false
         cursor-effect = false
@@ -239,7 +243,7 @@ import Synchronization
     }
 
     @Test func contentUpdatesCoalesceUntilWindowClockResumes() async throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("cghostty-frame-clock-\(UUID().uuidString)")
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("mistty-frame-clock-\(UUID().uuidString)")
         print("Window frame clock trace: \(directory.path)")
         let config = try TemporaryConfig("""
         cursor-style-blink = false
@@ -578,7 +582,7 @@ import Synchronization
 
     @Test(arguments: [false, true])
     func controlledEchoPresentationProbes(animated: Bool) async throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("cghostty-probe-\(animated ? "active" : "idle")-\(UUID().uuidString)")
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("mistty-probe-\(animated ? "active" : "idle")-\(UUID().uuidString)")
         print("Input probe trace: \(directory.path)")
         let config = try TemporaryConfig("""
         cursor-style-blink = false
@@ -629,7 +633,7 @@ import Synchronization
 
     @Test(arguments: [1, 4])
     func multilingualPreparationWorkload(paneCount: Int) async throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("cghostty-prepare-\(paneCount)-\(UUID().uuidString)")
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("mistty-prepare-\(paneCount)-\(UUID().uuidString)")
         print("Preparation workload trace: \(directory.path)")
         let config = try TemporaryConfig("""
         cursor-style-blink = false
@@ -642,7 +646,9 @@ import Synchronization
         let window = makeWindow()
         defer { window.close() }
         var views = (0..<paneCount).map { makeView(app: app, color: "0;0;0", marker: "prepare-ready-\($0)") }
-        weak let first = views.first?.surfaceModel
+        let sessions = views.map { view in
+            { @MainActor [weak surface = view.surfaceModel] in surface == nil }
+        }
         let content = try #require(window.contentView)
         for (index, view) in views.enumerated() {
             view.frame = CGRect(x: 0, y: index * 240 / paneCount, width: 480, height: 240 / paneCount)
@@ -672,15 +678,21 @@ import Synchronization
         }
         try await wait("multilingual final idle", worker: owner.worker, { owner.worker.isIdle })
         #expect(owner.worker.statistics.failed == 0)
-        window.close()
+        // Detach panes while AppKit can still rebuild the key view loop.
+        window.makeFirstResponder(nil)
         views.forEach { $0.removeFromSuperview() }
+        window.recalculateKeyViewLoop()
+        window.contentView = nil
+        window.close()
         views.removeAll()
-        try await wait("multilingual session release", worker: owner.worker, diagnostics: { "sessionReleased=\(first == nil)" }, { first == nil })
+        try await wait("multilingual session release", worker: owner.worker, diagnostics: {
+            "pending panes=\(sessions.indices.filter { !sessions[$0]() })"
+        }, { sessions.allSatisfy { $0() } })
     }
 
     @Test(arguments: ["cursor", "scroll"], ["native", "linear", "linear-corrected"])
     func finalCompositionAnimatesWithoutRepaintingContent(animation: String, blending: String) async throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("cghostty-final-\(animation)-\(blending)-\(UUID().uuidString)")
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("mistty-final-\(animation)-\(blending)-\(UUID().uuidString)")
         print("Final composition trace: \(directory.path)")
         let config = try TemporaryConfig("""
         cursor-style-blink = false
@@ -862,7 +874,7 @@ import Synchronization
             let format: MTLPixelFormat = blending == "native" ? .bgra8Unorm : .bgra8Unorm_srgb
             try await wait("reconfigured target frame completion and idle", worker: owner.worker,
                 diagnostics: { "blending=\(blending), expectedRevision>\(previous)\n" + NativeTestWait.surfaceState(surface, view: view) }, {
-                surface.compositorInfo.pixel_format == format.rawValue &&
+                surface.compositorInfo.pixelFormat == format &&
                     surface.renderRevision > previous && owner.worker.isIdle
             })
             #expect(try centerIsRed(owner.worker))
@@ -914,7 +926,12 @@ import Synchronization
         view.surfaceModel?.setVisible(true)
         let owner = try #require(view.windowCompositor)
         owner.updateGeometry()
-        try await wait("deadline fixture text and idle", worker: owner.worker, diagnostics: { NativeTestWait.surfaceState(view.surfaceModel, view: view, expectedText: "deadline-ready") }, { view.surfaceModel?.readContents(viewport: false).contains("deadline-ready") == true && owner.worker.isIdle })
+        try await wait("deadline fixture text, first completed pane and idle", worker: owner.worker,
+            diagnostics: { NativeTestWait.surfaceState(view.surfaceModel, view: view, expectedText: "deadline-ready") }, {
+                view.surfaceModel?.readContents(viewport: false).contains("deadline-ready") == true &&
+                    owner.worker.panesInitializedForTesting([view.id]) &&
+                    owner.worker.statistics.completed > 0 && owner.worker.isIdle
+            })
         let before = owner.worker.statistics
         // Deliberately miss the callback deadline once; this simulates slow
         // preparation and must not schedule a second identical frame.

@@ -1,12 +1,13 @@
 """Exercise stale core and release mismatch rejection without building the app."""
-import contextlib
+import hashlib
+import json
 import importlib.util
 import io
 from pathlib import Path
 import plistlib
 import re
 import shutil
-import sys
+import tarfile
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -21,64 +22,69 @@ def load(name):
     return module
 
 
-class CoreReuseTests(unittest.TestCase):
-    def test_rejects_mode_version_sources_and_archive_changes(self):
-        module = load('core-build-record')
+class NativeInputTests(unittest.TestCase):
+    def test_rejects_stale_recipe_and_changed_or_missing_outputs(self):
+        module = load('native_inputs')
         with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            for name in ('build.zig', 'build.zig.zon', 'scripts/zig-toolchain.json', 'scripts/core-build-record.py', 'src/main.zig'):
-                path = root / name
+            out = Path(directory)
+            recipe = dict(version='1.2.3', optimize='Debug', sdk='new', docs=False, sources='abc')
+            for name in ('lib/libpcre2-wuffs.a', 'native/TerminalUnicode.bin', 'native/Wuffs/wuffs.h',
+                         'native/App/CommandCatalog.swift', 'native/Fonts/face.ttf', 'share/mistty/settings-catalog.json'):
+                path = out / name
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text(name)
-            archive = root / 'core.a'
-            archive.write_bytes(b'original core')
-            def run(mode, optimize='Debug', version='0.1.9'):
-                argv = ['', mode, '--archive', str(archive), '--optimize', optimize, '--version', version]
-                with patch.object(sys, 'argv', argv), contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
-                    module.main()
-            with patch.object(module, 'ROOT', root), patch.object(module, 'environment', return_value={'zig': 'test', 'sdk': 'test'}):
-                with self.assertRaises(SystemExit):
-                    run('check')  # Archives built without a record are not trusted.
-                run('record')
-                run('check')
-                downloaded = root / 'pkg/wuffs/zig-pkg/downloaded/source.zig'
-                downloaded.parent.mkdir(parents=True)
-                downloaded.write_text('cached dependency')
-                run('check')
-                downloaded.write_text('cache replaced')
-                run('check')
-                manifest = root / 'pkg/wuffs/build.zig.zon'
-                manifest.write_text('changed dependency manifest')
-                with self.assertRaises(SystemExit):
-                    run('check')
-                run('record')
-                for kwargs in ({'optimize': 'ReleaseFast'}, {'version': '0.1.10'}):
-                    with self.assertRaises(SystemExit):
-                        run('check', **kwargs)
-                # Human-only guidance does not invalidate the core, while
-                # embedded Markdown remains a tracked build input.
-                (root / 'src/README.md').write_text('updated guide')
-                (root / 'src/AGENTS.md').write_text('agent instructions')
-                run('check')
-                (root / 'src/help.md').write_text('embedded documentation')
-                with self.assertRaises(SystemExit):
-                    run('check')
-                run('record')
-                (root / 'src/main.zig').write_text('changed source')
-                with self.assertRaises(SystemExit):
-                    run('check')
-                run('record')
-                archive.write_bytes(b'replaced core')
-                with self.assertRaises(SystemExit):
-                    run('check')
-                run('record')
-                (root / 'src/new.zig').write_text('new input')
-                with self.assertRaises(SystemExit):
-                    run('check')
-                run('record')
-                (root / 'src/new.zig').unlink()
-                with self.assertRaises(SystemExit):
-                    run('check')
+            self.assertFalse(module.current(out, recipe))
+            stamp = out / '.manifest'
+            stamp.write_text(json.dumps(dict(inputs=recipe, outputs=module.fingerprint(out, out.rglob('*')))))
+            self.assertTrue(module.current(out, recipe))
+            for key in recipe:
+                self.assertFalse(module.current(out, dict(recipe, **{key: 'stale'})))
+            for path in list(out.rglob('*')):
+                if path.is_file() and path != stamp:
+                    data = path.read_bytes()
+                    path.unlink()
+                    self.assertFalse(module.current(out, recipe))
+                    path.write_text('stale')
+                    self.assertFalse(module.current(out, recipe))
+                    path.write_bytes(data)
+            self.assertTrue(module.current(out, recipe))
+            (out / 'unexpected').touch()
+            self.assertFalse(module.current(out, recipe))
+
+    def test_rejects_corrupt_cache_and_bad_download(self):
+        module = load('native_inputs')
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            work = root / 'work'
+            work.mkdir()
+            digest = hashlib.sha256(b'expected').hexdigest()
+            pin = dict(sha256=digest, url='https://example.invalid/source')
+            archive = root / (digest + '.tar.gz')
+            archive.write_bytes(b'corrupt')
+            def download(command, **kwargs):
+                command[command.index('-o') + 1].write_bytes(b'invalid')
+            with patch.object(module, 'CACHE', root), patch.object(module.subprocess, 'run', side_effect=download) as run:
+                with self.assertRaisesRegex(ValueError, 'SHA-256 mismatch'):
+                    module.fetch(pin, work)
+                archive.write_bytes(b'expected')
+                self.assertEqual(module.fetch(pin, work), archive)
+                run.assert_called_once()
+
+    def test_cannot_extract_outside_the_package(self):
+        module = load('native_inputs')
+        with tempfile.TemporaryDirectory() as directory:
+            work = Path(directory)
+            archive = work / 'example.tar.gz'
+            with tarfile.open(archive, 'w:gz') as package:
+                member = tarfile.TarInfo('themes/../escape')
+                member.size = 1
+                package.addfile(member, io.BytesIO(b'x'))
+            with patch.object(module, 'fetch', return_value=archive), self.assertRaises(ValueError):
+                module.unpack('themes', dict(directory='themes'), work)
+            self.assertFalse((work / 'escape').exists())
+
+    def test_catalog_matches_swift_definitions(self):
+        load('native_inputs').validate_catalog()
 
 
 class ReleaseVersionTests(unittest.TestCase):
@@ -86,7 +92,7 @@ class ReleaseVersionTests(unittest.TestCase):
         module = load('check-versions')
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            for name in ('build.zig.zon', 'RELEASE_NOTES.md', 'macos/Ghostty.xcodeproj/project.pbxproj'):
+            for name in ('VERSION', 'RELEASE_NOTES.md', 'macos/Ghostty.xcodeproj/project.pbxproj'):
                 path = root / name
                 path.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(ROOT / name, path)
@@ -108,15 +114,15 @@ class ReleaseVersionTests(unittest.TestCase):
                 self.assertEqual(project.read_text().count('CURRENT_PROJECT_VERSION = 1;'), original.count('CURRENT_PROJECT_VERSION = 1;'))
                 bundle = root / 'test.app'
                 (bundle / 'Contents').mkdir(parents=True)
-                info = {'CGhosttyVersion': version, 'CFBundleShortVersionString': marketing, 'CFBundleVersion': str(int(number) + 1)}
+                info = {'MisttyVersion': version, 'CFBundleShortVersionString': marketing, 'CFBundleVersion': str(int(number) + 1)}
                 path = bundle / 'Contents/Info.plist'
                 path.write_bytes(plistlib.dumps(info))
                 module.check_app_version(app=bundle)
-                info['CGhosttyVersion'] = '99.99.99'
+                info['MisttyVersion'] = '99.99.99'
                 path.write_bytes(plistlib.dumps(info))
                 with self.assertRaises(ValueError):
                     module.check_app_version(app=bundle)
-                (root / 'RELEASE_NOTES.md').write_text('# cghostty 99.99.99\n')
+                (root / 'RELEASE_NOTES.md').write_text('# Mistty 99.99.99\n')
                 with self.assertRaises(ValueError):
                     module.check_app_version()
 

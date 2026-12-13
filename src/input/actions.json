@@ -1,0 +1,330 @@
+[
+  {
+    "name": "ignore",
+    "help": "Ignore this key combination.\n\nGhostty will not process this combination nor forward it to the child\nprocess within the terminal, but it may still be processed by the OS or\nother applications."
+  },
+  {
+    "name": "unbind",
+    "help": "Unbind a previously bound key binding.\n\nThis cannot unbind bindings that were not bound by Mistty or the user\n(e.g. bindings set by the OS or some other application)."
+  },
+  {
+    "name": "csi",
+    "help": "Send a CSI sequence.\n\nThe value should be the CSI sequence without the CSI header (`ESC [` or\n`\\x1b[`).\n\nFor example, `csi:0m` can be sent to reset all styles of the current text."
+  },
+  {
+    "name": "esc",
+    "help": "Send an `ESC` sequence."
+  },
+  {
+    "name": "text",
+    "help": "Send the specified text.\n\nUses Zig string literal syntax. This is currently not validated.\nIf the text is invalid (i.e. contains an invalid escape sequence),\nthe error will currently only show up in logs."
+  },
+  {
+    "name": "cursor_key",
+    "help": "Send data to the pty depending on whether cursor key mode is enabled\n(`application`) or disabled (`normal`)."
+  },
+  {
+    "name": "reset",
+    "help": "Reset the terminal.\n\nThis can fix a lot of issues when a running program puts the terminal\ninto a broken state, equivalent to running the `reset` command.\n\nIf you do this while in a TUI program such as vim, this may break\nthe program. If you do this while in a shell, you may have to press\nenter after to get a new prompt."
+  },
+  {
+    "name": "copy_to_clipboard",
+    "help": "Copy the selected text to the clipboard.\n\nValid values:\n\n  - `plain`\n\n    Copy the selection as plain text only.\n\n  - `vt`\n\n    Copy the selection as plain text, preserving terminal escape\n    sequences (such as colors and styles).\n\n  - `html`\n\n    Copy the selection as HTML, preserving colors and styles as\n    HTML markup.\n\n  - `mixed` (default)\n\n    Place multiple representations on the clipboard at once\n    (e.g. plain text and HTML), each tagged with its content type\n    so the receiving OS or application can pick the most appropriate\n    representation when pasting."
+  },
+  {
+    "name": "paste_from_clipboard",
+    "help": "Paste the contents of the default clipboard."
+  },
+  {
+    "name": "paste_from_selection",
+    "help": "Paste the contents of the selection clipboard."
+  },
+  {
+    "name": "copy_url_to_clipboard",
+    "help": "If there is a URL under the cursor, copy it to the default clipboard."
+  },
+  {
+    "name": "copy_title_to_clipboard",
+    "help": "Copy the terminal title to the clipboard. If the terminal title is not\nset or is empty this has no effect."
+  },
+  {
+    "name": "increase_font_size",
+    "help": "Increase the font size by the specified amount in points (pt).\n\nFor example, `increase_font_size:1.5` will increase the font size\nby 1.5 points."
+  },
+  {
+    "name": "decrease_font_size",
+    "help": "Decrease the font size by the specified amount in points (pt).\n\nFor example, `decrease_font_size:1.5` will decrease the font size\nby 1.5 points."
+  },
+  {
+    "name": "reset_font_size",
+    "help": "Reset the font size to the original configured size."
+  },
+  {
+    "name": "set_font_size",
+    "help": "Set the font size to the specified size in points (pt).\n\nFor example, `set_font_size:14.5` will set the font size\nto 14.5 points."
+  },
+  {
+    "name": "search",
+    "help": "Start a search for the given text. If the text is empty, then\nthe search is canceled. A canceled search will not disable any GUI\nelements showing search. For that, the explicit end_search binding\nshould be used.\n\nIf a previous search is active, it is replaced."
+  },
+  {
+    "name": "search_selection",
+    "help": "Start a search for the current text selection. If there is no\nselection, this does nothing. If a search is already active, this\nchanges the search terms."
+  },
+  {
+    "name": "navigate_search",
+    "help": "Navigate the search results. If there is no active search, this\nis not performed.\n\nValid values: `previous`, `next`."
+  },
+  {
+    "name": "start_search",
+    "help": "Start a search if it isn't started already. This doesn't set any\nsearch terms, but opens the UI for searching."
+  },
+  {
+    "name": "end_search",
+    "help": "End the current search if any and hide any GUI elements."
+  },
+  {
+    "name": "clear_screen",
+    "help": "Clear the screen and all scrollback."
+  },
+  {
+    "name": "select_all",
+    "help": "Select all text on the screen."
+  },
+  {
+    "name": "scroll_to_top",
+    "help": "Scroll to the top of the screen."
+  },
+  {
+    "name": "scroll_to_bottom",
+    "help": "Scroll to the bottom of the screen."
+  },
+  {
+    "name": "scroll_to_selection",
+    "help": "Scroll to the selected text."
+  },
+  {
+    "name": "scroll_to_row",
+    "help": "Scroll to the given absolute row in the screen with 0 being\nthe first row."
+  },
+  {
+    "name": "scroll_page_up",
+    "help": "Scroll the screen up by one page."
+  },
+  {
+    "name": "scroll_page_down",
+    "help": "Scroll the screen down by one page."
+  },
+  {
+    "name": "scroll_page_fractional",
+    "help": "Scroll the screen by the specified fraction of a page.\n\nPositive values scroll downwards, and negative values scroll upwards.\n\nFor example, `scroll_page_fractional:0.5` would scroll the screen\ndownwards by half a page, while `scroll_page_fractional:-1.5` would\nscroll it upwards by one and a half pages."
+  },
+  {
+    "name": "scroll_page_lines",
+    "help": "Scroll the screen by the specified amount of lines.\n\nPositive values scroll downwards, and negative values scroll upwards.\n\nFor example, `scroll_page_lines:3` would scroll the screen downwards\nby 3 lines, while `scroll_page_lines:-10` would scroll it upwards by 10\nlines."
+  },
+  {
+    "name": "adjust_selection",
+    "help": "Adjust the current selection in the given direction or position,\nrelative to the cursor.\n\nWARNING: This does not create a new selection, and does nothing when\nthere currently isn't one.\n\nValid arguments are:\n\n  - `left`, `right`\n\n    Adjust the selection one cell to the left or right respectively.\n\n  - `up`, `down`\n\n    Adjust the selection one line upwards or downwards respectively.\n\n  - `page_up`, `page_down`\n\n    Adjust the selection one page upwards or downwards respectively.\n\n  - `home`, `end`\n\n    Adjust the selection to the top-left or the bottom-right corner\n    of the screen respectively.\n\n  - `beginning_of_line`, `end_of_line`\n\n    Adjust the selection to the beginning or the end of the line\n    respectively.\n"
+  },
+  {
+    "name": "jump_to_prompt",
+    "help": "Jump the viewport forward or back by the given number of prompts.\n\nRequires shell integration.\n\nPositive values scroll downwards, and negative values scroll upwards."
+  },
+  {
+    "name": "write_scrollback_file",
+    "help": "Write the entire scrollback into a temporary file with the specified\naction. The action determines what to do with the filepath.\n\nValid actions are:\n\n  - `copy`\n\n    Copy the file path into the clipboard.\n\n  - `paste`\n\n    Paste the file path into the terminal.\n\n  - `open`\n\n    Open the file in the default OS editor for text files.\n\n    The default OS editor is determined by using `open` on macOS\n    and `xdg-open` on Linux.\n"
+  },
+  {
+    "name": "write_screen_file",
+    "help": "Write the contents of the screen into a temporary file with the\nspecified action.\n\nSee `write_scrollback_file` for possible actions."
+  },
+  {
+    "name": "write_selection_file",
+    "help": "Write the currently selected text into a temporary file with the\nspecified action.\n\nSee `write_scrollback_file` for possible actions.\n\nDoes nothing when no text is selected."
+  },
+  {
+    "name": "new_window",
+    "help": "Open a new window.\n\nIf the application isn't currently focused,\nthis will bring it to the front."
+  },
+  {
+    "name": "new_tab",
+    "help": "Open a new tab."
+  },
+  {
+    "name": "previous_tab",
+    "help": "Go to the previous tab."
+  },
+  {
+    "name": "next_tab",
+    "help": "Go to the next tab."
+  },
+  {
+    "name": "last_tab",
+    "help": "Go to the last tab."
+  },
+  {
+    "name": "goto_tab",
+    "help": "Go to the tab with the specific index, starting from 1.\n\nIf the tab number is higher than the number of tabs,\nthis will go to the last tab."
+  },
+  {
+    "name": "move_tab",
+    "help": "Moves a tab by a relative offset.\n\nPositive values move the tab forwards, and negative values move it\nbackwards. If the new position is out of bounds, it is wrapped around\ncyclically within the tab list.\n\nFor example, `move_tab:1` moves the tab one position forwards, and if\nit was already the last tab in the list, it wraps around and becomes\nthe first tab in the list. Likewise, `move_tab:-1` moves the tab one\nposition backwards, and if it was the first tab, then it will become\nthe last tab."
+  },
+  {
+    "name": "move_tab_to_new_window",
+    "help": "Move a tab to a new window."
+  },
+  {
+    "name": "prompt_surface_title",
+    "help": "Change the title of the current focused surface via a pop-up prompt."
+  },
+  {
+    "name": "prompt_tab_title",
+    "help": "Change the title of the current tab via a pop-up prompt. The\ntitle set via this prompt overrides any title set by the terminal\nand persists across focus changes within the tab."
+  },
+  {
+    "name": "set_surface_title",
+    "help": "Set the title for the current focused surface.\n\nIf the title is empty, the surface title is reset to an empty title."
+  },
+  {
+    "name": "set_tab_title",
+    "help": "Set the title for the current focused tab.\n\nIf the title is empty, the tab title override is cleared."
+  },
+  {
+    "name": "set_window_title",
+    "help": "Set the title for the current focused window.\n\nIf the title is empty, the tab title override is cleared.\n\nOnly implement on Linux."
+  },
+  {
+    "name": "new_split",
+    "help": "Create a new split in the specified direction.\n\nValid arguments:\n\n  - `right`, `down`, `left`, `up`\n\n    Creates a new split in the corresponding direction.\n\n  - `auto`\n\n    Creates a new split along the larger direction.\n    For example, if the parent split is currently wider than it is tall,\n    then a left-right split would be created, and vice versa.\n"
+  },
+  {
+    "name": "goto_split",
+    "help": "Focus on a split either in the specified direction (`right`, `down`,\n`left` and `up`), or in the adjacent split in the order of creation\n(`previous` and `next`)."
+  },
+  {
+    "name": "goto_window",
+    "help": "Focus on either the previous window or the next one ('previous', 'next')"
+  },
+  {
+    "name": "toggle_split_zoom",
+    "help": "Zoom in or out of the current split.\n\nWhen a split is zoomed into, it will take up the entire space in\nthe current tab, hiding other splits. The tab or tab bar would also\nreflect this by displaying an icon indicating the zoomed state."
+  },
+  {
+    "name": "toggle_readonly",
+    "help": "Toggle read-only mode for the current surface.\n\nWhen a surface is in read-only mode:\n  - No input is sent to the PTY (mouse events, key encoding)\n  - Input can still be used at the terminal level to make selections,\n    copy/paste (keybinds), scroll, etc.\n  - Warn before quit is always enabled in this state even if an active\n    process is not running"
+  },
+  {
+    "name": "resize_split",
+    "help": "Resize the current split in the specified direction and amount in\npixels. The two arguments should be joined with a comma (`,`),\nlike in `resize_split:up,10`."
+  },
+  {
+    "name": "equalize_splits",
+    "help": "Equalize the size of all splits in the current window."
+  },
+  {
+    "name": "reset_window_size",
+    "help": "Reset the window to the default size. The \"default size\" is the\nsize that a new window would be created with. This has no effect\nif the window is fullscreen.\n\nOnly implemented on macOS."
+  },
+  {
+    "name": "show_on_screen_keyboard",
+    "help": "Show the on-screen keyboard if one is present.\n\nOnly implemented on Linux (GTK). On GNOME, the \"Screen Keyboard\"\naccessibility feature must be turned on, which can be found under\nSettings > Accessibility > Typing. Other platforms are as of now\nuntested."
+  },
+  {
+    "name": "open_config",
+    "help": "Open the independent settings window. Reuses an existing window.\nLegacy `os_open` and `new_window` arguments remain accepted; both open\nnative settings. Settings are stored inside the application."
+  },
+  {
+    "name": "close_surface",
+    "help": "Close the current \"surface\", whether that is a window, tab, split, etc.\n\nThis might trigger a close confirmation popup, depending on the value\nof the `confirm-close-surface` configuration setting."
+  },
+  {
+    "name": "close_tab",
+    "help": "Close the specified tabs and all splits therein.\n\nValid values:\n\n  - `this` (default)\n\n    Close the current tab and all splits within it.\n\n  - `other`\n\n    Close every tab in the current window except the current tab.\n\n  - `right`\n\n    Close every tab to the right of the current tab.\n\nThis might trigger a close confirmation popup, depending on the value\nof the `confirm-close-surface` configuration setting."
+  },
+  {
+    "name": "close_window",
+    "help": "Close the current window and all tabs and splits therein.\n\nThis might trigger a close confirmation popup, depending on the value\nof the `confirm-close-surface` configuration setting."
+  },
+  {
+    "name": "close_all_windows",
+    "help": "Close all windows.\n\nWARNING: This action has been deprecated and has no effect on either\nLinux or macOS. Users are instead encouraged to use `all:close_window`\ninstead."
+  },
+  {
+    "name": "toggle_maximize",
+    "help": "Maximize or unmaximize the current window.\n\nOn macOS, this zooms the window, which is the closest equivalent\nsince macOS has no concept of a maximized window."
+  },
+  {
+    "name": "toggle_fullscreen",
+    "help": "Fullscreen or unfullscreen the current window."
+  },
+  {
+    "name": "toggle_window_float_on_top",
+    "help": "Toggle whether the terminal window should always float on top of other\nwindows even when unfocused.\n\nTerminal windows always start as normal (not float-on-top) windows.\n\nOnly implemented on macOS."
+  },
+  {
+    "name": "toggle_secure_input",
+    "help": "Toggle secure input mode.\n\nThis is used to prevent apps from monitoring your keyboard input\nwhen entering passwords or other sensitive information.\n\nThis applies to the entire application, not just the focused terminal.\nYou must manually untoggle it or quit Mistty entirely to disable it.\n\nOnly implemented on macOS, as this uses a built-in system API."
+  },
+  {
+    "name": "toggle_mouse_reporting",
+    "help": "Toggle mouse reporting on or off.\n\nWhen mouse reporting is disabled, mouse events will not be reported to\nterminal applications even if they request it. This allows you to always\nuse the mouse for selection and other terminal UI interactions without\napplications capturing mouse input.\n\nThis can also be controlled via the `mouse-reporting` configuration\noption."
+  },
+  {
+    "name": "toggle_command_palette",
+    "help": "Toggle the command palette.\n\nThe command palette is a popup that lets you see what actions\nyou can perform, their associated keybindings (if any), a search bar\nto filter the actions, and the ability to then execute the action.\n\nThis requires libadwaita 1.5 or newer on Linux. The current libadwaita\nversion can be found by running `mistty +version`."
+  },
+  {
+    "name": "toggle_quick_terminal",
+    "help": "Toggle the quick terminal.\n\nThe quick terminal, also known as the \"Quake-style\" or drop-down\nterminal, is a terminal window that appears on demand from a keybinding,\noften sliding in from a screen edge such as the top. This is useful for\nquick access to a terminal without having to open a new window or tab.\n\nThe terminal state is preserved between appearances, so showing the\nquick terminal after it was already hidden would display the same\nwindow instead of creating a new one.\n\nAs quick terminals are often useful when other windows are currently\nfocused, they are best used with *global* keybinds. For example, one\ncan define the following key bind to toggle the quick terminal from\nanywhere within the system by pressing `` Cmd+` ``:\n\n```ini\nkeybind = global:cmd+backquote=toggle_quick_terminal\n```\n\nThe quick terminal has some limitations:\n\n  - Only one quick terminal instance can exist at a time.\n\n  - Unlike normal terminal windows, the quick terminal will not be\n    restored when the application is restarted on systems that support\n    window restoration like macOS.\n\n  - On Linux, the quick terminal is only supported on Wayland and not\n    X11, and only on Wayland compositors that support the `wlr-layer-shell-v1`\n    protocol. In practice, this means that only GNOME users would not be\n    able to use this feature.\n\n  - On Linux, slide-in animations are only supported on KDE, and when\n    the \"Sliding Popups\" KWin plugin is enabled.\n\n    If you do not have this plugin enabled, open System Settings > Apps\n    & Windows > Window Management > Desktop Effects, and enable the\n    plugin in the plugin list. Mistty would then need to be restarted\n    fully for this to take effect.\n\n  - Quick terminal tabs are only supported on Linux and not on macOS.\n    This is because tabs on macOS require a title bar.\n\n  - On macOS, a fullscreened quick terminal will always be in non-native\n    fullscreen mode. This is a requirement due to how the quick terminal\n    is rendered.\n\nSee the various configurations for the quick terminal in the\nconfiguration file to customize its behavior."
+  },
+  {
+    "name": "toggle_visibility",
+    "help": "Show or hide all windows. If all windows become shown, we also ensure\nGhostty becomes focused. When hiding all windows, focus is yielded\nto the next application as determined by the OS.\n\nNote: When the focused surface is fullscreen, this method does nothing.\n\nOnly implemented on macOS."
+  },
+  {
+    "name": "toggle_background_opacity",
+    "help": "Toggle the window background opacity between transparent and opaque.\n\nThis does nothing when `background-opacity` is set to 1 or above.\n\nWhen `background-opacity` is less than 1, this action will either make\nthe window transparent or not depending on its current transparency state.\n\nOnly implemented on macOS."
+  },
+  {
+    "name": "check_for_updates",
+    "help": "Check for updates.\n\nOnly implemented on macOS."
+  },
+  {
+    "name": "undo",
+    "help": "Undo the last undoable action for the focused surface or terminal,\nif possible. This can undo actions such as closing tabs or\nwindows.\n\nNot every action in Mistty can be undone or redone. The list\nof actions support undo/redo is currently limited to:\n\n  - New window, close window\n  - New tab, close tab\n  - New split, close split\n\nAll actions are only undoable/redoable for a limited time.\nFor example, restoring a closed split can only be done for\nsome number of seconds since the split was closed. The exact\namount is configured with the `undo-timeout` configuration settings.\n\nThe undo/redo actions being limited ensures that there is\nbounded memory usage over time, closed surfaces don't continue running\nin the background indefinitely, and the keybinds become available\nfor terminal applications to use.\n\nOnly implemented on macOS."
+  },
+  {
+    "name": "redo",
+    "help": "Redo the last undoable action for the focused surface or terminal,\nif possible. See \"undo\" for more details on what can and cannot\nbe undone or redone."
+  },
+  {
+    "name": "end_key_sequence",
+    "help": "End the currently active key sequence, if any, and flush the\nkeys up to this point to the terminal, excluding the key that\ntriggered this action.\n\nFor example: `ctrl+w>escape=end_key_sequence` would encode\n`ctrl+w` to the terminal and exit the key sequence.\n\nNormally, an invalid sequence will reset the key sequence and\nflush all data including the invalid key. This action allows\nyou to flush only the prior keys, which is useful when you want\nto bind something like a control key (`ctrl+w`) but not send\nadditional inputs."
+  },
+  {
+    "name": "activate_key_table",
+    "help": "Activate a named key table (see `keybind` configuration documentation).\nThe named key table will remain active until `deactivate_key_table`\nis called. If you want a one-shot key table activation, use the\n`activate_key_table_once` action instead.\n\nIf the named key table does not exist, this action has no effect\nand performable will report false.\n\nIf the named key table is already the currently active key table,\nthis action has no effect and performable will report false."
+  },
+  {
+    "name": "activate_key_table_once",
+    "help": "Same as activate_key_table, but the key table will only be active\nuntil the first valid keybinding from that table is used (including\nany defined `catch_all` bindings).\n\nThe \"once\" check is only done if this is the currently active\nkey table. If another key table is activated later, then this\ntable will remain active until it pops back out to being the\nactive key table."
+  },
+  {
+    "name": "deactivate_key_table",
+    "help": "Deactivate the currently active key table, if any. The next most\nrecently activated key table (if any) will become active again.\nIf no key table is active, this action has no effect."
+  },
+  {
+    "name": "deactivate_all_key_tables",
+    "help": "Deactivate all active key tables. If no active key table exists,\nthis will report performable as false."
+  },
+  {
+    "name": "quit",
+    "help": "Quit Mistty."
+  },
+  {
+    "name": "crash",
+    "help": "Crash Mistty in the desired thread for the focused surface.\n\nWARNING: This is a hard crash (panic) and data can be lost.\n\nThe purpose of this action is to test crash handling. For some\nusers, it may be useful to test crash reporting functionality in\norder to determine if it all works as expected.\n\nThe value determines the crash location:\n\n  - `main`\n\n    Crash on the main (GUI) thread.\n\n  - `io`\n\n    Crash on the IO thread for the focused surface.\n\n  - `render`\n\n    Crash on the render thread for the focused surface.\n"
+  }
+]

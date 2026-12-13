@@ -1,11 +1,11 @@
-% CGHOSTTY(1) Version @@VERSION@@ | cghostty terminal emulator
+% MISTTY(1) Version @@VERSION@@ | Mistty terminal emulator
 
 # NAME
 
-**cghostty** - Native macOS Apple Silicon terminal emulator
+**mistty** - Native macOS Apple Silicon terminal emulator
 
 # DESCRIPTION
 
-cghostty is a macOS terminal application based on Ghostty. It uses a Swift
-native interface, a Zig terminal core, Metal rendering, and CoreText fonts.
+Mistty is a macOS terminal application based on Ghostty. It uses a Swift
+native interface, a Swift terminal core, Metal rendering, and CoreText fonts.
 Only macOS on Apple Silicon is supported.

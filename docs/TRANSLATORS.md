@@ -2,7 +2,7 @@
 
 Migrated from the repository PO files to CommandPalette.xcstrings.
 Translations retain their original project license and authorship.
-The cghostty migration retains Chinese (Simplified and Traditional), English
+The Mistty migration retains Chinese (Simplified and Traditional), English
 as the source language, and Japanese. Missing Japanese command strings were
 completed during the 2026-09-23 migration; the credits below describe the
 inherited translations.

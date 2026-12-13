@@ -24,12 +24,12 @@ final class GhosttySettingsUITests: GhosttyCustomConfigCase {
         app.launch()
         app.activate()
         defer { app.terminate() }
-        app.menuBars.menuBarItems["cghostty"].click()
+        app.menuBars.menuBarItems["Mistty"].click()
         app.menuItems["Settings…"].click()
-        let window = app.windows["cghostty · Settings"]
+        let window = app.windows["Mistty · Settings"]
         XCTAssertTrue(window.waitForExistence(timeout: 10))
         app.typeKey(",", modifierFlags: .command)
-        XCTAssertEqual(app.windows.matching(identifier: "cghostty · Settings").count, 1)
+        XCTAssertEqual(app.windows.matching(identifier: "Mistty · Settings").count, 1)
         let search = window.textFields["settings.search"]
         XCTAssertTrue(search.waitForExistence(timeout: 5))
         search.click()
@@ -53,7 +53,7 @@ final class GhosttySettingsUITests: GhosttyCustomConfigCase {
         app.terminate()
         app.launch()
         app.activate()
-        app.menuBars.menuBarItems["cghostty"].click()
+        app.menuBars.menuBarItems["Mistty"].click()
         app.menuItems["Settings…"].click()
         XCTAssertTrue(window.waitForExistence(timeout: 10))
         search.click()
@@ -84,9 +84,9 @@ final class GhosttySettingsUITests: GhosttyCustomConfigCase {
         app.activate()
         defer { app.terminate() }
         updateSetting(app, key: "cursor-style", value: "bar")
-        app.menuBars.menuBarItems["cghostty"].click()
+        app.menuBars.menuBarItems["Mistty"].click()
         app.menuItems["Settings…"].click()
-        let window = app.windows["cghostty · Settings"]
+        let window = app.windows["Mistty · Settings"]
         let search = window.textFields["settings.search"]
         search.click()
         search.typeKey("a", modifierFlags: .command)
@@ -111,7 +111,7 @@ final class GhosttySettingsUITests: GhosttyCustomConfigCase {
         app.terminate()
         app.launch()
         app.activate()
-        app.menuBars.menuBarItems["cghostty"].click()
+        app.menuBars.menuBarItems["Mistty"].click()
         app.menuItems["Settings…"].click()
         XCTAssertTrue(window.waitForExistence(timeout: 10))
         search.click()
@@ -133,9 +133,9 @@ final class GhosttySettingsUITests: GhosttyCustomConfigCase {
         app.activate()
         defer { app.terminate() }
         XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 10))
-        app.menuBars.menuBarItems["cghostty"].click()
+        app.menuBars.menuBarItems["Mistty"].click()
         app.menuItems["Settings…"].click()
-        let window = app.windows["cghostty · Settings"]
+        let window = app.windows["Mistty · Settings"]
         XCTAssertTrue(window.waitForExistence(timeout: 10))
         let search = window.textFields["settings.search"]
         func find(_ key: String) {
@@ -177,7 +177,7 @@ final class GhosttySettingsUITests: GhosttyCustomConfigCase {
         app.launch()
         app.activate()
         XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 10))
-        app.menuBars.menuBarItems["cghostty"].click()
+        app.menuBars.menuBarItems["Mistty"].click()
         app.menuItems["Settings…"].click()
         XCTAssertTrue(window.waitForExistence(timeout: 10))
         find("env")
@@ -208,9 +208,9 @@ final class GhosttySettingsUITests: GhosttyCustomConfigCase {
         app.activate()
         defer { app.terminate() }
         XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 10))
-        app.menuBars.menuBarItems["cghostty"].click()
+        app.menuBars.menuBarItems["Mistty"].click()
         app.menuItems["Settings…"].click()
-        let window = app.windows["cghostty · Settings"]
+        let window = app.windows["Mistty · Settings"]
         XCTAssertTrue(window.waitForExistence(timeout: 10))
         let search = window.textFields["settings.search"]
         search.click()

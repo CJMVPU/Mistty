@@ -7,14 +7,15 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		CC5749002D00000000000002 /* CommandCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC5749002D00000000000001 /* CommandCatalog.swift */; };
 		29C15B1D2CDC3B2900520DD4 /* bat in Resources */ = {isa = PBXBuildFile; fileRef = 29C15B1C2CDC3B2000520DD4 /* bat */; };
 		55154BE02B33911F001622DC /* ghostty in Resources */ = {isa = PBXBuildFile; fileRef = 55154BDF2B33911F001622DC /* ghostty */; };
 		552964E62B34A9B400030505 /* vim in Resources */ = {isa = PBXBuildFile; fileRef = 552964E52B34A9B400030505 /* vim */; };
 		8F3A9B4C2FA6B88000A18D13 /* Ghostty.sdef in Resources */ = {isa = PBXBuildFile; fileRef = 8F3A9B4B2FA6B88000A18D13 /* Ghostty.sdef */; };
 		9351BE8E3D22937F003B3499 /* nvim in Resources */ = {isa = PBXBuildFile; fileRef = 9351BE8E2D22937F003B3499 /* nvim */; };
-		A553F4142E06EB1600257779 /* cghostty.icon in Resources */ = {isa = PBXBuildFile; fileRef = A553F4122E06EB1600257779 /* cghostty.icon */; };
+		A553F4142E06EB1600257779 /* Mistty.icon in Resources */ = {isa = PBXBuildFile; fileRef = A553F4122E06EB1600257779 /* Mistty.icon */; };
 		A56B880B2A840447007A0E29 /* Carbon.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A56B880A2A840447007A0E29 /* Carbon.framework */; };
-		A571AB1D2A206FCF00248498 /* libghostty-internal.a in Frameworks */ = {isa = PBXBuildFile; fileRef = A5D495A1299BEC7E00DD1313 /* libghostty-internal.a */; };
+		A571AB1D2A206FCF00248498 /* libpcre2-wuffs.a in Frameworks */ = {isa = PBXBuildFile; fileRef = A5D495A1299BEC7E00DD1313 /* libpcre2-wuffs.a */; };
 		A586167C2B7703CC009BDB1D /* fish in Resources */ = {isa = PBXBuildFile; fileRef = A586167B2B7703CC009BDB1D /* fish */; };
 		A5985CE62C33060F00C57AD3 /* man in Resources */ = {isa = PBXBuildFile; fileRef = A5985CE52C33060F00C57AD3 /* man */; };
 		A5A1F8852A489D6800D1E8BC /* terminfo in Resources */ = {isa = PBXBuildFile; fileRef = A5A1F8842A489D6800D1E8BC /* terminfo */; };
@@ -41,27 +42,28 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
-		29C15B1C2CDC3B2000520DD4 /* bat */ = {isa = PBXFileReference; lastKnownFileType = folder; name = bat; path = "../zig-out/share/bat"; sourceTree = "<group>"; };
+		CC5749002D00000000000001 /* CommandCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = CommandCatalog.swift; path = "../native-out/native/App/CommandCatalog.swift"; sourceTree = SOURCE_ROOT; };
+		29C15B1C2CDC3B2000520DD4 /* bat */ = {isa = PBXFileReference; lastKnownFileType = folder; name = bat; path = "../native-out/share/bat"; sourceTree = "<group>"; };
 		3B39CAA42B33949B00DABEB8 /* GhosttyReleaseLocal.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = GhosttyReleaseLocal.entitlements; sourceTree = "<group>"; };
-		55154BDF2B33911F001622DC /* ghostty */ = {isa = PBXFileReference; lastKnownFileType = folder; name = cghostty; path = "../zig-out/share/cghostty"; sourceTree = "<group>"; };
-		552964E52B34A9B400030505 /* vim */ = {isa = PBXFileReference; lastKnownFileType = folder; name = vim; path = "../zig-out/share/vim"; sourceTree = "<group>"; };
+		55154BDF2B33911F001622DC /* ghostty */ = {isa = PBXFileReference; lastKnownFileType = folder; name = mistty; path = "../native-out/share/mistty"; sourceTree = "<group>"; };
+		552964E52B34A9B400030505 /* vim */ = {isa = PBXFileReference; lastKnownFileType = folder; name = vim; path = "../native-out/share/vim"; sourceTree = "<group>"; };
 		810ACC9F2E9D3301004F8F92 /* GhosttyUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = GhosttyUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		8F3A9B4B2FA6B88000A18D13 /* Ghostty.sdef */ = {isa = PBXFileReference; lastKnownFileType = text.sdef; path = Ghostty.sdef; sourceTree = "<group>"; };
-		9351BE8E2D22937F003B3499 /* nvim */ = {isa = PBXFileReference; lastKnownFileType = folder; name = nvim; path = "../zig-out/share/nvim"; sourceTree = "<group>"; };
+		9351BE8E2D22937F003B3499 /* nvim */ = {isa = PBXFileReference; lastKnownFileType = folder; name = nvim; path = "../native-out/share/nvim"; sourceTree = "<group>"; };
 		A51BFC282B30F26D00E92F16 /* GhosttyDebug.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = GhosttyDebug.entitlements; sourceTree = "<group>"; };
 		A54F45F32E1F047A0046BD5C /* GhosttyTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = GhosttyTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
-		A553F4122E06EB1600257779 /* cghostty.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; name = cghostty.icon; path = ../images/cghostty.icon; sourceTree = SOURCE_ROOT; };
+		A553F4122E06EB1600257779 /* Mistty.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; name = Mistty.icon; path = ../images/Mistty.icon; sourceTree = SOURCE_ROOT; };
 		A56B880A2A840447007A0E29 /* Carbon.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Carbon.framework; path = System/Library/Frameworks/Carbon.framework; sourceTree = SDKROOT; };
 		A571AB1C2A206FC600248498 /* Ghostty-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = "Ghostty-Info.plist"; sourceTree = "<group>"; };
-		A586167B2B7703CC009BDB1D /* fish */ = {isa = PBXFileReference; lastKnownFileType = folder; name = fish; path = "../zig-out/share/fish"; sourceTree = "<group>"; };
-		A5985CE52C33060F00C57AD3 /* man */ = {isa = PBXFileReference; lastKnownFileType = folder; name = man; path = "../zig-out/share/man"; sourceTree = "<group>"; };
-		A5A1F8842A489D6800D1E8BC /* terminfo */ = {isa = PBXFileReference; lastKnownFileType = folder; name = terminfo; path = "../zig-out/share/terminfo"; sourceTree = "<group>"; };
-		A5B30531299BEAAA0047F10C /* cghostty.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = cghostty.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A586167B2B7703CC009BDB1D /* fish */ = {isa = PBXFileReference; lastKnownFileType = folder; name = fish; path = "../native-out/share/fish"; sourceTree = "<group>"; };
+		A5985CE52C33060F00C57AD3 /* man */ = {isa = PBXFileReference; lastKnownFileType = folder; name = man; path = "../native-out/share/man"; sourceTree = "<group>"; };
+		A5A1F8842A489D6800D1E8BC /* terminfo */ = {isa = PBXFileReference; lastKnownFileType = folder; name = terminfo; path = "../native-out/share/terminfo"; sourceTree = "<group>"; };
+		A5B30531299BEAAA0047F10C /* Mistty.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Mistty.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		A5B30538299BEAAB0047F10C /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		A5B3053D299BEAAB0047F10C /* Ghostty.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Ghostty.entitlements; sourceTree = "<group>"; };
-		A5D495A1299BEC7E00DD1313 /* libghostty-internal.a */ = {isa = PBXFileReference; lastKnownFileType = archive.ar; path = "../zig-out/lib/libghostty-internal.a"; sourceTree = "<group>"; };
-		FC5218F92D10FFC7004C93E0 /* zsh */ = {isa = PBXFileReference; lastKnownFileType = folder; name = zsh; path = "../zig-out/share/zsh"; sourceTree = "<group>"; };
-		FC9ABA9B2D0F538D0020D4C8 /* bash-completion */ = {isa = PBXFileReference; lastKnownFileType = folder; name = "bash-completion"; path = "../zig-out/share/bash-completion"; sourceTree = "<group>"; };
+		A5D495A1299BEC7E00DD1313 /* libpcre2-wuffs.a */ = {isa = PBXFileReference; lastKnownFileType = archive.ar; path = "../native-out/lib/libpcre2-wuffs.a"; sourceTree = "<group>"; };
+		FC5218F92D10FFC7004C93E0 /* zsh */ = {isa = PBXFileReference; lastKnownFileType = folder; name = zsh; path = "../native-out/share/zsh"; sourceTree = "<group>"; };
+		FC9ABA9B2D0F538D0020D4C8 /* bash-completion */ = {isa = PBXFileReference; lastKnownFileType = folder; name = "bash-completion"; path = "../native-out/share/bash-completion"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -90,7 +92,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				A56B880B2A840447007A0E29 /* Carbon.framework in Frameworks */,
-				A571AB1D2A206FCF00248498 /* libghostty-internal.a in Frameworks */,
+				A571AB1D2A206FCF00248498 /* libpcre2-wuffs.a in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -119,11 +121,12 @@
 				A571AB1C2A206FC600248498 /* Ghostty-Info.plist */,
 				8F3A9B4B2FA6B88000A18D13 /* Ghostty.sdef */,
 				A5B30538299BEAAB0047F10C /* Assets.xcassets */,
-				A553F4122E06EB1600257779 /* cghostty.icon */,
+				A553F4122E06EB1600257779 /* Mistty.icon */,
 				A5B3053D299BEAAB0047F10C /* Ghostty.entitlements */,
 				A51BFC282B30F26D00E92F16 /* GhosttyDebug.entitlements */,
 				3B39CAA42B33949B00DABEB8 /* GhosttyReleaseLocal.entitlements */,
 				81F82BC72E82815D001EDFA7 /* Sources */,
+				CC5749002D00000000000001 /* CommandCatalog.swift */,
 				A54F45F42E1F047A0046BD5C /* Tests */,
 				810ACCA02E9D3302004F8F92 /* GhosttyUITests */,
 				A5D495A3299BECBA00DD1313 /* Frameworks */,
@@ -135,7 +138,7 @@
 		A5B30532299BEAAA0047F10C /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				A5B30531299BEAAA0047F10C /* cghostty.app */,
+				A5B30531299BEAAA0047F10C /* Mistty.app */,
 				A54F45F32E1F047A0046BD5C /* GhosttyTests.xctest */,
 				810ACC9F2E9D3301004F8F92 /* GhosttyUITests.xctest */,
 			);
@@ -146,7 +149,7 @@
 			isa = PBXGroup;
 			children = (
 				A56B880A2A840447007A0E29 /* Carbon.framework */,
-				A5D495A1299BEC7E00DD1313 /* libghostty-internal.a */,
+				A5D495A1299BEC7E00DD1313 /* libpcre2-wuffs.a */,
 			);
 			name = Frameworks;
 			sourceTree = "<group>";
@@ -208,6 +211,7 @@
 				A5B3052D299BEAAA0047F10C /* Sources */,
 				A5B3052E299BEAAA0047F10C /* Frameworks */,
 				A5B3052F299BEAAA0047F10C /* Resources */,
+				D1F3D5B79CB3404E90921574 /* Legacy CLI alias */,
 			);
 			buildRules = (
 			);
@@ -220,7 +224,7 @@
 			packageProductDependencies = (
 			);
 			productName = Ghostty;
-			productReference = A5B30531299BEAAA0047F10C /* cghostty.app */;
+			productReference = A5B30531299BEAAA0047F10C /* Mistty.app */;
 			productType = "com.apple.product-type.application";
 		};
 /* End PBXNativeTarget section */
@@ -295,7 +299,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				FC9ABA9C2D0F53F80020D4C8 /* bash-completion in Resources */,
-				A553F4142E06EB1600257779 /* cghostty.icon in Resources */,
+				A553F4142E06EB1600257779 /* Mistty.icon in Resources */,
 				29C15B1D2CDC3B2900520DD4 /* bat in Resources */,
 				A586167C2B7703CC009BDB1D /* fish in Resources */,
 				8F3A9B4C2FA6B88000A18D13 /* Ghostty.sdef in Resources */,
@@ -312,6 +316,18 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXShellScriptBuildPhase section */
+		D1F3D5B79CB3404E90921574 /* Legacy CLI alias */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			inputPaths = ();
+			name = "Legacy CLI alias";
+			outputPaths = ("$(TARGET_BUILD_DIR)/$(EXECUTABLE_FOLDER_PATH)/cghostty",);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "ln -sfn \"$EXECUTABLE_NAME\" \"$SCRIPT_OUTPUT_FILE_0\"\n";
+			showEnvVarsInLog = 0;
+		};
 		FC501E0B2F46B410007AE49D /* Run SwiftLint */ = {
 			isa = PBXShellScriptBuildPhase;
 			alwaysOutOfDate = 1;
@@ -353,6 +369,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				CC5749002D00000000000002 /* CommandCatalog.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -421,10 +438,11 @@
 				MACOSX_DEPLOYMENT_TARGET = 27.0;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
+				MTL_LANGUAGE_REVISION = Metal41;
 				SDKROOT = macosx;
 				ARCHS = arm64;
-				LIBRARY_SEARCH_PATHS = ("$(inherited)", "$(SRCROOT)/../zig-out/lib");
-				SWIFT_INCLUDE_PATHS = ("$(inherited)", "$(SRCROOT)/../include");
+				LIBRARY_SEARCH_PATHS = ("$(inherited)", "$(SRCROOT)/../native-out/lib");
+				SWIFT_INCLUDE_PATHS = ("$(inherited)", "$(SRCROOT)/../include", "$(SRCROOT)/../native-out/native/Wuffs");
 				HEADER_SEARCH_PATHS = ("$(inherited)", "$(SRCROOT)/../include");
 				VALID_ARCHS = arm64;
 				SUPPORTED_PLATFORMS = macosx;
@@ -436,7 +454,7 @@
 		3B39CAA32B33946300DABEB8 /* ReleaseLocal */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = cghostty;
+				ASSETCATALOG_COMPILER_APPICON_NAME = Mistty;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = NO;
 				CLANG_ENABLE_MODULES = YES;
@@ -449,29 +467,29 @@
 				DEVELOPMENT_TEAM = "";
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_PREVIEWS = YES;
-				EXECUTABLE_NAME = cghostty;
+				EXECUTABLE_NAME = mistty;
 				PRODUCT_MODULE_NAME = Ghostty;
 				GCC_OPTIMIZATION_LEVEL = fast;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Ghostty-Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = cghostty;
+				INFOPLIST_KEY_CFBundleDisplayName = Mistty;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.developer-tools";
-				INFOPLIST_KEY_NSAppleEventsUsageDescription = "A program running within cghostty would like to use AppleScript.";
-				INFOPLIST_KEY_NSAudioCaptureUsageDescription = "A program running within cghostty would like to access your system's audio.";
-				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "A program running within cghostty would like to use Bluetooth.";
-				INFOPLIST_KEY_NSCalendarsUsageDescription = "A program running within cghostty would like to access your Calendar.";
-				INFOPLIST_KEY_NSCameraUsageDescription = "A program running within cghostty would like to use the camera.";
-				INFOPLIST_KEY_NSContactsUsageDescription = "A program running within cghostty would like to access your Contacts.";
+				INFOPLIST_KEY_NSAppleEventsUsageDescription = "A program running within Mistty would like to use AppleScript.";
+				INFOPLIST_KEY_NSAudioCaptureUsageDescription = "A program running within Mistty would like to access your system's audio.";
+				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "A program running within Mistty would like to use Bluetooth.";
+				INFOPLIST_KEY_NSCalendarsUsageDescription = "A program running within Mistty would like to access your Calendar.";
+				INFOPLIST_KEY_NSCameraUsageDescription = "A program running within Mistty would like to use the camera.";
+				INFOPLIST_KEY_NSContactsUsageDescription = "A program running within Mistty would like to access your Contacts.";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
-				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "A program running within cghostty would like to access the local network.";
-				INFOPLIST_KEY_NSLocationTemporaryUsageDescriptionDictionary = "A program running within cghostty would like to use your location temporarily.";
-				INFOPLIST_KEY_NSLocationUsageDescription = "A program running within cghostty would like to access your location information.";
-				INFOPLIST_KEY_NSMicrophoneUsageDescription = "A program running within cghostty would like to use your microphone.";
-				INFOPLIST_KEY_NSMotionUsageDescription = "A program running within cghostty would like to access motion data.";
-				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "A program running within cghostty would like to access your Photo Library.";
-				INFOPLIST_KEY_NSRemindersUsageDescription = "A program running within cghostty would like to access your reminders.";
-				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "A program running within cghostty would like to use speech recognition.";
-				INFOPLIST_KEY_NSSystemAdministrationUsageDescription = "A program running within cghostty requires elevated privileges.";
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "A program running within Mistty would like to access the local network.";
+				INFOPLIST_KEY_NSLocationTemporaryUsageDescriptionDictionary = "A program running within Mistty would like to use your location temporarily.";
+				INFOPLIST_KEY_NSLocationUsageDescription = "A program running within Mistty would like to access your location information.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "A program running within Mistty would like to use your microphone.";
+				INFOPLIST_KEY_NSMotionUsageDescription = "A program running within Mistty would like to access motion data.";
+				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "A program running within Mistty would like to access your Photo Library.";
+				INFOPLIST_KEY_NSRemindersUsageDescription = "A program running within Mistty would like to access your reminders.";
+				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "A program running within Mistty would like to use speech recognition.";
+				INFOPLIST_KEY_NSSystemAdministrationUsageDescription = "A program running within Mistty requires elevated privileges.";
 				INFOPLIST_PREPROCESS = YES;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -479,9 +497,14 @@
 				);
 				MACOSX_DEPLOYMENT_TARGET = 27.0;
 				MARKETING_VERSION = 0.6.2;
-				"OTHER_LDFLAGS[arch=*]" = "-lstdc++";
 				PRODUCT_BUNDLE_IDENTIFIER = com.cjmvpu.cghostty;
-				PRODUCT_NAME = cghostty;
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-Wl,-sectcreate,__TEXT,__cg_unicode,$(SRCROOT)/../native-out/native/TerminalUnicode.bin,-sectalign,__TEXT,__cg_unicode,8",
+					"-Wl,-sectcreate,__TEXT,__cg_defaultfont,$(SRCROOT)/../native-out/native/Fonts/LXGWWenKaiMono-Medium.ttf",
+					"-Wl,-sectcreate,__TEXT,__cg_symbolfont,$(SRCROOT)/../native-out/native/Fonts/SymbolsNerdFont-Regular.ttf",
+				);
+				PRODUCT_NAME = Mistty;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_OBJC_BRIDGING_HEADER = "Sources/App/ghostty-bridging-header.h";
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
@@ -590,7 +613,7 @@
 				SWIFT_VERSION = 6.0;
 				SWIFT_STRICT_CONCURRENCY = complete;
 				SWIFT_TREAT_WARNINGS_AS_ERRORS = YES;
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/cghostty.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/cghostty";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Mistty.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/mistty";
 			};
 			name = Debug;
 		};
@@ -616,7 +639,7 @@
 				SWIFT_VERSION = 6.0;
 				SWIFT_STRICT_CONCURRENCY = complete;
 				SWIFT_TREAT_WARNINGS_AS_ERRORS = YES;
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/cghostty.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/cghostty";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Mistty.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/mistty";
 			};
 			name = Release;
 		};
@@ -642,7 +665,7 @@
 				SWIFT_VERSION = 6.0;
 				SWIFT_STRICT_CONCURRENCY = complete;
 				SWIFT_TREAT_WARNINGS_AS_ERRORS = YES;
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/cghostty.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/cghostty";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Mistty.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/mistty";
 			};
 			name = ReleaseLocal;
 		};
@@ -701,11 +724,12 @@
 				MACOSX_DEPLOYMENT_TARGET = 27.0;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
+				MTL_LANGUAGE_REVISION = Metal41;
 				ONLY_ACTIVE_ARCH = YES;
 				SDKROOT = macosx;
 				ARCHS = arm64;
-				LIBRARY_SEARCH_PATHS = ("$(inherited)", "$(SRCROOT)/../zig-out/lib");
-				SWIFT_INCLUDE_PATHS = ("$(inherited)", "$(SRCROOT)/../include");
+				LIBRARY_SEARCH_PATHS = ("$(inherited)", "$(SRCROOT)/../native-out/lib");
+				SWIFT_INCLUDE_PATHS = ("$(inherited)", "$(SRCROOT)/../include", "$(SRCROOT)/../native-out/native/Wuffs");
 				HEADER_SEARCH_PATHS = ("$(inherited)", "$(SRCROOT)/../include");
 				VALID_ARCHS = arm64;
 				SUPPORTED_PLATFORMS = macosx;
@@ -763,10 +787,11 @@
 				MACOSX_DEPLOYMENT_TARGET = 27.0;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
+				MTL_LANGUAGE_REVISION = Metal41;
 				SDKROOT = macosx;
 				ARCHS = arm64;
-				LIBRARY_SEARCH_PATHS = ("$(inherited)", "$(SRCROOT)/../zig-out/lib");
-				SWIFT_INCLUDE_PATHS = ("$(inherited)", "$(SRCROOT)/../include");
+				LIBRARY_SEARCH_PATHS = ("$(inherited)", "$(SRCROOT)/../native-out/lib");
+				SWIFT_INCLUDE_PATHS = ("$(inherited)", "$(SRCROOT)/../include", "$(SRCROOT)/../native-out/native/Wuffs");
 				HEADER_SEARCH_PATHS = ("$(inherited)", "$(SRCROOT)/../include");
 				VALID_ARCHS = arm64;
 				SUPPORTED_PLATFORMS = macosx;
@@ -778,7 +803,7 @@
 		A5B30541299BEAAB0047F10C /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = cghostty;
+				ASSETCATALOG_COMPILER_APPICON_NAME = Mistty;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = NO;
 				CLANG_ENABLE_MODULES = YES;
@@ -792,27 +817,27 @@
 				DEVELOPMENT_TEAM = "";
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_PREVIEWS = YES;
-				EXECUTABLE_NAME = cghostty;
+				EXECUTABLE_NAME = mistty;
 				PRODUCT_MODULE_NAME = Ghostty;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Ghostty-Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = "cghostty Debug";
+				INFOPLIST_KEY_CFBundleDisplayName = "Mistty Debug";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.developer-tools";
-				INFOPLIST_KEY_NSAppleEventsUsageDescription = "A program running within cghostty would like to use AppleScript.";
-				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "A program running within cghostty would like to use Bluetooth.";
-				INFOPLIST_KEY_NSCalendarsUsageDescription = "A program running within cghostty would like to access your Calendar.";
-				INFOPLIST_KEY_NSCameraUsageDescription = "A program running within cghostty would like to use the camera.";
-				INFOPLIST_KEY_NSContactsUsageDescription = "A program running within cghostty would like to access your Contacts.";
+				INFOPLIST_KEY_NSAppleEventsUsageDescription = "A program running within Mistty would like to use AppleScript.";
+				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "A program running within Mistty would like to use Bluetooth.";
+				INFOPLIST_KEY_NSCalendarsUsageDescription = "A program running within Mistty would like to access your Calendar.";
+				INFOPLIST_KEY_NSCameraUsageDescription = "A program running within Mistty would like to use the camera.";
+				INFOPLIST_KEY_NSContactsUsageDescription = "A program running within Mistty would like to access your Contacts.";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
-				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "A program running within cghostty would like to access the local network.";
-				INFOPLIST_KEY_NSLocationTemporaryUsageDescriptionDictionary = "A program running within cghostty would like to use your location temporarily.";
-				INFOPLIST_KEY_NSLocationUsageDescription = "A program running within cghostty would like to access your location information.";
-				INFOPLIST_KEY_NSMicrophoneUsageDescription = "A program running within cghostty would like to use your microphone.";
-				INFOPLIST_KEY_NSMotionUsageDescription = "A program running within cghostty would like to access motion data.";
-				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "A program running within cghostty would like to access your Photo Library.";
-				INFOPLIST_KEY_NSRemindersUsageDescription = "A program running within cghostty would like to access your reminders.";
-				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "A program running within cghostty would like to use speech recognition.";
-				INFOPLIST_KEY_NSSystemAdministrationUsageDescription = "A program running within cghostty requires elevated privileges.";
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "A program running within Mistty would like to access the local network.";
+				INFOPLIST_KEY_NSLocationTemporaryUsageDescriptionDictionary = "A program running within Mistty would like to use your location temporarily.";
+				INFOPLIST_KEY_NSLocationUsageDescription = "A program running within Mistty would like to access your location information.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "A program running within Mistty would like to use your microphone.";
+				INFOPLIST_KEY_NSMotionUsageDescription = "A program running within Mistty would like to access motion data.";
+				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "A program running within Mistty would like to access your Photo Library.";
+				INFOPLIST_KEY_NSRemindersUsageDescription = "A program running within Mistty would like to access your reminders.";
+				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "A program running within Mistty would like to use speech recognition.";
+				INFOPLIST_KEY_NSSystemAdministrationUsageDescription = "A program running within Mistty requires elevated privileges.";
 				INFOPLIST_PREPROCESS = YES;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -820,9 +845,14 @@
 				);
 				MACOSX_DEPLOYMENT_TARGET = 27.0;
 				MARKETING_VERSION = 0.6.2;
-				"OTHER_LDFLAGS[arch=*]" = "-lstdc++";
 				PRODUCT_BUNDLE_IDENTIFIER = com.cjmvpu.cghostty.debug;
-				PRODUCT_NAME = cghostty;
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-Wl,-sectcreate,__TEXT,__cg_unicode,$(SRCROOT)/../native-out/native/TerminalUnicode.bin,-sectalign,__TEXT,__cg_unicode,8",
+					"-Wl,-sectcreate,__TEXT,__cg_defaultfont,$(SRCROOT)/../native-out/native/Fonts/LXGWWenKaiMono-Medium.ttf",
+					"-Wl,-sectcreate,__TEXT,__cg_symbolfont,$(SRCROOT)/../native-out/native/Fonts/SymbolsNerdFont-Regular.ttf",
+				);
+				PRODUCT_NAME = Mistty;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_OBJC_BRIDGING_HEADER = "Sources/App/ghostty-bridging-header.h";
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
@@ -837,7 +867,7 @@
 		A5B30542299BEAAB0047F10C /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = cghostty;
+				ASSETCATALOG_COMPILER_APPICON_NAME = Mistty;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = NO;
 				CLANG_ENABLE_MODULES = YES;
@@ -850,28 +880,28 @@
 				DEVELOPMENT_TEAM = "";
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_PREVIEWS = YES;
-				EXECUTABLE_NAME = cghostty;
+				EXECUTABLE_NAME = mistty;
 				PRODUCT_MODULE_NAME = Ghostty;
 				GCC_OPTIMIZATION_LEVEL = fast;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Ghostty-Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = cghostty;
+				INFOPLIST_KEY_CFBundleDisplayName = Mistty;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.developer-tools";
-				INFOPLIST_KEY_NSAppleEventsUsageDescription = "A program running within cghostty would like to use AppleScript.";
-				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "A program running within cghostty would like to use Bluetooth.";
-				INFOPLIST_KEY_NSCalendarsUsageDescription = "A program running within cghostty would like to access your Calendar.";
-				INFOPLIST_KEY_NSCameraUsageDescription = "A program running within cghostty would like to use the camera.";
-				INFOPLIST_KEY_NSContactsUsageDescription = "A program running within cghostty would like to access your Contacts.";
+				INFOPLIST_KEY_NSAppleEventsUsageDescription = "A program running within Mistty would like to use AppleScript.";
+				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "A program running within Mistty would like to use Bluetooth.";
+				INFOPLIST_KEY_NSCalendarsUsageDescription = "A program running within Mistty would like to access your Calendar.";
+				INFOPLIST_KEY_NSCameraUsageDescription = "A program running within Mistty would like to use the camera.";
+				INFOPLIST_KEY_NSContactsUsageDescription = "A program running within Mistty would like to access your Contacts.";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
-				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "A program running within cghostty would like to access the local network.";
-				INFOPLIST_KEY_NSLocationTemporaryUsageDescriptionDictionary = "A program running within cghostty would like to use your location temporarily.";
-				INFOPLIST_KEY_NSLocationUsageDescription = "A program running within cghostty would like to access your location information.";
-				INFOPLIST_KEY_NSMicrophoneUsageDescription = "A program running within cghostty would like to use your microphone.";
-				INFOPLIST_KEY_NSMotionUsageDescription = "A program running within cghostty would like to access motion data.";
-				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "A program running within cghostty would like to access your Photo Library.";
-				INFOPLIST_KEY_NSRemindersUsageDescription = "A program running within cghostty would like to access your reminders.";
-				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "A program running within cghostty would like to use speech recognition.";
-				INFOPLIST_KEY_NSSystemAdministrationUsageDescription = "A program running within cghostty requires elevated privileges.";
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "A program running within Mistty would like to access the local network.";
+				INFOPLIST_KEY_NSLocationTemporaryUsageDescriptionDictionary = "A program running within Mistty would like to use your location temporarily.";
+				INFOPLIST_KEY_NSLocationUsageDescription = "A program running within Mistty would like to access your location information.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "A program running within Mistty would like to use your microphone.";
+				INFOPLIST_KEY_NSMotionUsageDescription = "A program running within Mistty would like to access motion data.";
+				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "A program running within Mistty would like to access your Photo Library.";
+				INFOPLIST_KEY_NSRemindersUsageDescription = "A program running within Mistty would like to access your reminders.";
+				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "A program running within Mistty would like to use speech recognition.";
+				INFOPLIST_KEY_NSSystemAdministrationUsageDescription = "A program running within Mistty requires elevated privileges.";
 				INFOPLIST_PREPROCESS = YES;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -879,9 +909,14 @@
 				);
 				MACOSX_DEPLOYMENT_TARGET = 27.0;
 				MARKETING_VERSION = 0.6.2;
-				"OTHER_LDFLAGS[arch=*]" = "-lstdc++";
 				PRODUCT_BUNDLE_IDENTIFIER = com.cjmvpu.cghostty;
-				PRODUCT_NAME = cghostty;
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-Wl,-sectcreate,__TEXT,__cg_unicode,$(SRCROOT)/../native-out/native/TerminalUnicode.bin,-sectalign,__TEXT,__cg_unicode,8",
+					"-Wl,-sectcreate,__TEXT,__cg_defaultfont,$(SRCROOT)/../native-out/native/Fonts/LXGWWenKaiMono-Medium.ttf",
+					"-Wl,-sectcreate,__TEXT,__cg_symbolfont,$(SRCROOT)/../native-out/native/Fonts/SymbolsNerdFont-Regular.ttf",
+				);
+				PRODUCT_NAME = Mistty;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_OBJC_BRIDGING_HEADER = "Sources/App/ghostty-bridging-header.h";
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;

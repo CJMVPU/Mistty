@@ -1,0 +1,18 @@
+import GhosttyKit
+
+typealias KittyExtent = ghostty_kitty_extent_s
+typealias KittyCellGrid = ghostty_kitty_grid_s
+typealias KittyPixelOffset = ghostty_kitty_offset_s
+typealias KittyPixelRect = ghostty_kitty_rect_s
+typealias KittyPlacementSizing = ghostty_kitty_sizing_s
+typealias KittyPlacementLayout = ghostty_kitty_layout_s
+typealias KittyViewport = ghostty_kitty_viewport_s
+typealias KittyMargins = ghostty_kitty_margins_s
+typealias KittyCursorMove = ghostty_kitty_cursor_move_s
+
+typealias KittyPlaceholderRow = ghostty_placeholder_row_s
+typealias KittyPlaceholderRun = ghostty_placeholder_run_s
+typealias KittyPlaceholderWarning = ghostty_placeholder_warning_fn
+
+typealias KittyDisplayState = ghostty_kitty_display_state_s
+typealias KittyDisplayResult = ghostty_kitty_display_result_s

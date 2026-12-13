@@ -1,0 +1,18 @@
+%YAML 1.2
+---
+# See http://www.sublimetext.com/docs/syntax.html
+name: Mistty Config
+file_extensions:
+  - mistty
+  - ghostty
+scope: source.ghostty
+
+contexts:
+  main:
+    # Comments
+    - match: '^\s*#.*$'
+      scope: comment.line.number-sign.ghostty
+
+    # Keywords
+    - match: '\b(@@REGEX_KEYWORDS@@)\b'
+      scope: keyword.other.ghostty

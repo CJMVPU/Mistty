@@ -1,3 +1,9 @@
+if not set -q MISTTY_CLAUDE_COMPATIBILITY; and set -q CGHOSTTY_CLAUDE_COMPATIBILITY
+    set -gx MISTTY_CLAUDE_COMPATIBILITY "$CGHOSTTY_CLAUDE_COMPATIBILITY"
+end
+if not set -q MISTTY_BIN_DIR; and set -q CGHOSTTY_BIN_DIR
+    set -gx MISTTY_BIN_DIR "$CGHOSTTY_BIN_DIR"
+end
 # This shell script aims to be written in a way where it can't really fail
 # or all failure scenarios are handled, so that we never leave the shell in
 # a weird state. If you find a way to break this, please report a bug!
@@ -90,8 +96,8 @@ function __ghostty_setup --on-event fish_prompt -d "Setup ghostty integration"
     end
 
     # Add Ghostty binary to PATH if the path feature is enabled
-    if contains path $features; and test -n "$CGHOSTTY_BIN_DIR"
-        fish_add_path --global --path --append "$CGHOSTTY_BIN_DIR"
+    if contains path $features; and test -n "$MISTTY_BIN_DIR"
+        fish_add_path --global --path --append "$MISTTY_BIN_DIR"
     end
 
     # When using sudo shell integration feature, ensure $TERMINFO is set
@@ -120,7 +126,7 @@ function __ghostty_setup --on-event fish_prompt -d "Setup ghostty integration"
     end
 
     # Claude compatibility is opt-in and preserves existing functions/aliases.
-    if test "$CGHOSTTY_CLAUDE_COMPATIBILITY" = 1; and not functions -q claude
+    if test "$MISTTY_CLAUDE_COMPATIBILITY" = 1; and not functions -q claude
         function claude --wraps=claude --description "Claude terminal compatibility"
             command env TERM_PROGRAM=ghostty TERM_PROGRAM_VERSION=1.2.0 claude $argv
         end
@@ -128,7 +134,7 @@ function __ghostty_setup --on-event fish_prompt -d "Setup ghostty integration"
 
     # SSH Integration
     #
-    # Wrap `ssh` with `cghostty +ssh` and translate the shell-integration
+    # Wrap `ssh` with `mistty +ssh` and translate the shell-integration
     # feature flags into command options.
     set -l features (string split ',' -- "$GHOSTTY_SHELL_FEATURES")
     if contains ssh-env $features; or contains ssh-terminfo $features
@@ -137,7 +143,7 @@ function __ghostty_setup --on-event fish_prompt -d "Setup ghostty integration"
             set -l flags
             contains ssh-env $features; or set -a flags --forward-env=false
             contains ssh-terminfo $features; or set -a flags --terminfo=false
-            "$CGHOSTTY_BIN_DIR/cghostty" +ssh $flags -- $argv
+            "$MISTTY_BIN_DIR/mistty" +ssh $flags -- $argv
         end
     end
 

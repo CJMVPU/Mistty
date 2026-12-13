@@ -5,10 +5,10 @@ from pathlib import Path
 import re
 
 ROOT = Path(__file__).resolve().parents[1]
-source = (ROOT / 'src/input/command.zig').read_text()
-keys = {json.loads(value) for value in re.findall(r'\.(?:title|description)\s*=\s*("(?:[^"\\]|\\.)*")', source)}
+source = (ROOT / 'macos/Sources/App/Features/Command Palette/TerminalCommand.swift').read_text()
+keys = {json.loads(value) for value in re.findall(r'\b(?:title|description):\s*("(?:[^"\\]|\\.)*")', source)}
 keys.discard('')
-catalog = json.loads((ROOT / 'macos/Sources/Ghostty/CommandPalette.xcstrings').read_text())
+catalog = json.loads((ROOT / 'macos/Sources/App/Features/Command Palette/CommandPalette.xcstrings').read_text())
 entries = catalog['strings']
 if keys != entries.keys():
     raise SystemExit(f'Command catalog drift: missing={sorted(keys - entries.keys())}, obsolete={sorted(entries.keys() - keys)}')

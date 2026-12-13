@@ -1,13 +1,6 @@
-# Subcommand Actions
+# Command-line actions
 
-This is the cli specific code. It contains cli actions and tui definitions and
-argument parsing.
-
-This README is meant as developer documentation and not as user documentation.
-For user documentation, see the main README or [ghostty.org](https://ghostty.org/docs).
-
-## Updating documentation
-
-Each cli action is defined in it's own file. Documentation for each action is defined
-in the doc comment associated with the `run` function. For example the `run` function
-in `list_keybinds.zig` contains the help text for `cghostty +list-keybinds`.
+Edit `commands.json` to change command order, help text or completion options.
+The native build generates the Swift command enum from this catalog. Its
+exhaustive switch lives in `macos/Sources/App/Bridge/Ghostty.Launch.swift`.
+The same catalog feeds the shell completions and command-line manual.

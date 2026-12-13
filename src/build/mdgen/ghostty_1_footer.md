@@ -1,9 +1,11 @@
 # FILES
 
-_\$HOME/Library/Application Support/com.cjmvpu.cghostty/Settings/settings.json_
+_\$HOME/Library/Application Support/com.cjmvpu.mistty/Settings/settings.json_
 
 : Application-managed settings. Use Settings (Cmd+,) to edit them; restart after
-saving. Debug builds use `com.cjmvpu.cghostty.debug` instead of `com.cjmvpu.cghostty`.
+saving. Debug builds use `com.cjmvpu.mistty.debug` instead of `com.cjmvpu.mistty`.
+Existing profiles in `com.cjmvpu.cghostty` (or its debug counterpart) remain
+in use until the new directory contains settings or a configuration file.
 
 _\$HOME/Library/Application Support/com.cjmvpu.cghostty/config.ghostty_
 
@@ -18,28 +20,15 @@ unchanged; subsequent launches use the application-managed settings.
 
 : Defaults to `xterm-ghostty`. Can be configured with the `term` configuration option.
 
-**CGHOSTTY_RESOURCES_DIR**
+**MISTTY_RESOURCES_DIR**
 
-: Where the cghostty resources can be found.
+: Directory containing Mistty resources. Also accepts the legacy `CGHOSTTY_RESOURCES_DIR`.
 
 **XDG_STATE_HOME**
 
 : Base directory for the SSH terminfo cache; defaults to `$HOME/.local/state`.
 This does not select a configuration directory.
 
-
-**CGHOSTTY_LOG**
-
-: The `CGHOSTTY_LOG` environment variable can be used to control which
-destinations receive logs. cghostty currently defines two destinations:
-
-: - `stderr` - logging to `stderr`.
-: - `macos` - logging to macOS's unified log.
-
-: Combine values with a comma to enable multiple destinations. Prefix a
-destination with `no-` to disable it. Enabling and disabling destinations
-can be done at the same time. Setting `CGHOSTTY_LOG` to `true` will enable all
-destinations. Setting `CGHOSTTY_LOG` to `false` will disable all destinations.
 
 # BUGS
 
@@ -52,4 +41,4 @@ Ghostty contributors <https://github.com/ghostty-org/ghostty/graphs/contributors
 
 # SEE ALSO
 
-**cghostty(5)**
+**mistty(5)**

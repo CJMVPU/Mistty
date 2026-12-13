@@ -1,4 +1,5 @@
 import AppKit
+import GhosttyKit
 import Observation
 import SwiftUI
 import Synchronization
@@ -13,6 +14,49 @@ import Testing
         #expect(config.snapshot.abnormalCommandExitRuntime == .milliseconds(milliseconds))
         try config.reload("abnormal-command-exit-runtime = 0")
         #expect(config.snapshot.abnormalCommandExitRuntime == .zero)
+    }
+
+    @Test func windowAppearanceUsesEffectiveBlurAndTypedDecoration() throws {
+        let config = try TemporaryConfig("background-blur = 1\nwindow-decoration = none")
+        #expect(config.errors.isEmpty)
+        #expect(config.snapshot.backgroundBlur == .radius(20))
+        #expect(!config.snapshot.windowDecorations)
+        try config.reload("background-blur = 0x01\nwindow-decoration = server")
+        #expect(config.snapshot.backgroundBlur == .radius(1))
+        #expect(config.snapshot.windowDecorations)
+        try config.reload("background-blur = 00\nwindow-decoration = F")
+        #expect(config.snapshot.backgroundBlur == .disabled)
+        #expect(!config.snapshot.windowDecorations)
+        try config.reload("background-blur = macos-glass-clear\nwindow-decoration = client")
+        #expect(config.snapshot.backgroundBlur.isGlassStyle)
+        #expect(config.snapshot.backgroundBlur.radius == nil)
+        #expect(config.snapshot.windowDecorations)
+        try config.reload("background-blur = macos-glass-regular\nbackground-blur = \nwindow-decoration = none\nwindow-decoration = ")
+        #expect(config.snapshot.backgroundBlur == .disabled)
+        #expect(config.snapshot.windowDecorations)
+    }
+
+    @Test func quickTerminalSizeMapsParsedAxesToScreenPoints() throws {
+        let defaults = QuickTerminalSize()
+        let landscape = CGSize(width: 1001, height: 715)
+        let portrait = CGSize(width: 715, height: 1001)
+        let square = CGSize(width: 900, height: 900)
+        #expect(defaults.calculate(position: .top, screenDimensions: landscape) == CGSize(width: 1001, height: 400))
+        #expect(defaults.calculate(position: .right, screenDimensions: landscape) == CGSize(width: 400, height: 715))
+        #expect(defaults.calculate(position: .center, screenDimensions: landscape) == CGSize(width: 800, height: 400))
+        #expect(defaults.calculate(position: .center, screenDimensions: portrait) == CGSize(width: 400, height: 800))
+        #expect(defaults.calculate(position: .center, screenDimensions: square) == CGSize(width: 800, height: 400))
+
+        let config = try TemporaryConfig("quick-terminal-size = 0x1.9p+5%,4__2px")
+        #expect(config.errors.isEmpty)
+        let size = config.snapshot.quickTerminalSize
+        for position in [QuickTerminalPosition.top, .bottom] {
+            #expect(size.calculate(position: position, screenDimensions: landscape) == CGSize(width: 42, height: 357.5))
+        }
+        for position in [QuickTerminalPosition.left, .right, .center] {
+            #expect(size.calculate(position: position, screenDimensions: landscape) == CGSize(width: 500.5, height: 42))
+        }
+        #expect(size.calculate(position: .center, screenDimensions: portrait) == CGSize(width: 42, height: 500.5))
     }
 
     @Test func snapshotOwnsStringsCommandsAndDiagnosticsAfterReloadAndRelease() async throws {
@@ -51,6 +95,16 @@ import Testing
         #expect(after.title == "Second generation")
         #expect(after.backgroundOpacity == 0.8)
         #expect(after.errors.isEmpty)
+    }
+
+    @Test func diagnosticBatchesPreserveEverySourceLineInOrder() throws {
+        let keys = (0..<67).map { "unrecognized-diagnostic-key-\($0)-end" }
+        let config = try TemporaryConfig(keys.map { "\($0) = true" }.joined(separator: "\n"))
+        let errors = config.snapshot.errors
+        #expect(errors.count == keys.count)
+        for (error, key) in zip(errors, keys) {
+            #expect(error.contains(key))
+        }
     }
 
     @Test func replacingConfigReleasesOldHandleEvenWhileSnapshotLives() throws {
@@ -104,10 +158,42 @@ import Testing
         #expect(unloaded.withCValue { _ in false } == nil)
     }
 
-    @Test func clonedConfigKeepsItsOwnHandleAndBindings() throws {
+    @Test func concurrentReadersKeepThePublishedConfigurationThroughReplacement() async throws {
+        var source = Ghostty.ConfigHandle.load(
+            data: Data("title = Published\nunknown-publication-key = true\n".utf8),
+            source: URL(fileURLWithPath: "/test/published")
+        )
+        let active = Ghostty.Config(handle: source)
+        weak let retired = source?.storage
+        let readers = try (0..<8).map { _ in
+            let storage = try #require(source?.storage)
+            return Task.detached { () -> Bool in
+                // The test holds the main actor until it has replaced and released the source.
+                await MainActor.run { #expect(active.title == "Replacement") }
+                return withExtendedLifetime(storage) {
+                    for _ in 0..<32 {
+                        let view = storage.display
+                        let metadata = storage.metadata
+                        guard metadata.count == 1, let title = view.title, String(cString: title) == "Published",
+                              String(cString: metadata.diagnostics.pointee.key) == "unknown-publication-key" else { return false }
+                    }
+                    return true
+                }
+            }
+        }
+        active.replace(with: try #require(Ghostty.ConfigHandle.load(
+            data: Data("title = Replacement\n".utf8), source: URL(fileURLWithPath: "/test/current")
+        )))
+        source = nil
+        for reader in readers { #expect(await reader.value) }
+        #expect(active.title == "Replacement")
+        #expect(retired == nil)
+    }
+
+    @Test func sharedConfigRetainsItsHandleAndBindings() throws {
         var source: TemporaryConfig? = try TemporaryConfig("title = Original\nkeybind = clear\nkeybind = cmd+k=new_window")
-        let clone = Ghostty.Config(clone: try #require(source?.config))
-        #expect(clone.config != source?.config)
+        let clone = try #require(source?.frozen())
+        #expect(clone.config == source?.config)
         try source?.reload("title = Replacement\nkeybind = clear\nkeybind = cmd+j=new_window")
         source = nil
         #expect(clone.snapshot.title == "Original")
@@ -169,6 +255,18 @@ import Testing
         #expect(snapshot.resizeOverlayDuration == 2000)
         #expect(snapshot.notifyOnCommandFinishAfter == .seconds(3))
         #expect(snapshot.undoTimeout == .seconds(4))
+    }
+
+    @Test func durationSnapshotRetainsMillisecondBoundsAndPrecision() throws {
+        let config = try TemporaryConfig("""
+        resize-overlay-duration = 1s750ms999us
+        notify-on-command-finish-after = 600y
+        undo-timeout = 1s0
+        """)
+        #expect(config.errors.isEmpty)
+        #expect(config.snapshot.resizeOverlayDuration == 1750)
+        #expect(config.snapshot.notifyOnCommandFinishAfter == .milliseconds(UInt32.max))
+        #expect(config.snapshot.undoTimeout == .zero)
     }
 
     @Test func replacementInvalidatesObservationOnceForTheWholeGeneration() throws {

@@ -1,3 +1,9 @@
+if (and (not (has-env MISTTY_CLAUDE_COMPATIBILITY)) (has-env CGHOSTTY_CLAUDE_COMPATIBILITY)) {
+  set E:MISTTY_CLAUDE_COMPATIBILITY = $E:CGHOSTTY_CLAUDE_COMPATIBILITY
+}
+if (and (not (has-env MISTTY_BIN_DIR)) (has-env CGHOSTTY_BIN_DIR)) {
+  set E:MISTTY_BIN_DIR = $E:CGHOSTTY_BIN_DIR
+}
 {
   use platform
   use str
@@ -78,10 +84,10 @@
 
   # SSH Integration
   #
-  # Wrap `ssh` with `cghostty +ssh` and translate the shell-integration
+  # Wrap `ssh` with `mistty +ssh` and translate the shell-integration
   # feature flags into command options.
   fn ssh-integration {|@args|
-    var ghostty = $E:CGHOSTTY_BIN_DIR/"cghostty"
+    var mistty = $E:MISTTY_BIN_DIR/"mistty"
     var flags = []
     if (not (has-value $features ssh-env)) {
       set flags = (conj $flags --forward-env=false)
@@ -89,7 +95,7 @@
     if (not (has-value $features ssh-terminfo)) {
       set flags = (conj $flags --terminfo=false)
     }
-    $cghostty +ssh $@flags -- $@args
+    $mistty +ssh $@flags -- $@args
   }
 
   defer {
@@ -111,9 +117,9 @@
     set edit:before-readline = (conj $edit:before-readline $beam~)
     set edit:after-readline  = (conj $edit:after-readline {|_| reset })
   }
-  if (and (has-value $features path) (has-env CGHOSTTY_BIN_DIR)) {
-    if (not (has-value $paths $E:CGHOSTTY_BIN_DIR)) {
-        set paths = [$@paths $E:CGHOSTTY_BIN_DIR]
+  if (and (has-value $features path) (has-env MISTTY_BIN_DIR)) {
+    if (not (has-value $paths $E:MISTTY_BIN_DIR)) {
+        set paths = [$@paths $E:MISTTY_BIN_DIR]
     }
   }
   if (and (has-value $features sudo) (not-eq "" $E:TERMINFO) (has-external sudo)) {
@@ -123,8 +129,8 @@
     edit:add-var ssh~ $ssh-integration~
   }
 
-  if (has-env CGHOSTTY_CLAUDE_COMPATIBILITY) {
-    if (eq $E:CGHOSTTY_CLAUDE_COMPATIBILITY 1) {
+  if (has-env MISTTY_CLAUDE_COMPATIBILITY) {
+    if (eq $E:MISTTY_CLAUDE_COMPATIBILITY 1) {
       fn claude-compatible {|@args|
         (external env) TERM_PROGRAM=ghostty TERM_PROGRAM_VERSION=1.2.0 claude $@args
       }

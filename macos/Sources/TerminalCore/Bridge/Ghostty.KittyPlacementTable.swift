@@ -1,0 +1,4 @@
+import GhosttyKit
+
+typealias KittyPlacementTable = ghostty_placement_table_s
+typealias KittyPlacementRecord = ghostty_placement_record_s

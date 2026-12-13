@@ -1,0 +1,22 @@
+[
+  [
+    "+styled --seed=1",
+    "ca1779b097e68a9dfc4424fd2cb1a72737446045f217eae525b268602a6aeb35"
+  ],
+  [
+    "+styled --seed=64 --weight-two=1 --weight-three=2 --weight-four=0.4 --style-rate=0.9 --osc8-rate=0.45 --grapheme-rate=0.13",
+    "5c301e25c9c3585ce0525993796db300b173a7a080aff53bedfde54d8bce67e4"
+  ],
+  [
+    "+utf8 --seed=42",
+    "e3035dfc7d4f1a09be37bf193355a8b8cf6e5cd66291df3fc02ddaf426ba8442"
+  ],
+  [
+    "+utf8 --seed=6 --invalid-rate=0.5",
+    "18de08006dcf79903a1b4a8286924827fbd87eaee57df03bfa2f54156dcfd88c"
+  ],
+  [
+    "+utf8 --seed=5 --ascii-printable-only=true --weight-two=0 --weight-three=0 --weight-four=0",
+    "58d828a93aab86bbbf72db4806e26076d9a0a5e9d7af52f86fab8806e347afce"
+  ]
+]

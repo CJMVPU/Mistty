@@ -361,7 +361,8 @@ import Testing
     }
 
     @Test func commandsFollowSurfaceOwnershipAfterMovingBetweenWindows() async throws {
-        let app = Ghostty.App(configPath: "/dev/null")
+        let config = try TemporaryConfig("confirm-close-surface = false")
+        let app = Ghostty.App(configPath: config.temporaryFile.path)
         let core = app
         let moving = Ghostty.SurfaceView(core, baseConfig: isolatedSurfaceConfiguration)
         let other = Ghostty.SurfaceView(core, baseConfig: isolatedSurfaceConfiguration)
@@ -376,7 +377,7 @@ import Testing
         // A stale controller cannot mutate the moved surface.
         source.closeSurface(moving, withConfirmation: false)
         #expect(destination.surfaceTree.contains(moving))
-        Ghostty.App.closeSurface(Unmanaged.passUnretained(try #require(moving.surfaceModel).callbackContext).toOpaque(), processAlive: false)
+        #expect(try binding("close_surface", on: moving))
         #expect(!destination.surfaceTree.contains(moving))
         #expect(destination.surfaceTree.contains(other))
         await drainMainQueue()

@@ -1,0 +1,4 @@
+import GhosttyKit
+
+typealias ActiveCursorStorage = ghostty_active_cursor_s
+typealias ActiveCursorAccess = ghostty_active_cursor_access_s

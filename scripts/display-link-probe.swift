@@ -41,7 +41,7 @@ import QuartzCore
         self.queue = queue
         window = NSWindow(contentRect: CGRect(x: 180, y: 180, width: 480, height: 240),
                           styleMask: [.titled, .closable], backing: .buffered, defer: false)
-        window.title = "cghostty display timing probe"
+        window.title = "mistty display timing probe"
         window.isReleasedWhenClosed = false
         window.isOpaque = args[3] == "opaque"
         window.backgroundColor = .clear

@@ -1,0 +1,7 @@
+set -l commands "@@ACTIONS@@"
+complete -c mistty -f
+complete -c mistty -s e -l help -f
+complete -c mistty -n "not __fish_seen_subcommand_from $commands" -l version -f
+@@FISH_CONFIG@@
+complete -c mistty -n "string match -q -- '+*' (commandline -pt)" -f -a "@@ACTIONS@@"
+@@FISH_ACTION_OPTIONS@@

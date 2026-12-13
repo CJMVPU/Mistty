@@ -2,7 +2,7 @@
 
 This project uses several fonts which fall under the SIL Open Font License (OFL-1.1):
 
-- LXGW WenKai Mono 1.522 Medium (OFL-1.1), fetched from the pinned official archive in `build.zig.zon`. Its license ships with the app.
+- LXGW WenKai Mono 1.522 Medium (OFL-1.1), fetched from the pinned official archive in `src/build/native-dependencies.json`. Its license ships with the app.
 - Code New Roman (OFL-1.1)
   - [© 2014 Sam Radian. All Rights Reserved.](https://github.com/chrissimpkins/codeface/blob/master/fonts/code-new-roman/license.txt)
 - Geist Mono (OFL-1.1)

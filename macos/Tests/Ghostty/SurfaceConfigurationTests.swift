@@ -5,31 +5,29 @@ import Testing
 
 @Suite(.serialized)
 @MainActor struct SurfaceConfigurationTests {
-    @Test func inheritedValuesRemainOwnedAfterCoreRelease() throws {
+    @Test func inheritedValuesRemainOwnedAfterCoreRelease() async throws {
         let app = Ghostty.App(configPath: "/dev/null")
         var base = Ghostty.SurfaceConfiguration()
         base.command = "/bin/cat"
         base.workingDirectory = FileManager.default.temporaryDirectory.path
         base.fontSize = 17
-        let view = Ghostty.SurfaceView(app, baseConfig: base)
-        let surface = try #require(view.surfaceModel)
-        for context in [GHOSTTY_SURFACE_CONTEXT_WINDOW, GHOSTTY_SURFACE_CONTEXT_TAB, GHOSTTY_SURFACE_CONTEXT_SPLIT] {
-            var raw = ghostty_surface_inherited_config(surface.unsafeCValue, context)
-            let copied = Ghostty.SurfaceConfiguration(from: raw)
-            ghostty_surface_inherited_config_free(surface.unsafeCValue, &raw)
-            #expect(raw.working_directory == nil)
-            // Releasing the emptied result again is harmless.
-            ghostty_surface_inherited_config_free(surface.unsafeCValue, &raw)
-            #expect(copied.workingDirectory == base.workingDirectory)
-            #expect(copied.fontSize == 17)
-            #expect(copied.context == context)
-            #expect(copied.command == nil && copied.environmentVariables.isEmpty)
-
-            // Exercise the production adapter's synchronous copy/defer path.
-            let inherited = Ghostty.SurfaceConfiguration(inheriting: surface.unsafeCValue, context: context)
-            #expect(inherited.workingDirectory == copied.workingDirectory)
-            #expect(inherited.fontSize == copied.fontSize)
-            #expect(inherited.context == copied.context)
+        var view: Ghostty.SurfaceView? = Ghostty.SurfaceView(app, baseConfig: base)
+        let configs = try [GHOSTTY_SURFACE_CONTEXT_WINDOW, GHOSTTY_SURFACE_CONTEXT_TAB, GHOSTTY_SURFACE_CONTEXT_SPLIT].map { context in
+            let surface = try #require(view?.surfaceModel)
+            return Ghostty.SurfaceConfiguration(inheriting: surface, context: context,
+                                                policy: app.config.snapshot.inheritance)
+        }
+        let source = Weak(view?.surfaceModel)
+        view = nil
+        try await NativeTestWait.until("source surface released", timeout: .seconds(3), polling: .milliseconds(10),
+                                      diagnostics: { "retained=\(source.value != nil)" }, {
+            source.value == nil
+        })
+        for (config, context) in zip(configs, [GHOSTTY_SURFACE_CONTEXT_WINDOW, GHOSTTY_SURFACE_CONTEXT_TAB, GHOSTTY_SURFACE_CONTEXT_SPLIT]) {
+            #expect(config.workingDirectory == base.workingDirectory)
+            #expect(config.fontSize == 17)
+            #expect(config.context == context)
+            #expect(config.command == nil && config.environmentVariables.isEmpty)
         }
     }
 
@@ -47,7 +45,7 @@ import Testing
         let view = Ghostty.SurfaceView(app, baseConfig: base)
         let surface = try #require(view.surfaceModel)
         for context in [GHOSTTY_SURFACE_CONTEXT_WINDOW, GHOSTTY_SURFACE_CONTEXT_TAB, GHOSTTY_SURFACE_CONTEXT_SPLIT] {
-            let inherited = Ghostty.SurfaceConfiguration(inheriting: surface.unsafeCValue, context: context)
+            let inherited = Ghostty.SurfaceConfiguration(inheriting: surface, context: context, policy: app.config.snapshot.inheritance)
             #expect(inherited.workingDirectory == nil)
             #expect(inherited.fontSize == 0)
             #expect(inherited.context == context)

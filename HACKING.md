@@ -1,99 +1,123 @@
-# cghostty 开发
+# Mistty 开发
 
 仅支持 macOS 27+、Apple Silicon，使用 Xcode 27+ 与 MSL 4.1。工具安装和首次构建见 README。
 
 ## 构建与验证
 
 ```sh
-# 默认同时更新 Zig 核心和 Swift 应用
-nu macos/build.nu
-# 仅更新内部框架与资源
-python3 scripts/build.py core
-# 核心已更新后单独编译 Swift
-nu macos/build.nu --skip-core
+# 默认同时准备第三方依赖和资源并构建 Swift 应用
+python3 scripts/build.py native
+# 仅生成 Xcode 需要的依赖和资源
+python3 scripts/build.py native --inputs-only
+# 校验并复用相同配置的原生构建输入
+python3 scripts/build.py native --skip-core
 # Swift 单元测试；自动跳过需要桌面交互的 UI 测试
-nu macos/build.nu --action test
+python3 scripts/build.py native --action test
 # 指定一个尚不存在的结果包路径，便于在 Xcode 中查看测试结果
-nu macos/build.nu --action test --result-bundle macos/build/TestResults.xcresult
+python3 scripts/build.py native --action test --result-bundle macos/build/TestResults.xcresult
 # 真实桌面 UI 回归；需要可交互的 macOS 会话
-nu macos/build.nu --action test --ui-tests --only-testing GhosttyUITests/GhosttyObservationUITests
-# 与 CI 一致的格式与版本检查
-zig fmt --check build.zig build.zig.zon src pkg
+python3 scripts/build.py native --action test --ui-tests --only-testing GhosttyUITests/GhosttyObservationUITests
+# 与 CI 一致的 Swift 格式检查
 swiftlint lint --strict --no-cache
 # Pure input/bridge/transaction tests; no app or window is launched.
 python3 scripts/check-native-contracts.py
 # 显式启用隐藏终端资源/线程探针；1...32 个 surface，普通测试默认不启用。
 python3 scripts/build.py native --action test --resource-probe-surfaces 8 \
   --only-testing GhosttyTests/RendererResourceProbeTests
-# Headless optimization probes; default core tests remain Debug.
-python3 scripts/build.py test -Doptimize=ReleaseFast -Dtest-optimize=ReleaseFast -Dtest-filter='optimization probe'
+# 原生终端回归和内存检查
+python3 scripts/build.py test-native
+python3 scripts/build.py test-native --sanitize --suite grid --suite images
 python3 scripts/check-versions.py
 python3 scripts/check-swift6.py
 # 工作流校验（brew install actionlint shellcheck；actionlint 会调用 PATH 上的 ShellCheck）
 actionlint
-# 核心回归测试
-python3 scripts/build.py test -Dtest-filter=config
-python3 scripts/build.py test -Dtest-filter=Command
-python3 scripts/build.py test -Dtest-filter=terminal.
-python3 scripts/build.py test -Dtest-filter=input -Dtest-filter=os. -Dtest-filter=termio -Dtest-filter=pty
+# 单独编译 TerminalCore，使用 AddressSanitizer 验证屏幕、历史页和 Unicode
+sh scripts/check-terminal-core.sh
+# 配置、快捷键和字体直接运行原生测试
+python3 scripts/build.py native --action test --only-testing GhosttyTests/ConfigTests,GhosttyTests/CoreTextFontCollectionTests
 # 验证构建入口拒绝其他平台、Intel Mac 和被移除的独立产物
 python3 scripts/check-scope.py
 # 只检查原生业务层与内部 C 桥接边界（范围检查也会运行）
 python3 scripts/check-bridge.py
 # 对实际发布包增加身份、arm64、资源、签名检查
-python3 scripts/check-scope.py --app macos/build/ReleaseLocal/cghostty.app
+python3 scripts/check-scope.py --app macos/build/ReleaseLocal/Mistty.app
 ```
 
-原生测试共享 `NSApp`、窗口与系统剪贴板，测试计划采用串行执行；桌面测试同样使用单一交互会话。
+原生测试共享 `NSApp` 和窗口。PTY 剪贴板回归使用私有粘贴板。测试计划串行执行，桌面测试使用单一交互会话。
 
-`--action test` 默认将应用、测试 runner 和 DerivedData 放到 `$TMPDIR/cghostty-tests-<checkout-hash>`，避免运行时读取文稿目录中的构建资源。`--build-dir /absolute/path` 可覆盖产物目录；测试配置及工作目录也使用非受保护路径。源码仍可留在文稿目录。Xcode 直接运行使用用户主目录作为工作目录；日常使用请运行安装到“应用程序”的发行版。终端命令主动读取文稿中的项目仍受 macOS 权限管理，若不希望授权，请将项目放在 `~/Developer` 等非受保护目录。
+`--action test` 默认将应用、测试 runner 和 DerivedData 放到 `$TMPDIR/mistty-tests-<checkout-hash>`，避免运行时读取文稿目录中的构建资源。`--build-dir /absolute/path` 可覆盖产物目录；测试配置及工作目录也使用非受保护路径。源码仍可留在文稿目录。Xcode 直接运行使用用户主目录作为工作目录；日常使用请运行安装到“应用程序”的发行版。终端命令主动读取文稿中的项目仍受 macOS 权限管理，若不希望授权，请将项目放在 `~/Developer` 等非受保护目录。
 
-原生核心输出为 `zig-out/lib/libghostty-internal.a`。Xcode 直接链接该静态库，通过 `include/module.modulemap` 导入 `GhosttyKit`；不再生成或消费 XCFramework。头文件直接来自 `include/`，无需再复制进包装产物。原生测试与应用使用同一个内部 C 模块。
+应用的构建、原生测试和打包只需要 Xcode、Metal 工具链和 Python 3。首次构建会下载六份依赖，并按 `src/build/native-dependencies.json` 校验 SHA-256。下载归档保存在 `.native-cache/`。Apple Clang 编译 PCRE2 和 Wuffs。Xcode 链接 `native-out/lib/libpcre2-wuffs.a` 中的 32 个第三方对象，使用 `include/module.modulemap` 中的私有布局，并将两份字体和 Unicode 表写入只读段。
 
-`zig build` 也可作为根入口，会调用同一个 `macos/build.nu`。日常应用开发直接使用 Nushell 脚本。核心安装步骤记录版本、优化模式、Zig／SDK、源码输入及归档摘要。`--skip-core` 会核对这些记录，缺少记录或任一项不匹配时拒绝复用；切换 Debug / ReleaseLocal 或修改核心后重新构建完整应用。仅修改 Swift 或 README／AGENTS 说明不影响核心复用；嵌入的 Markdown、字体、着色器等构建输入仍参与校验。
+Swift 生成器读取 `src/config/options.json`、`src/input/actions.json` 和 `src/cli/commands.json`，生成设置目录、帮助、命令定义和编辑器补全。构建时会核对配置项和快捷键动作与 Swift 定义一致。`--docs` 额外生成 HTML 和 man 手册，需要安装 Pandoc。
 
-Zig 改动使用 `zig fmt`；Swift 使用 `swiftlint lint --strict --fix`。完整核心测试为 `python3 scripts/build.py test`，通常优先运行相关模块过滤测试。终端压缩等子目录的测试约定继续适用。CI 的普通运行覆盖整个 `terminal.` 模块，发行标签运行完整核心测试。
+版本取自 `VERSION`。`native-out/.manifest` 记录工具链、SDK、版本、优化模式、手册选项、源码与全部产物的摘要。默认按需重建。`--skip-core` 只复用匹配的输入，遇到缺失或变化就退出。`python3 scripts/build.py core` 是 `native --inputs-only` 的兼容入口。
+
+Swift 改动使用 `swiftlint lint --strict --fix`。终端测试默认使用 Swift 优化编译。传入 `--sanitize` 启用 AddressSanitizer 和 `-Onone`。可重复使用 `--suite` 在一次编译中选择多组测试。
+
+应用端的 `BenchmarkTests.nativeTerminalStream` 在原生测试中默认运行。它先生成 1,200 行包含中文、组合字符和颜色的固定输入，经真实 PTY 读入，核对退出备用屏后的完整行序和内容。用 Instruments 分析这项测试时，耗时包含调度和轮询。独立回放工具直接编译生产 Swift 代码。`CGHOSTTY_REPLAY` 省去应用事件和窗口绑定。
+
+### 原生终端回归
+
+`python3 scripts/build.py test-native` 编译生产 Swift 代码并运行终端回归，无需 Zig 或窗口。可重复传入 `--suite` 组合选择 `grid`、`images`、`keyboard`、`launch`、`pty`、`editing`、`effects`、`clipboard`、`export`、`utf8`、`base64`、`osc`、`tmux`、`selection`、`search`、`links`、`accessibility` 和 `lz4`。测试程序放在 `macos/build/bin/terminal-tests`，不打入应用包。
+
+```sh
+python3 scripts/build.py test-native --sanitize
+python3 scripts/build.py test-native --suite osc --suite tmux
+python3 scripts/build.py test-native --suite editing --suite effects --suite clipboard --suite export
+python3 scripts/build.py test-native --suite search --suite links --suite accessibility
+GHOSTTY_LZ4_SLOW=1 python3 scripts/build.py test-native --suite lz4
+```
+
+新增用例放在 [终端回归目录](src/terminal/tests/README.md)。涉及剪贴板授权、窗口、PTY 或 GPU 的行为还需运行应用测试。
+
+### 原生终端回放与基准
+
+```sh
+python3 scripts/build.py bench
+python3 scripts/check-native-bench.py macos/build/bin/ghostty-bench
+macos/build/bin/ghostty-gen +styled --seed=64 --records=5000 --style-rate=0.5 --weight-three=1 > /tmp/styled.vt
+macos/build/bin/ghostty-bench +terminal-formatter --mode=report --pin-map=true --data=/tmp/styled.vt
+macos/build/bin/ghostty-bench +screen-clone --mode=hold-partial --data=/tmp/styled.vt
+```
+
+`bench` 默认使用 Swift `-O`。`--sanitize` 构建带 AddressSanitizer 的调试工具。`ghostty-gen` 支持 `+ascii`、`+utf8`、`+styled`、`+osc` 和 `+kitty`。`--records` 限制输出的块、行或指令数量，省略时持续输出。先生成数据，再用相同文件、尺寸和参数串行测量。中文和样式数据可用固定种子复现。`+screen-clone --iterations=N` 可缩短功能检查。`clone` 复制可见行所在的物理页，`render-locked` 计入实际加锁开销，`hold-*` 测量原生帧和图片捕获。迁移后的计时需要重新建立基线。
+
+`check-native-bench.py` 核对 19 份输入、两种列宽、三个区域和三种输出格式组成的 342 份旧版结果，覆盖行列数、字节数、内容及原始位置哈希。它也运行全部 13 条基准命令和 5 类生成器。固定参考值放在 `scripts/benchmark-fixtures`，日常运行无需旧可执行文件。
+
+用 `python3 scripts/build.py bench --prefix /tmp/mistty-before` 保存改动前的回放工具，再用同一条命令将候选工具输出到另一个目录。该构建目标生成 `bin/ghostty-bench` 和 `bin/ghostty-gen`。运行 `python3 scripts/check-terminal-replay.py /tmp/mistty-before/bin/ghostty-bench /tmp/mistty-after/bin/ghostty-bench` 默认回放宽字符与组合字符编辑、备用屏、主屏恢复和带样式与链接的长历史，共 48 项对照。命令末尾传入一个或多个 VT 文件路径时，只回放指定输入。工具按两种列宽分别对照活动屏、历史和全屏的纯文本、VT 输出及源坐标映射摘要，任一组合有差异都会列出并返回失败。PTY 回包、剪贴板授权等副作用由对应的集成测试覆盖。
 
 ## 构建缓存与磁盘占用
 
-`.zig-cache` 是可重新生成的编译缓存。源码、编译模式和测试过滤条件变化会生成不同的缓存产物，长期开发可能累积几十 GiB。它不是应用安装体积，也不是终端滚动历史。`zig-pkg` 是下载的依赖源码；`zig-out`、`macos/build` 和 `artifacts` 分别包含核心安装产物、应用/测试构建及发行包。
+应用、原生终端测试和基准工具使用同一把 `.cghostty-build.lock`，避免并发修改生成目录。构建进程退出后系统释放锁。依赖归档保存在 `.native-cache/`，校验过的生成文件位于 `native-out/`。
 
-日常核心构建与测试使用 `python3 scripts/build.py core/test`，原生应用继续使用 `nu macos/build.nu`。两者与手动缓存清理共用仓库根目录的 `.cghostty-build.lock`，锁覆盖清理及整个构建过程；同时启动会排队，进程退出后由系统释放锁，锁文件本身不删除。
-
-统一入口先核对固定 Zig 版本，以及实际库目录中的 `std/std.zig` 和 `compiler/build_runner.zig`，避免残缺工具链在编译中途才失败。可单独运行 `python3 scripts/check-toolchain.py`；修复方式为 `bash scripts/install-zig.sh`，再把输出的目录加入 `PATH`。原生 `clean` 不要求 Zig。
-
-开始构建前检查 `.zig-cache`；超过 8 GiB 且没有 Zig/Xcode 构建活动时清空编译缓存，下次核心构建会重新编译。依赖下载、应用、测试结果和发行包均保留。8 GiB 是构建前清理阈值，不是运行中的硬配额。直接运行原始 `zig build test` 不参与项目锁或自动维护；请优先使用统一入口。进程检查仍保守防护未通过入口启动的构建，但不能为不使用锁的外部命令提供原子互斥保证。
-
-```sh
-python3 scripts/build-cache.py                 # 只查看大小
-python3 scripts/build-cache.py --trim          # 超过 8 GiB 时清理
-python3 scripts/build-cache.py --trim --max-gib 4
-python3 scripts/build-cache.py --clear         # 不论大小清空编译缓存
-```
-
-不要在清理期间另行启动构建。脚本发现构建进程、无法读取进程列表、缓存是符号链接或包含 Git 跟踪文件时不会删除。执行环境禁止读取进程列表时，在正常终端运行维护命令。
-
-应用构建默认复用 `macos/build`，原生测试默认复用 `$TMPDIR/cghostty-tests-<checkout-hash>`。日常验证沿用这些固定目录，不要为每次修改另建 `*-build` 或 `*-v2` 目录。只有需要同时保留修改前后两个版本作比较时才指定不同的 `--build-dir`，比较结束后删除这些独立构建目录。
+应用构建默认复用 `macos/build`，原生测试默认复用 `$TMPDIR/mistty-tests-<checkout-hash>`。日常验证沿用这些固定目录，不要为每次修改另建 `*-build` 或 `*-v2` 目录。只有需要同时保留修改前后两个版本作比较时才指定不同的 `--build-dir`，比较结束后删除这些独立构建目录。
 
 未指定结果包或自定义构建目录时，原生测试把结果存入测试构建目录的 `ManagedTestResults`。构建入口在项目锁内提取摘要，并保留最近 1 次成功、2 次失败的结果包，结果包总量不超过 512 MiB；超大结果也可能删除，但保留最近 20 份小型 JSON 摘要。中断后的不完整结果视为失败。清理只识别此入口生成的命名，不跟随符号链接。
 
 显式指定的 `--result-bundle` 和自定义 `--build-dir` 由调用者管理，不参与自动保留策略。指定的结果包路径必须尚不存在，Xcode 不会覆盖旧结果包。重复验证应在确认上一轮测试已结束、摘要已记录后，清理上一轮结果包及导出附件，再复用同一路径。旧的 `DerivedData/Logs/Test` 结果不自动迁移或删除；导出的截图也需要单独管理。
 
-`scripts/build-cache.py` 只管理当前仓库的 `.zig-cache`，不会自动清理自定义构建目录、`.xcresult`、截图或 `/private/tmp/cghostty-*`。临时目录中的产物也需要在任务结束时清理；不能假定系统会及时回收它们。清理必须先核对具体路径，保留工具、源码备份和仍在使用的文件，不能直接通配删除所有同名前缀内容。
-
 清理后同时检查目录大小和卷的实际可用空间。打开文件的进程（包括共享项目目录的虚拟机）可能继续占用已经删除的缓存；此时目录变小并不等于磁盘空间已释放。用 `lsof +L1` 查明持有者，待相关任务结束、进程关闭文件后再核实空闲空间，不要自动终止应用或虚拟机。
 
-CI 只缓存 `zig-pkg`，键由工具链和依赖清单决定；不再缓存 `.zig-cache` 或整个全局 Zig 编译缓存，也不按提交 SHA 新建缓存。不使用旧键的回退恢复，以免重新带入已经删除的依赖。GitHub 中已有的旧缓存不受这次本地清理影响；本改动停止继续创建这种大缓存。
+原生应用和终端测试任务只缓存 `.native-cache/*.tar.gz`，键由依赖清单决定。
 
 ## 工具链与依赖
 
-Zig 安装版本和 Apple Silicon 归档 SHA-256 集中在 `scripts/zig-toolchain.json`；安装脚本和 CI 读取同一份记录。更新工具链时同步 `build.zig.zon` 的 `minimum_zig_version`。`scripts/check-versions.py` 检查两者一致，并检查 simdutf 内置源码与其包清单的版本一致。
+C 依赖版本表直接从 `src/build/native-dependencies.json` 生成，见 `pkg/README.md`。更新依赖及生成文件后运行 `python3 scripts/check-versions.py --update-docs`，再运行默认检查。检查同时核对版本与源码归档 URL；默认模式只读，表格过期时给出更新命令。Wuffs 按源码提交快照记录，维护状态和生成说明保留为人工维护的正文。
 
-C/C++ 依赖版本表直接从 `pkg/*/build.zig.zon` 生成，见 `pkg/README.md`。更新依赖及生成文件后运行 `python3 scripts/check-versions.py --update-docs`，再运行默认检查。检查同时核对版本与源码归档 URL；默认模式只读，表格过期时给出更新命令。Wuffs 按源码提交快照记录，维护状态和生成说明保留为人工维护的正文。
-
-链接与路径识别使用 PCRE2，渲染高亮和点击定位共用 UTF-8 匹配及资源预算。修改匹配行为时运行 `(cd pkg/pcre2 && zig build test)`，并定向测试 `url regex`、`StringMap`、`renderCellMap`；tmux 控制消息由字节字段解析器处理，对应 `tmux` 过滤测试。封装和升级说明见 `pkg/pcre2/README.md`。
+链接与路径识别使用 PCRE2，渲染高亮和点击定位共用 UTF-8 匹配及资源预算。修改匹配行为时运行 `python3 scripts/build.py test-native --suite links`，核对 URL 与路径、Unicode 字节位置、命中缓存和高亮范围；tmux 控制消息由字节字段解析器处理，对应 `python3 scripts/build.py test-native --suite tmux`。封装和升级说明见 `pkg/pcre2/README.md`。
 
 原生界面直接使用 macOS 27 基线可用的 API，不再保留旧系统 Backport 或 Ventura 标签栏资源。`SelectionTextField` 仅负责搜索模型的字符串选区与 SwiftUI `TextSelection` 之间的绑定转换。
+
+### TerminalCore 独立验证
+
+`scripts/check-terminal-core.sh` 只需要 Xcode 工具链和锁定版本的 Wuffs 源码与 Unicode 数据。默认查找已下载的源码。也可显式传入两个路径。
+
+```sh
+sh scripts/check-terminal-core.sh /path/to/wuffs-v0.4.c /path/to/ucd
+```
+
+验证脚本在临时目录里编译 Swift 生成器、Unicode 常量、Wuffs 和 TerminalCore 的全部 Swift 源文件。测试程序让宿主回调保持为空，校验字符宽度和字素边界，并循环执行光标所在页扩容、超链接、主备屏切换、缩放、重置及释放。通过 `-Demit-unicode-table-gen` 导出的 `props-unigen` 现在使用 `props-unigen /path/to/ucd` 生成同一份 Unicode 常量表。升级依赖时，先检查 Wuffs 源码摘要、全量字符属性、字素边界和字体使用的 Emoji 区间，再同步更新脚本里的摘要。应用集成仍需运行 Xcode 测试和链接审计。
 
 ## Swift 6 并发约定
 
@@ -108,21 +132,21 @@ C/C++ 依赖版本表直接从 `pkg/*/build.zig.zon` 生成，见 `pkg/README.md
 
 ## 内部名称
 
-Xcode scheme 和 Swift 模块仍为 `Ghostty`，C 桥接模块为 `GhosttyKit`。这些名称不是独立发布产品。不要仅为拼写一致重命名终端协议、TERM、转义序列或所有 C 符号。新增用户界面、资源路径、配置、发布链接使用 cghostty 身份。
+Xcode scheme 和 Swift 模块仍为 `Ghostty`，C 桥接模块为 `GhosttyKit`。这些名称不是独立发布产品。不要仅为拼写一致重命名终端协议、TERM、转义序列或所有 C 符号。新增用户界面、资源路径、配置、发布链接使用 Mistty 身份。
 
 ## 手动运行验证
 
 使用应用的绝对路径启动，避免命中另外安装的 Ghostty。验证终端可执行命令、UTF-8 输出、分屏、标签页，以及修改配置后重启应用生效。AppleScript 必须继续受 `macos-applescript` 设置保护。
 
-独立测试配置在 Debug 下可通过 `CGHOSTTY_CONFIG_PATH` 指定；该文件仅作为首次迁移种子，内部设置隔离在其同级 `.settings-state-<文件名>` 目录。重启测试需要通过设置 UI 保存，不能继续修改已迁移的旧文件。ReleaseLocal 使用 `--config-default-files=false --config-file=/absolute/path/test.ghostty` 启动可执行文件。Release 不读取这个 Debug 专用环境变量，不要把个人 shell 的标题更新误判为隔离故障。
+独立测试配置在 Debug 下可通过 `MISTTY_CONFIG_PATH` 指定；该文件仅作为首次迁移种子，内部设置隔离在其同级 `.settings-state-<文件名>` 目录。重启测试需要通过设置 UI 保存，不能继续修改已迁移的旧文件。ReleaseLocal 使用 `--config-default-files=false --config-file=/absolute/path/test.ghostty` 启动可执行文件。Release 不读取这个 Debug 专用环境变量，不要把个人 shell 的标题更新误判为隔离故障。
 
 ## 构建服务
 
-内部核心只构建 arm64 静态库，由 Xcode 直接链接，没有 XCFramework 包装、Universal 目标选择、独立 pkg-config 安装或静态库 dSYM 分支。版本直接来自 `build.zig.zon` 或显式 `--version`，不依赖 Git 探测。归档规范化与 libSystem 符号处理仍是当前 Zig/Xcode 链接所需步骤。
+构建脚本准备 arm64 第三方静态库、命令目录、Unicode 数据、字体和应用资源。版本来自 `VERSION` 或显式 `--version`。
 
-命令面板使用 `macos/Sources/Ghostty/CommandPalette.xcstrings`，支持英文、简体中文、繁体中文和日文，随 macOS 应用语言选择译文。新增内置命令时同步标题、说明和三套译文，运行 `python3 scripts/check-localizations.py` 检查覆盖。自定义命令文本及动作标识不参与翻译。原有译者署名见 `docs/TRANSLATORS.md`；其他语言可从 Git 历史查询。构建无需 gettext。
+命令面板使用 `macos/Sources/App/Features/Command Palette/CommandPalette.xcstrings`，支持英文、简体中文、繁体中文和日文，随 macOS 应用语言选择译文。新增内置命令时同步标题、说明和三套译文，运行 `python3 scripts/check-localizations.py` 检查覆盖。自定义命令文本及动作标识不参与翻译。原有译者署名见 `docs/TRANSLATORS.md`；其他语言可从 Git 历史查询。构建无需 gettext。
 
-默认文楷 Medium 使用 `@embedFile` 编入核心，由 CoreText 直接从内存加载，不依赖应用 Resources 中的 TTF 文件。字体测试校验嵌入数据的 SHA-256，并覆盖中文、合成粗体与斜体。OFL 许可仍随应用分发。终端字体统一使用 CoreText。Inspector 及 Dear ImGui、FreeType、libpng、独立 zlib 依赖已移除；常规日志和自动化测试保留。PNG 解码使用 Wuffs，Kitty 压缩图片解压使用 Zig 标准库。
+默认文楷 Medium 使用 `@embedFile` 编入核心，由 CoreText 直接从内存加载，不依赖应用 Resources 中的 TTF 文件。字体测试校验嵌入数据的 SHA-256，并覆盖中文、合成粗体与斜体。OFL 许可仍随应用分发。终端字体统一使用 CoreText。Inspector 及 Dear ImGui、FreeType、libpng、独立 zlib 依赖已移除；常规日志和自动化测试保留。Kitty 图像的 PNG 解码与 zlib 解压均由 Swift 直接调用 Wuffs。
 
 Inspector 菜单、命令面板入口和默认 `super+alt+i` 绑定已移除。旧配置里的 `inspector:toggle/show/hide` 动作会报无效动作，应删除对应绑定；其他快捷键和配置继续生效。
 
@@ -132,12 +156,16 @@ Metal 编译通过 `xcrun --toolchain Metal` 调用安装的工具链。缺失�
 
 ## Surface 渲染会话回归
 
-`zig build test -Dtest-filter=Session -Dtest-filter=renderer -Dtest-filter=termio`
-验证线程创建失败、启动后停止/join、重复停止、禁止重复启动，以及未启动时
-队列中配置、搜索结果和连续字体切换引用的回收。`RenderSession` 拥有稳定地址，
-将资源创建、线程启动、停止和最终释放分开；Surface 负责先停止搜索/IO 生产者，
-再停止渲染，之后才释放终端和共享状态。`IOSession` 同样拥有固定地址和明确的
-未初始化、就绪、运行、停止阶段；进程环境、解析器、消息队列和 IO 线程由它统一释放。
+`python3 scripts/build.py test-native --suite keyboard --suite launch --suite pty --suite effects`
+覆盖按键和鼠标编码、环境变量与 Shell 集成、启动输入顺序、真实 PTY 背压及终端应答。
+加上 `--sanitize` 可在 AddressSanitizer 下复查。独立测量写入资源时，停止其他构建和基准，
+运行 `python3 scripts/benchmark-pty-write.py after --out /tmp/mistty-pty-after`，使用尚不存在的输出目录。
+
+原生 `SessionWorkerTests` 和 `TerminalRenderWorkerTests` 验证启动失败后的重试、并发关闭、故障传递和定时任务。
+Swift `SessionGrid` 持有网格、互斥锁和渲染队列。关闭时先封闭队列，唤醒等待空位的
+生产者，停止搜索，再等待会话和渲染线程退出。随后释放场景、选区锚点和网格。
+原生 `SessionMailboxTests`、`PaneUpdateCycleTests` 和 `SurfaceLifecycleTests`
+覆盖锁交接、历史压缩复查、回调清空和队列背压下的关闭。
 
 原生 `renderSessionReleasesAfterQueuedFontAndDisplayChanges` 验证连续字体、尺寸、
 可见性与焦点切换后立即释放。桌面 `GhosttyCursorMotionUITests` 和
@@ -145,10 +173,16 @@ Metal 编译通过 `xcrun --toolchain Metal` 调用安装的工具链。缺失�
 
 ## Surface 搜索会话回归
 
-`zig build test -Dtest-filter=SearchSession -Dtest-filter=terminal.search`
-检查搜索会话初始化、分配失败回收、查询字节与结果快照的所有权，以及既有搜索算法。
-`SearchSession` 独立管理搜索线程，`Surface` 只协调开始、清空、结束和导航；
-工作线程先停止并 join，再释放终端和结果队列所依赖的对象。
+`python3 scripts/build.py test-native --suite search` 检查请求合并与顺序、分配失败恢复、
+压缩历史、跨页匹配、窗口重排、前后台切换和关闭时清空高亮。
+应用和回放共用 SessionSearch 管理查询、刷新与退出，
+TerminalSearchIndex 负责页面缓存、选中项定位与跨屏幕状态。先解除变更订阅，
+再等待搜索队列退出，最后释放网格和场景。独立验证脚本还检查跨页重叠匹配、
+渲染坐标、选择及重置后的锚点释放。
+
+原生 searchTracksHistoryReflowAndAlternateScreen 检查 600 行中英文历史、
+反向定位、首尾循环、窗口缩放、备用屏幕及多行搜索。
+searchRefreshesFromPTYChangesAndAfterVisibilityRestoration 覆盖快速替换和隐藏后的刷新。
 
 原生 `activeSearchReleasesWithSurfaceAfterReplacingLongQueries` 检查长查询替换、
 清空重启和活动搜索随最终 Surface 释放。桌面
@@ -157,15 +191,16 @@ Metal 编译通过 `xcrun --toolchain Metal` 调用安装的工具链。缺失�
 
 ## 渲染与光标回归
 
-`zig build test -Dtest-filter=FrameScheduler` 验证独立帧调度策略：空闲停帧、
-光标与 Kitty 动画竞争、绝对截止时间、过期帧、持续输入不推迟已有唤醒、
-同期限更新优先和隐藏取消。计时器、DisplayLink
-启停及锁仍由原渲染对象管理，不由策略模块创建。
+`nu macos/build.nu --action test` 中的 `TerminalFrameSchedulerTests` 覆盖光标闪烁、
+Kitty 动画的绝对截止时间、持续输入不推迟已有唤醒、隐藏取消与停止后的回调。
+Swift Renderer 为每个 surface 管理计时器，窗口合成器负责 DisplayLink。
 
-`zig build test -Dtest-filter=renderer -Dtest-filter=config -Dtest-filter=Metrics -Dtest-filter="full height cursor sprites"`
-覆盖八方向逐帧尺寸边界、整体等比例放大 12%、单格持续输入、快速改向、
-隐藏/显示、Vim 形状切换及默认 3 像素笔画。`CursorMotion` 集中失效与活动状态；
-`SmoothCursor` 维护主体、已提交绘制帧的位置历史和形变包络。
+原生测试中的 `TerminalCursorSolverTests`、`TerminalCursorTrailTests` 和
+`TerminalCursorMotionTests` 覆盖八方向运动、12% 形变、单格持续输入、改向、
+隐藏与恢复、Vim 形状切换，以及帧提交、取消和失效后的历史。
+`macos/Sources/Renderer/Bridge/Ghostty.GlyphAtlas.swift` 中的 `rasterizeGridSprite` 负责分派字形。
+`TerminalDecoration.swift` 定义光标和文字装饰使用的私有码点。矩形使用灰度遮罩，点状和波浪下划线使用路径栅格化。
+修改后运行 `TerminalGlyphGeometryTests` 和 `TerminalGlyphOffscreenTests` 核对字形覆盖、光标绘制行和离屏栅格化。
 长距离从静止逐渐加速，单格输入保持快速响应，主体最长 160ms。
 连续搜索重定向同时考虑目标间距与主体剩余距离，避免把未完成的长跳压入单格时长。
 尾部使用最近 40ms 的历史位置，最多保留 32 个记录；不设像素长度上限。
@@ -174,7 +209,7 @@ Metal 编译通过 `xcrun --toolchain Metal` 调用安装的工具链。缺失�
 连续输入覆盖 8、16、33、60、100ms 间隔；每段检查整个时间序列，
 而非只检查重定向时的位置连续或某一帧前沿更宽。
 
-`nu macos/build.nu --action test --ui-tests --only-testing GhosttyUITests/GhosttyCursorMotionUITests`
+`python3 scripts/build.py native --action test --ui-tests --only-testing GhosttyUITests/GhosttyCursorMotionUITests`
 使用 16pt 字体和单格 PTY 移动，分别启用和关闭垂直同步。
 两组分别使用较大留白和零留白，防止屏幕坐标重复投影裁切光标。
 检查左右上下、斜向及最小化恢复后的连续帧。
@@ -198,10 +233,10 @@ Metal 编译通过 `xcrun --toolchain Metal` 调用安装的工具链。缺失�
 普通构建只编译 CAMetalDisplayLink。帧时钟实验须显式使用 ReleaseLocal 编译条件：
 
 ```sh
-nu macos/build.nu --configuration ReleaseLocal --clock-experiment metal \
-  --build-dir /private/tmp/cghostty-clock-build
+python3 scripts/build.py native --configuration ReleaseLocal --clock-experiment metal \
+  --build-dir /private/tmp/mistty-clock-build
 python3 scripts/run-window-clock-experiment.py \
-  /private/tmp/cghostty-clock-build/ReleaseLocal/cghostty.app \
+  /private/tmp/mistty-clock-build/ReleaseLocal/Mistty.app \
   /private/tmp/clock-metal-run1 --samples 200 --drawables 3
 python3 scripts/summarize-window-clock-experiment.py /private/tmp/clock-metal-run1
 ```
@@ -227,7 +262,7 @@ python3 scripts/summarize-window-clock-experiment.py /private/tmp/clock-metal-ru
 使用相同的 ReleaseLocal 配置运行优化前后负载：
 
 ```sh
-nu macos/build.nu --configuration ReleaseLocal --action test --ui-tests \
+python3 scripts/build.py native --configuration ReleaseLocal --action test --ui-tests \
   --only-testing GhosttyUITests/GhosttyRendererPerformanceUITests \
   --result-bundle /private/tmp/renderer-perf.xcresult
 xcrun xcresulttool export attachments \
@@ -243,9 +278,9 @@ python3 scripts/summarize-render-trace.py /private/tmp/renderer-perf-attachments
 Metal GPU 执行时间、帧间隔、复制字节、尾部段数和动画定时器唤醒。
 诊断开销也在结果中，单次 GPU/CPU 波动不能用于承诺耗电或全面提速。
 配置 `render-trace = true` 启用记录，默认 `false`。
-`render-trace-directory` 指定绝对输出目录（默认 `/tmp/cghostty-render-trace`，自动创建）。
+`render-trace-directory` 指定绝对输出目录（默认 `/tmp/mistty-render-trace`，自动创建）。
 只设置目录不会开启记录；旧的 `CGHOSTTY_RENDER_TRACE` 环境变量不再启用记录。
-修改后重启 cghostty 生效。
+修改后重启 Mistty 生效。
 关闭时不创建日志线程或缓冲区，也不采集新增时间戳。开启时，每个 surface
 使用有界的 256 条内存缓冲和一个 utility 优先级写入线程，累计 64 条后批量写盘；
 退出时刷新剩余记录。刷新回调、GPU 完成回调和绘制线程只尝试写入缓冲，
@@ -263,10 +298,10 @@ Metal GPU 执行时间、帧间隔、复制字节、尾部段数和动画定时�
 手工排查时可直接启动指定构建并汇总本地目录，无需导出 xcresult：
 
 ```sh
-./macos/build/ReleaseLocal/cghostty.app/Contents/MacOS/cghostty \
-  --render-trace=true --render-trace-directory=/private/tmp/cghostty-render-trace
+./macos/build/ReleaseLocal/Mistty.app/Contents/MacOS/mistty \
+  --render-trace=true --render-trace-directory=/private/tmp/mistty-render-trace
 # 退出这个诊断实例后，最后一个不足 64 条的批次也会写入。
-python3 scripts/summarize-render-trace.py /private/tmp/cghostty-render-trace
+python3 scripts/summarize-render-trace.py /private/tmp/mistty-render-trace
 ```
 
 帧提交使用一个主线程待处理任务和最新帧邮箱。序号在 GPU 提交前分配，
@@ -285,9 +320,9 @@ CI 使用 GitHub `xcode-27` arm64 预览镜像，并在运行测试前验证系�
 其余原生测试照常执行。CI 摘要列出失败断言和跳过项；跳过 GPU 测试不代表渲染验证通过，
 发布前应在具备 Metal 4 的 Apple Silicon Mac 上完成原生回归。
 
-CI 在构建前检查 Zig 格式、严格 SwiftLint、版本记录和工作流语法。`.github/actionlint.yaml` 补充校验器尚未内置的 `xcode-27` 官方预览标签，不改变 runner 的选择方式。日志与指定的 `.xcresult` 结果包以 `cghostty-ci-diagnostics` 产物保存 14 天，失败时也尝试上传；打包 ZIP 和校验文件仍使用独立的 `cghostty-macos-arm64` 产物。Action 的实际提交由 `.github/workflows/actions.lock` 固定，缓存键包含 SDK 构建号和工具链记录。
+原生 CI 检查严格 SwiftLint、版本记录和工作流语法。独立的 terminal 任务运行原生内存检查与优化构建对照测试。打标签发布需要两个任务都通过。`.github/actionlint.yaml` 补充校验器尚未内置的 `xcode-27` 官方预览标签，不改变 runner 的选择方式。日志与指定的 `.xcresult` 结果包以 `mistty-ci-diagnostics` 产物保存 14 天，失败时也尝试上传；打包 ZIP 和校验文件仍使用独立的 `mistty-macos-arm64` 产物。Action 的实际提交由 `.github/workflows/actions.lock` 固定，缓存键包含 SDK 构建号和工具链记录。
 
-工具安装后，`scripts/record-build-environment.py` 记录 macOS、架构、Xcode、SDK、Swift、Metal、Zig、Nushell、SwiftLint、actionlint 和 Python 的实际版本。报告写入 `macos/build/ci-logs/environment.md`，同时显示在 Actions 运行摘要中，并随诊断产物上传。工具安装失败时也尝试记录，缺失或失败的命令标记为 `Unavailable`；报告本身不替代构建检查。Homebrew 工具随安装时可用版本变化，环境记录用于定位差异，不代表整个构建环境已完全固定。仅记录选定的公开 runner 元数据，不导出完整环境变量。
+工具安装后，`scripts/record-build-environment.py` 记录 macOS、架构、Xcode、SDK、Swift、Metal、Clang、Nushell、SwiftLint、actionlint 和 Python 的实际版本。报告写入 `macos/build/ci-logs/environment.md`，同时显示在 Actions 运行摘要中，并随诊断产物上传。工具安装失败时也尝试记录，缺失或失败的命令标记为 `Unavailable`；报告本身不替代构建检查。Homebrew 工具随安装时可用版本变化，环境记录用于定位差异，不代表整个构建环境已完全固定。仅记录选定的公开 runner 元数据，不导出完整环境变量。
 
 本地可运行 `python3 scripts/record-build-environment.py` 查看相同格式的报告。
 
@@ -321,7 +356,7 @@ CI 在 checkout 后、安装编译工具和运行测试前执行在线检查，�
 [UI_ARCHITECTURE.md](UI_ARCHITECTURE.md)。SwiftUI 内容读取
 Observation 模型；窗口由 `TerminalWindowState` 保存共享显示状态，终端区域由
 `Ghostty.SurfaceState` 保存显示状态。AppKit 控制器负责窗口、焦点、关闭与恢复，
-原生 SurfaceView 负责输入，由 SurfaceLifecycle 持有核心句柄。UI 重建不能重建终端会话。
+原生 SurfaceView 负责输入，由 TerminalSession 持有核心句柄。UI 重建不能重建终端会话。
 生命周期区分暂时脱离窗口和最终释放：移动、关闭后的撤销保留会话；脱离时撤销本地事件监听、焦点及可见状态，
 附着时刷新显示器与可见状态，最终释放才取消视图任务和释放句柄。旧滚动容器只能操作仍属于自己的原生视图。
 核心 userdata 指向句柄持有的 SurfaceCallbackContext，内部弱引用视图，迟到回调必须处理视图已释放的情况。
@@ -340,7 +375,10 @@ Observation 模型；窗口由 `TerminalWindowState` 保存共享显示状态，
 只有用户配置驱动的动作保留 `perform(action:)` 字符串入口。键盘与鼠标按钮调用必须保留核心的消费结果。
 文本读取返回已复制的 Swift 值，C 文本和字体所有权在桥接内处理。
 `Ghostty.App` 管理 App 资源，`Ghostty.App+Callbacks.swift` 负责反向回调转换，
-剪贴板的核心请求状态由一次性 `Surface.ClipboardReadRequest` 管理。
+OSC 52 和 OSC 5522 经 Swift 会话队列提交。`KittyClipboardStream` 独占未完成的写入，
+提交后交给 App 处理系统剪贴板。`ClipboardConfirmationRequest` 只允许一次确认或取消，
+确认时重新检查当前权限，并使用原预览快照。终端硬重置使旧 Kitty 授权和待确认请求失效。
+用户粘贴经 `Surface.pasteClipboard` 生成单条 PTY 写入，模式 5522 下只读取类型列表。
 `scripts/check-bridge.py` 随范围检查执行，防止 UI 再引入 C ABI 依赖。
 配置分为 `Ghostty.ConfigHandle`（分配/加载/克隆/诊断/释放）和 `Ghostty.ConfigSnapshot`
 （47 项原生设置、六项窗口字段及加载/诊断状态的不可变副本）。`Ghostty.Config` 一次替换一整代
@@ -350,16 +388,13 @@ Observation 模型；窗口由 `TerminalWindowState` 保存共享显示状态，
 只读保持同步，其他显示状态保留原有主队列更新顺序，不再借助通知字典中转。
 快照读取器集中处理普通值和字符串复制，显式区分未加载配置与读取失败时的默认值。
 增加原生设置时，把转换放进快照解码并补齐热重载/所有权验证，不在 UI 或 Config facade 追加 C 查询。
-将需要读取的配置加入 `src/configgen.zig` 的 `native_keys`，运行 `zig build update-config-bridge`。
-`Ghostty.ConfigSchema.swift` 的 53 个键由 Zig 字段与 `c_get.CValue` 自动生成；不要手改生成文件或另写字符串键。
-读取使用 `ConfigSchema.<key>.read(from:into:)`，接收变量的类型必须匹配；可选数值以读取结果判断缺失，
-不能把 Swift Optional 当作 C 整数的存储。显示枚举、默认值和字符串复制仍在快照解码器维护。
-`zig build check-config-bridge` 只校验，不改文件；核心构建/测试、`--skip-core` 原生构建和范围检查都会执行。
-修改字段类型或桥接规则时，运行配置 Zig 定向测试、`ConfigSnapshotTests` 和 `GhosttyConfigSnapshotUITests`。
-快捷键查询继续使用同代句柄，解析和配置优先级由 Zig 负责。
+原生界面读取 Swift 配置快照。新增字段时更新 NativeOptions 的声明和默认值，核对序列化、设置目录和 `src/config/options.json`。
+可选位置和颜色有显式存在标记。命令面板和 App Intents 共用 Swift 固定命令表。
+修改字段类型或桥接规则时，运行`ConfigTests`、`ConfigSnapshotTests` 和 `GhosttyConfigSnapshotUITests`。
+快捷键查询、动作参数解析、菜单反查和配置优先级由 App 模块负责。
 设置编辑器使用独立草稿句柄，绝不修改 App/Surface 正在使用的配置。`SettingsStore` 原子保存应用内部 JSON，
 以文件锁和 revision 拒绝过期草稿，成功记录同时保留上次有效输入。首次迁移复制主文件及引用内容，
-用核心逐项比较迁移前后的设置；旧文件保持原样，此后不参与加载。`src/config/settings.zig` 统一解析内部输入，
+用核心逐项比较迁移前后的设置；旧文件保持原样，此后不参与加载。`SettingsDocumentReader` 统一解析内部输入，
 原生应用和 CLI 使用同一份记录。字段默认值、枚举及重复项类型由核心生成，界面只管理编辑状态和显示。
 `Ghostty.SettingsBridge` 封装设置目录和嵌入字体的 C 接口；`ConfigHandle` 持有草稿解析结果。
 固定设置字体通过 CoreText 使用同一份嵌入字体，开启字体平滑加厚、强度固定 255；不查询终端字体设置。
@@ -389,8 +424,8 @@ Swift Testing 的单个方法标识应保留 `()`。测试入口检查 xcresult 
 
 ## 应用图标
 
-应用固定使用 `images/cghostty.icon` 中的 Icon Composer 图标；设计说明和导出图位于
-`images/cghostty-icon-v4`，应用内静态展示使用 `AppIconImage.imageset`。
+应用固定使用 `images/Mistty.icon` 中的 Icon Composer 图标；设计说明和导出图位于
+`images/Mistty-icon-v4`，应用内静态展示使用 `AppIconImage.imageset`。
 不再提供运行时图标切换、自定义图层配色或 Dock 图标插件。
 旧配置中的 `macos-icon`、`macos-custom-icon`、`macos-icon-frame`、
 `macos-icon-ghost-color`、`macos-icon-screen-color` 已不支持；仍保留这些字段的用户配置

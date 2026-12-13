@@ -1,0 +1,7 @@
+import GhosttyKit
+
+typealias KittyPlayback = ghostty_kitty_playback_s
+typealias KittyExtraFrames = ghostty_kitty_frame_gaps_s
+typealias KittyFrameControl = ghostty_kitty_frame_control_s
+typealias KittyFrameComposition = ghostty_kitty_frame_composition_s
+typealias KittyFrameReply = ghostty_kitty_frame_reply_s

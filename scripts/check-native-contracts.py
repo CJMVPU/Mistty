@@ -8,19 +8,23 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCES = (
-    'macos/Sources/Ghostty/InputText.swift',
-    'macos/Sources/Ghostty/CompositorResult.swift',
-    'macos/Sources/Features/Terminal/WindowFrameTransaction.swift',
+    'macos/Sources/Session/SessionPTY.swift',
+    'macos/Sources/TerminalCore/InputText.swift',
+    'macos/Sources/Renderer/CompositorResult.swift',
+    'macos/Sources/Renderer/WindowFrameTransaction.swift',
+    'macos/Sources/Renderer/TerminalSnapshot.swift',
 )
 TESTS = (
+    'macos/Tests/Terminal/SessionPTYTests.swift',
     'macos/Tests/Ghostty/InputTextTests.swift',
     'macos/Tests/Ghostty/CompositorResultTests.swift',
     'macos/Tests/Terminal/WindowFrameTransactionTests.swift',
+    'macos/Tests/Renderer/TerminalSnapshotTests.swift',
 )
 
 
 def main():
-    with tempfile.TemporaryDirectory(prefix='cghostty-native-contracts-') as directory:
+    with tempfile.TemporaryDirectory(prefix='mistty-native-contracts-') as directory:
         package = Path(directory)
         source = package / 'Sources/NativeContracts'
         tests = package / 'Tests/NativeContractTests'

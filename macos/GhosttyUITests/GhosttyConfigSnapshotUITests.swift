@@ -90,10 +90,10 @@ final class GhosttyConfigSnapshotUITests: GhosttyCustomConfigCase {
         app.activate()
         defer { app.terminate() }
         XCTAssertTrue(app.windows["Before Reset"].waitForExistence(timeout: 10))
-        app.menuBars.menuBarItems["cghostty"].click()
+        app.menuBars.menuBarItems["Mistty"].click()
         XCTAssertFalse(app.menuItems["Restore Default Settings…"].exists)
         app.menuItems["Settings…"].click()
-        let settings = app.windows["cghostty · Settings"]
+        let settings = app.windows["Mistty · Settings"]
         XCTAssertTrue(settings.waitForExistence(timeout: 10))
         settings.buttons["Restore Defaults"].click()
         let restore = app.dialogs.buttons["Restore Defaults"]

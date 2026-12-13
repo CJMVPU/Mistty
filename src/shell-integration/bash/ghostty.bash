@@ -80,9 +80,9 @@ if [ -n "$GHOSTTY_BASH_INJECT" ]; then
 fi
 
 # Add Ghostty binary to PATH if the path feature is enabled
-if [[ "$GHOSTTY_SHELL_FEATURES" == *"path"* && -n "$CGHOSTTY_BIN_DIR" ]]; then
-  if [[ ":$PATH:" != *":$CGHOSTTY_BIN_DIR:"* ]]; then
-    export PATH="$PATH:$CGHOSTTY_BIN_DIR"
+if [[ "$GHOSTTY_SHELL_FEATURES" == *"path"* && -n "${MISTTY_BIN_DIR:-${CGHOSTTY_BIN_DIR-}}" ]]; then
+  if [[ ":$PATH:" != *":${MISTTY_BIN_DIR:-${CGHOSTTY_BIN_DIR-}}:"* ]]; then
+    export PATH="$PATH:${MISTTY_BIN_DIR:-${CGHOSTTY_BIN_DIR-}}"
   fi
 fi
 
@@ -115,7 +115,7 @@ if [[ "$GHOSTTY_SHELL_FEATURES" == *"sudo"* && -n "$TERMINFO" ]]; then
 fi
 
 # Claude compatibility is opt-in and never replaces a user's wrapper.
-if [[ "${CGHOSTTY_CLAUDE_COMPATIBILITY-}" == 1 ]] &&
+if [[ "${MISTTY_CLAUDE_COMPATIBILITY-${CGHOSTTY_CLAUDE_COMPATIBILITY-}}" == 1 ]] &&
    ! builtin declare -F claude >/dev/null && ! builtin alias claude >/dev/null 2>&1; then
   function claude() {
     builtin command env TERM_PROGRAM=ghostty TERM_PROGRAM_VERSION=1.2.0 claude "$@"
@@ -124,7 +124,7 @@ fi
 
 # SSH Integration
 #
-# Wrap `ssh` with `cghostty +ssh` and translate the shell-integration
+# Wrap `ssh` with `mistty +ssh` and translate the shell-integration
 # feature flags into command options.
 if [[ "$GHOSTTY_SHELL_FEATURES" == *ssh-* ]]; then
   function ssh() {
@@ -132,7 +132,7 @@ if [[ "$GHOSTTY_SHELL_FEATURES" == *ssh-* ]]; then
     flags=()
     [[ "$GHOSTTY_SHELL_FEATURES" != *ssh-env* ]] && flags+=(--forward-env=false)
     [[ "$GHOSTTY_SHELL_FEATURES" != *ssh-terminfo* ]] && flags+=(--terminfo=false)
-    "$CGHOSTTY_BIN_DIR/cghostty" +ssh "${flags[@]}" -- "$@"
+    "${MISTTY_BIN_DIR:-${CGHOSTTY_BIN_DIR-}}/mistty" +ssh "${flags[@]}" -- "$@"
   }
 fi
 

@@ -1,16 +1,11 @@
-# Zig Compatibility Libraries
+# Sorting algorithm attribution
 
-The following directory contains code that either used to exist in the Zig
-standard library, or currently exists in Zig master that has been deemed
-useful to have ahead of a full release.
+[PatternDefeatingSort.swift](../../../macos/Sources/Renderer/PatternDefeatingSort.swift)
+adapts the partitioning algorithm from Zig’s standard library. It preserves
+the ordering of equal keys in font fallback and CLI theme listings.
+The Swift implementation has no Zig build or runtime dependency.
 
-Code located here should likely be eventually phased out, or moved to a more
-logical location if it's decided it would be useful to keep.
-
-## Licenses
-
-Zig code taken from the standard library is used under the terms of the MIT
-license. The license body follows.
+## License
 
 ```
 The MIT License (Expat)

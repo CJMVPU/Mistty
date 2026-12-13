@@ -16,45 +16,39 @@ import Testing
 
     @Test func init_withNilNeedle_readsPasteboardNeedle() {
         let sut = SearchState(
-            from: StartSearch(c: .init(needle: nil)),
+            from: StartSearch(needle: nil),
             pasteboard: pasteboard
         )
         #expect(sut.needle.text == "pb")
     }
 
     @Test func init_withEmptyNeedle_readsPasteboardNeedle() {
-        "".withCString { needle in
-            let sut = SearchState(
-                from: StartSearch(c: .init(needle: needle)),
-                pasteboard: pasteboard
-            )
-            #expect(sut.needle.text == "pb")
-        }
+        let sut = SearchState(
+            from: StartSearch(needle: ""),
+            pasteboard: pasteboard
+        )
+        #expect(sut.needle.text == "pb")
     }
 
     @Test func init_withNeedle_setsNeedle() {
-        "start".withCString { needle in
-            let sut = SearchState(
-                from: StartSearch(c: .init(needle: needle)),
-                pasteboard: pasteboard
-            )
-            #expect(sut.needle.text == "start")
-        }
+        let sut = SearchState(
+            from: StartSearch(needle: "start"),
+            pasteboard: pasteboard
+        )
+        #expect(sut.needle.text == "start")
     }
 
     @Test func init_withNeedle_writesPasteboard() {
-        "start".withCString { needle in
-            _ = SearchState(
-                from: StartSearch(c: .init(needle: needle)),
-                pasteboard: pasteboard
-            )
-            #expect(pasteboard.string(forType: .string) == "start")
-        }
+        _ = SearchState(
+            from: StartSearch(needle: "start"),
+            pasteboard: pasteboard
+        )
+        #expect(pasteboard.string(forType: .string) == "start")
     }
 
     @Test func writePasteboardNeedle_writesPasteboard() {
         let sut = SearchState(
-            from: StartSearch(c: .init(needle: nil)),
+            from: StartSearch(needle: nil),
             pasteboard: pasteboard
         )
         sut.setNeedle("sut")
@@ -64,7 +58,7 @@ import Testing
 
     @Test func setNeedle_clearsNeedleSelection() {
         let sut = SearchState(
-            from: StartSearch(c: .init(needle: nil)),
+            from: StartSearch(needle: nil),
             pasteboard: pasteboard
         )
         sut.needle.selection = sut.needle.text.startIndex..<sut.needle.text.endIndex
@@ -77,7 +71,7 @@ import Testing
 
     @Test func readPasteboardNeedle_whenPasteboardNeedleIsNil() {
         let sut = SearchState(
-            from: StartSearch(c: .init(needle: nil)),
+            from: StartSearch(needle: nil),
             pasteboard: pasteboard
         )
         pasteboard.clearContents()
@@ -88,7 +82,7 @@ import Testing
 
     @Test func readPasteboardNeedle_whenPasteboardNeedleIsValid() {
         let sut = SearchState(
-            from: StartSearch(c: .init(needle: nil)),
+            from: StartSearch(needle: nil),
             pasteboard: pasteboard
         )
         sut.setNeedle("sut")
@@ -98,7 +92,7 @@ import Testing
 
     @Test func readPasteboardNeedle_setsNeedleSelectionRange() {
         let sut = SearchState(
-            from: StartSearch(c: .init(needle: nil)),
+            from: StartSearch(needle: nil),
             pasteboard: pasteboard
         )
         sut.setNeedle("sut")
@@ -111,7 +105,7 @@ import Testing
 
 extension SurfaceView_SearchStateTests {
     @Test func disappearingOverlayDoesNotClearItsReplacementFocus() {
-        let state = SearchState(from: StartSearch(c: .init(needle: nil)), pasteboard: pasteboard)
+        let state = SearchState(from: StartSearch(needle: nil), pasteboard: pasteboard)
         let oldOwner = UUID()
         let newOwner = UUID()
         var focused: [UUID] = []
@@ -126,7 +120,7 @@ extension SurfaceView_SearchStateTests {
     }
 
     @Test func selectionChangesDoNotRepeatSearch() {
-        let state = SearchState(from: StartSearch(c: .init(needle: nil)), pasteboard: pasteboard)
+        let state = SearchState(from: StartSearch(needle: nil), pasteboard: pasteboard)
         state.setNeedle("terminal")
         var calls: [String] = []
         state.startSearching { calls.append($0) }
@@ -140,7 +134,7 @@ extension SurfaceView_SearchStateTests {
     }
 
     @Test func replacingSearchCancelsDelayedNeedle() async throws {
-        let state = SearchState(from: StartSearch(c: .init(needle: nil)), pasteboard: pasteboard)
+        let state = SearchState(from: StartSearch(needle: nil), pasteboard: pasteboard)
         var calls: [String] = []
         state.setNeedle("a")
         state.startSearching { calls.append($0) }
@@ -157,7 +151,7 @@ extension SurfaceView_SearchStateTests {
     }
 
     @Test func delayedSearchDoesNotRetainModel() async throws {
-        var state: SearchState? = SearchState(from: StartSearch(c: .init(needle: nil)), pasteboard: pasteboard)
+        var state: SearchState? = SearchState(from: StartSearch(needle: nil), pasteboard: pasteboard)
         weak let weakState = state
         var calls: [String] = []
         state?.setNeedle("a")
@@ -174,15 +168,13 @@ extension SurfaceView_SearchStateTests {
         config.command = "/bin/cat"
         config.workingDirectory = FileManager.default.temporaryDirectory.path
         let view = Ghostty.SurfaceView(app, baseConfig: config)
-        let old = SearchState(from: StartSearch(c: .init(needle: nil)), pasteboard: pasteboard)
+        let old = SearchState(from: StartSearch(needle: nil), pasteboard: pasteboard)
         old.setNeedle("old query")
         view.searchState = old
         view.receiveSearchTotal(99)
         view.receiveSearchSelected(98)
         view.receiveEndSearch()
-        "new query".withCString { needle in
-            view.receiveStartSearch(StartSearch(c: .init(needle: needle)))
-        }
+        view.receiveStartSearch(StartSearch(needle: "new query"))
         try await NativeTestWait.until("replacement search", timeout: .seconds(2), polling: .milliseconds(5),
                                       diagnostics: { view.searchState?.needle.text ?? "closed" }, {
             view.searchState?.needle.text == "new query"
@@ -203,10 +195,8 @@ extension SurfaceView_SearchStateTests {
         let view = Ghostty.SurfaceView(app, baseConfig: config)
         // This test delivers native UI callbacks explicitly; prevent real core
         // results from competing with its synthetic total and selected values.
-        view.lifecycle.release()
-        "new query".withCString { needle in
-            view.receiveStartSearch(StartSearch(c: .init(needle: needle)))
-        }
+        view.releaseSession()
+        view.receiveStartSearch(StartSearch(needle: "new query"))
         view.receiveSearchTotal(7)
         view.receiveSearchSelected(3)
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in

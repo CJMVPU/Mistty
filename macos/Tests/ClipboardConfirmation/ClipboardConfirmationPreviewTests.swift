@@ -87,44 +87,42 @@ import Testing
         withExtendedLifetime(app) {}
     }
 
-    @Test func coreCallbackPreviewCopiesBorrowedRepresentationsBeforeReturning() throws {
+    @Test func clipboardProtocolConfirmationRetainsSnapshotAndRejectsStaleApproval() throws {
         let app = Ghostty.App(configPath: "/dev/null")
         let surface = makeSurface(app)
-        let core = try #require(surface.surfaceModel)
-        let userdata = ghostty_surface_userdata(core.unsafeCValue)
-        "text/plain".withCString { textMime in
-            "application/octet-stream".withCString { binaryMime in
-                var text: [CChar] = [111, 108, 100]
-                var binary: [CChar] = [0, -1]
-                text.withUnsafeMutableBufferPointer { textBuffer in
-                    binary.withUnsafeMutableBufferPointer { binaryBuffer in
-                        let contents = [
-                            ghostty_clipboard_content_s(mime: textMime, data: textBuffer.baseAddress, len: textBuffer.count),
-                            ghostty_clipboard_content_s(mime: binaryMime, data: binaryBuffer.baseAddress, len: binaryBuffer.count),
-                        ]
-                        contents.withUnsafeBufferPointer { contentsBuffer in
-                            let available: [UnsafePointer<CChar>?] = [textMime, binaryMime]
-                            available.withUnsafeBufferPointer { availableBuffer in
-                                var confirmation = ghostty_clipboard_confirm_s(
-                                    contents: contentsBuffer.baseAddress, contents_len: contentsBuffer.count,
-                                    available: availableBuffer.baseAddress, available_len: availableBuffer.count,
-                                    name: nil, can_remember: true)
-                                Ghostty.App.confirmReadClipboard(userdata, confirm: &confirmation, state: nil,
-                                                                 request: GHOSTTY_CLIPBOARD_REQUEST_KITTY_READ)
-                            }
-                        }
-                        textBuffer[0] = 110
-                        binaryBuffer[0] = 42
-                    }
-                }
-            }
-        }
+        let context = try #require(surface.surfaceModel).callbackContext
+        context.status.pointee.policy.clipboard_write = SelectionAccess.ask.rawValue
+        var text = Data("old".utf8)
+        var binary = Data([0, 255])
+        let password = Data("secret".utf8)
+        let upload = KittyClipboard(operation: .write([.init(mime: "text/plain", data: text),
+                                                       .init(mime: "application/octet-stream", data: binary)]),
+                                    id: "1", primary: false, password: password, name: "test", bell: true,
+                                    grant: context.clipboardGrants.check(password, writing: true))
+        Ghostty.App.handleClipboard(upload, context: context)
+        text[0] = 110
+        binary[0] = 42
         let request = try #require(surface.pendingClipboardConfirmation)
         #expect(request.preview.items.map(\.summary) == ["text/plain (3 bytes)", "application/octet-stream (2 bytes)"])
         #expect(request.preview.items.first?.text == "old")
-        #expect(request.preview.availableMimes == ["text/plain", "application/octet-stream"])
         #expect(request.canRemember)
-        surface.pendingClipboardConfirmation = nil
+        context.clipboardGrants.reset()
+        request.complete(remember: true)
+        request.cancel()
+        #expect(!request.isPending)
+        #expect(!context.clipboardGrants.check(password, writing: true).granted)
+        withExtendedLifetime(app) {}
+    }
+
+    @Test func clipboardProtocolProtectsMultilinePasteUntilConfirmation() throws {
+        let app = Ghostty.App(configPath: "/dev/null")
+        let view = makeSurface(app)
+        let surface = try #require(view.surfaceModel)
+        let text = "first\nsecond"
+        #expect(surface.pasteClipboard(Data(text.utf8)))
+        let request = try #require(view.pendingClipboardConfirmation)
+        #expect(request.contents == text)
+        request.cancel()
         request.complete()
         #expect(!request.isPending)
         withExtendedLifetime(app) {}

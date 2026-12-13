@@ -1,8 +1,7 @@
 """
 This file extracts the patch sets from the nerd fonts font patcher file in order to
 extract scaling rules and attributes for different codepoint ranges which it then
-codegens in to a Zig file with a function that switches over codepoints and returns the
-attributes and scaling rules.
+emits as a sorted range table with shared Swift glyph placement rules.
 
 This does include an `eval` call! This is spooky, but we trust the nerd fonts code to
 be safe and not malicious or anything.
@@ -178,7 +177,7 @@ def parse_alignment(val: str) -> str | None:
     return {
         "l": ".start",
         "r": ".end",
-        "c": ".center1",  # font-patcher specific centering rule, see face.zig
+        "c": ".center1",  # font-patcher specific centering rule for glyph placement
         "": None,
     }.get(val, ".none")
 
@@ -216,89 +215,38 @@ def coalesce_codepoints_to_ranges(codepoints: list[int]) -> list[tuple[int, int]
     return ranges
 
 
-def emit_zig_entry_multikey(codepoints: list[int], attr: PatchSetAttributeEntry) -> str:
-    align = parse_alignment(attr.get("align", ""))
-    valign = parse_alignment(attr.get("valign", ""))
+def swift_rule(attr: PatchSetAttributeEntry) -> str:
     stretch = attr.get("stretch", "")
     params = attr.get("params", {})
-
-    relative_x = attr.get("relative_x", 0.0)
-    relative_y = attr.get("relative_y", 0.0)
-    relative_width = attr.get("relative_width", 1.0)
-    relative_height = attr.get("relative_height", 1.0)
-
     overlap = params.get("overlap", 0.0)
-    xy_ratio = params.get("xy-ratio", -1.0)
-    y_padding = params.get("ypadding", 0.0)
-
-    ranges = coalesce_codepoints_to_ranges(codepoints)
-    keys = "\n".join(
-        f"        {start:#x}...{end:#x}," if start != end else f"        {start:#x},"
-        for start, end in ranges
-    )
-
-    s = f"{keys}\n        => .{{\n"
-
-    # This maps the font_patcher stretch rules to a Constrain instance
-    # NOTE: some comments in font_patcher indicate that only x or y
-    # would also be a valid spec, but no icons use it, so we won't
-    # support it until we have to.
+    options: dict[str, str] = {}
     if "pa" in stretch:
-        if "!" in stretch or overlap:
-            s += "            .size = .cover,\n"
-        else:
-            s += "            .size = .fit_cover1,\n"
+        options["size"] = ".cover" if "!" in stretch or overlap else ".fitCoverOne"
     elif "xy" in stretch:
-        s += "            .size = .stretch,\n"
-    else:
-        print(f"Warning: Unknown stretch rule {stretch}")
-
-    # `^` indicates that scaling should use the
-    # full cell height, not just the icon height,
-    # even when the constraint width is 1
+        options["size"] = ".stretch"
     if "^" not in stretch:
-        s += "            .height = .icon,\n"
-
-    # There are two cases where we want to limit the constraint width to 1:
-    # - If there's a `1` in the stretch mode string.
-    # - If the stretch mode is not `pa` and there's not an explicit `2`.
+        options["height"] = ".icon"
     if "1" in stretch or ("pa" not in stretch and "2" not in stretch):
-        s += "            .max_constraint_width = 1,\n"
-
-    if align is not None:
-        s += f"            .align_horizontal = {align},\n"
-    if valign is not None:
-        s += f"            .align_vertical = {valign},\n"
-
-    if relative_width != 1.0:
-        s += f"            .relative_width = {relative_width:.16f},\n"
-    if relative_height != 1.0:
-        s += f"            .relative_height = {relative_height:.16f},\n"
-    if relative_x != 0.0:
-        s += f"            .relative_x = {relative_x:.16f},\n"
-    if relative_y != 0.0:
-        s += f"            .relative_y = {relative_y:.16f},\n"
-
-    # `overlap` and `ypadding` are mutually exclusive,
-    # this is asserted in the nerd fonts patcher itself.
+        options["maximumColumns"] = "1"
+    for axis, key in [("horizontal", "align"), ("vertical", "valign")]:
+        alignment = parse_alignment(attr.get(key, ""))
+        if alignment is not None:
+            options[axis] = alignment.replace("center1", "centerOne")
+    for field, argument, default in [("relative_width", "relativeWidth", 1.0),
+                                      ("relative_height", "relativeHeight", 1.0),
+                                      ("relative_x", "relativeX", 0.0),
+                                      ("relative_y", "relativeY", 0.0)]:
+        value = attr.get(field, default)
+        if value != default:
+            options[argument] = f"{value:.16f}"
     if overlap:
-        pad = -overlap / 2
-        s += f"            .pad_left = {pad},\n"
-        s += f"            .pad_right = {pad},\n"
-        # In the nerd fonts patcher, overlap values
-        # are capped at 0.01 in the vertical direction.
-        v_pad = -min(0.01, overlap) / 2
-        s += f"            .pad_top = {v_pad},\n"
-        s += f"            .pad_bottom = {v_pad},\n"
-    elif y_padding:
-        s += f"            .pad_top = {y_padding / 2},\n"
-        s += f"            .pad_bottom = {y_padding / 2},\n"
-
-    if xy_ratio > 0:
-        s += f"            .max_xy_ratio = {xy_ratio},\n"
-
-    s += "        },"
-    return s
+        options["left"] = options["right"] = str(-overlap / 2)
+        options["top"] = options["bottom"] = str(-min(0.01, overlap) / 2)
+    elif padding := params.get("ypadding", 0.0):
+        options["top"] = options["bottom"] = str(padding / 2)
+    if (ratio := params.get("xy-ratio", -1.0)) > 0:
+        options["maximumAspect"] = str(ratio)
+    return "Self(" + ", ".join(f"{k}: {v}" for k, v in options.items()) + ")"
 
 
 def generate_codepoint_tables(
@@ -307,7 +255,8 @@ def generate_codepoint_tables(
     nf_version: str,
 ) -> dict[str, dict[int, int]]:
     # We may already have the table saved from a previous run.
-    if Path("nerd_font_codepoint_tables.py").exists():
+    cached_tables = Path(__file__).with_name("nerd_font_codepoint_tables.py")
+    if cached_tables.exists():
         import nerd_font_codepoint_tables
 
         if nerd_font_codepoint_tables.version == nf_version:
@@ -389,7 +338,7 @@ def generate_codepoint_tables(
             cp_nerdfont_used.add(cp_nerdfont)
 
     # Store the table and corresponding Nerd Fonts version together in a module.
-    with open("nerd_font_codepoint_tables.py", "w") as f:
+    with cached_tables.open("w", encoding="utf-8") as f:
         print(
             """#! This is a generated file, produced by nerd_font_codegen.py
 #! DO NOT EDIT BY HAND!
@@ -411,7 +360,7 @@ def generate_codepoint_tables(
     return cp_tables
 
 
-def generate_zig_switch_arms(
+def generate_swift_rules(
     patch_sets: list[PatchSet],
     nerd_font: TTFont,
     nf_version: str,
@@ -536,14 +485,47 @@ def generate_zig_switch_arms(
     for cp, attr in entries.items():
         grouped[attr_key(attr)].append(cp)
 
-    # Emit zig switch arms
-    result: list[str] = []
-    for codepoints in sorted(grouped.values()):
-        # Use one of the attrs in the group to emit the value
-        attr = entries[codepoints[0]]
-        result.append(emit_zig_entry_multikey(codepoints, attr))
+    # A scalar belongs to exactly one sorted range. Rules are shared between
+    # disjoint ranges, preserving codepoint-specific scale-group bearings.
+    rules = []
+    ranges = []
+    for index, codepoints in enumerate(sorted(grouped.values())):
+        rules.append(swift_rule(entries[codepoints[0]]))
+        ranges.extend((start, end, index) for start, end in coalesce_codepoints_to_ranges(codepoints))
+    rows = [f"        {a:#x}, {b:#x}, {i}," for a, b, i in sorted(ranges)]
+    cases = [f"        case {i}: return {rule}" for i, rule in enumerate(rules)]
+    return """// Generated by src/font/nerd_font_codegen.py from the Nerd Fonts patcher.
+nonisolated extension TerminalGlyphLayout {
+    // Inclusive lower bound, upper bound, and placement rule index.
+    private static let nerdFontRanges: [UInt32] = [
+""" + "\n".join(rows) + """
+    ]
 
-    return "\n".join(result)
+    static func nerdFontRule(_ scalar: UInt32) -> Self? {
+        guard scalar >= nerdFontRanges[0] else { return nil }
+        var lower = 0, upper = nerdFontRanges.count / 3
+        while lower < upper {
+            let middle = lower + (upper - lower) / 2
+            let offset = 3 * middle
+            if scalar < nerdFontRanges[offset] {
+                upper = middle
+            } else if scalar > nerdFontRanges[offset + 1] {
+                lower = middle + 1
+            } else {
+                return nerdFontRule(index: nerdFontRanges[offset + 2])
+            }
+        }
+        return nil
+    }
+
+    private static func nerdFontRule(index: UInt32) -> Self {
+        switch index {
+""" + "\n".join(cases) + """
+        default: preconditionFailure("Invalid generated glyph rule")
+        }
+    }
+}
+"""
 
 
 if __name__ == "__main__":
@@ -557,20 +539,5 @@ if __name__ == "__main__":
     source = patcher_path.read_text(encoding="utf-8")
     patch_set, nf_version = extract_patch_set_values(source)
 
-    out_path = project_root / "src" / "font" / "nerd_font_attributes.zig"
-
-    with out_path.open("w", encoding="utf-8") as f:
-        f.write("""//! This is a generated file, produced by nerd_font_codegen.py
-//! DO NOT EDIT BY HAND!
-//!
-//! This file provides info extracted from the nerd fonts patcher script,
-//! specifying the scaling/positioning attributes of various glyphs.
-
-const Constraint = @import("Glyph.zig").RenderOptions.Constraint;
-
-/// Get the constraints for the provided codepoint.
-pub fn getConstraint(cp: u21) ?Constraint {
-    return switch (cp) {
-""")
-        f.write(generate_zig_switch_arms(patch_set, nerd_font, nf_version))
-        f.write("\n        else => null,\n    };\n}\n")
+    out_path = project_root / "macos" / "Sources" / "Renderer" / "NerdFontRules.swift"
+    out_path.write_text(generate_swift_rules(patch_set, nerd_font, nf_version), encoding="utf-8")

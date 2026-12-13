@@ -1,0 +1,122 @@
+{
+  "file-false": {
+    "first": {
+      "compressed_pages": 0,
+      "raw_bytes_before": 819200,
+      "rows_before": 336,
+      "rows_after": 338
+    },
+    "later": {
+      "compressed_pages": 0,
+      "raw_bytes_before": 819200,
+      "rows_before": 338,
+      "rows_after": 338
+    },
+    "memory": {
+      "before": {
+        "resident_pages": 2,
+        "compressed_pages": 0,
+        "raw_bytes": 819200,
+        "encoded_bytes": 0,
+        "estimated_page_backing_bytes": 819200
+      },
+      "after": {
+        "resident_pages": 2,
+        "compressed_pages": 0,
+        "raw_bytes": 819200,
+        "encoded_bytes": 0,
+        "estimated_page_backing_bytes": 819200
+      }
+    }
+  },
+  "file-true": {
+    "first": {
+      "compressed_pages": 1,
+      "raw_bytes_before": 819200,
+      "rows_before": 336,
+      "rows_after": 338
+    },
+    "later": {
+      "compressed_pages": 1,
+      "raw_bytes_before": 819200,
+      "rows_before": 338,
+      "rows_after": 338
+    },
+    "memory": {
+      "before": {
+        "resident_pages": 1,
+        "compressed_pages": 1,
+        "raw_bytes": 819200,
+        "encoded_bytes": 78899,
+        "estimated_page_backing_bytes": 488499
+      },
+      "after": {
+        "resident_pages": 2,
+        "compressed_pages": 0,
+        "raw_bytes": 819200,
+        "encoded_bytes": 0,
+        "estimated_page_backing_bytes": 819200
+      }
+    }
+  },
+  "random-false": {
+    "first": {
+      "compressed_pages": 0,
+      "raw_bytes_before": 819200,
+      "rows_before": 253,
+      "rows_after": 253
+    },
+    "later": {
+      "compressed_pages": 0,
+      "raw_bytes_before": 819200,
+      "rows_before": 253,
+      "rows_after": 253
+    },
+    "memory": {
+      "before": {
+        "resident_pages": 2,
+        "compressed_pages": 0,
+        "raw_bytes": 819200,
+        "encoded_bytes": 0,
+        "estimated_page_backing_bytes": 819200
+      },
+      "after": {
+        "resident_pages": 2,
+        "compressed_pages": 0,
+        "raw_bytes": 819200,
+        "encoded_bytes": 0,
+        "estimated_page_backing_bytes": 819200
+      }
+    }
+  },
+  "random-true": {
+    "first": {
+      "compressed_pages": 1,
+      "raw_bytes_before": 819200,
+      "rows_before": 253,
+      "rows_after": 253
+    },
+    "later": {
+      "compressed_pages": 1,
+      "raw_bytes_before": 819200,
+      "rows_before": 253,
+      "rows_after": 253
+    },
+    "memory": {
+      "before": {
+        "resident_pages": 1,
+        "compressed_pages": 1,
+        "raw_bytes": 819200,
+        "encoded_bytes": 97076,
+        "estimated_page_backing_bytes": 506676
+      },
+      "after": {
+        "resident_pages": 2,
+        "compressed_pages": 0,
+        "raw_bytes": 819200,
+        "encoded_bytes": 0,
+        "estimated_page_backing_bytes": 819200
+      }
+    }
+  }
+}

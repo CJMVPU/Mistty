@@ -16,7 +16,7 @@ INTEGRATION = ROOT / 'src/shell-integration'
 
 class ClaudeCompatibilityTests(unittest.TestCase):
     def setUp(self):
-        self.directory = tempfile.TemporaryDirectory(prefix='cghostty-claude-')
+        self.directory = tempfile.TemporaryDirectory(prefix='mistty-claude-')
         self.addCleanup(self.directory.cleanup)
         self.temp = Path(self.directory.name)
         self.result = self.temp / 'result.json'
@@ -35,17 +35,17 @@ class ClaudeCompatibilityTests(unittest.TestCase):
         stub.chmod(0o755)
         self.env = os.environ.copy()
         self.env.update(PATH=str(self.temp) + ':' + self.env['PATH'],
-                        TERM_PROGRAM='cghostty', TERM_PROGRAM_VERSION='0.3.0',
+                        TERM_PROGRAM='mistty', TERM_PROGRAM_VERSION='0.3.0',
                         GHOSTTY_SHELL_FEATURES='',
                         CGHOSTTY_COMPAT_TEST_RESULT=str(self.result))
-        for name in ('GHOSTTY_BASH_INJECT', 'CGHOSTTY_CLAUDE_COMPATIBILITY'):
+        for name in ('GHOSTTY_BASH_INJECT', 'CGHOSTTY_CLAUDE_COMPATIBILITY', 'MISTTY_CLAUDE_COMPATIBILITY'):
             self.env.pop(name, None)
 
     def run_shell(self, shell, enabled, existing=False):
         executable = shutil.which(shell)
         if not executable:
             self.skipTest(f'{shell} is not installed')
-        if enabled:
+        if enabled and 'MISTTY_CLAUDE_COMPATIBILITY' not in self.env:
             self.env['CGHOSTTY_CLAUDE_COMPATIBILITY'] = '1'
         if shell in ('zsh', 'bash'):
             resource = (INTEGRATION / 'zsh/ghostty-integration' if shell == 'zsh'
@@ -57,7 +57,7 @@ class ClaudeCompatibilityTests(unittest.TestCase):
             script = prefix + source + (
                 'claude "a b" --resume ""\n'
                 'compat_status=$?\n'
-                '[ "$TERM_PROGRAM" = cghostty ] && [ "$TERM_PROGRAM_VERSION" = 0.3.0 ] || exit 90\n'
+                '[ "$TERM_PROGRAM" = mistty ] && [ "$TERM_PROGRAM_VERSION" = 0.3.0 ] || exit 90\n'
                 'exit "$compat_status"\n'
             )
             flags = ['-d', '-f', '-i', '-c'] if shell == 'zsh' else ['--noprofile', '--norc', '-i', '-c']
@@ -66,7 +66,7 @@ class ClaudeCompatibilityTests(unittest.TestCase):
             script = (
                 'source ' + json.dumps(str(resource)) + '\nuse ghostty *\n'
                 'claude "a b" --resume ""\nlet compat_status = $env.LAST_EXIT_CODE\n'
-                'if $env.TERM_PROGRAM != "cghostty" or $env.TERM_PROGRAM_VERSION != "0.3.0" { exit 90 }\n'
+                'if $env.TERM_PROGRAM != "mistty" or $env.TERM_PROGRAM_VERSION != "0.3.0" { exit 90 }\n'
                 'exit $compat_status\n'
             )
             flags = ['--no-config-file', '-c']
@@ -75,7 +75,7 @@ class ClaudeCompatibilityTests(unittest.TestCase):
             script = (
                 'source ' + shlex.quote(str(resource)) + '\n__ghostty_setup\n'
                 'claude "a b" --resume ""\nset compat_status $status\n'
-                'test "$TERM_PROGRAM" = cghostty; and test "$TERM_PROGRAM_VERSION" = 0.3.0; or exit 90\n'
+                'test "$TERM_PROGRAM" = mistty; and test "$TERM_PROGRAM_VERSION" = 0.3.0; or exit 90\n'
                 'exit $compat_status\n'
             )
             flags = ['--no-config', '-i', '-c']
@@ -83,10 +83,19 @@ class ClaudeCompatibilityTests(unittest.TestCase):
                                 capture_output=True, text=True, timeout=15)
         self.assertEqual(result.returncode, 17, result.stderr)
         self.assertEqual(json.loads(self.result.read_text()), {
-            'terminal': 'ghostty' if enabled and not existing else 'cghostty',
+            'terminal': 'ghostty' if enabled and not existing else 'mistty',
             'version': '1.2.0' if enabled and not existing else '0.3.0',
             'arguments': (['preserved'] if existing else []) + ['a b', '--resume', ''],
         })
+
+    def test_mistty_flag_overrides_inherited_legacy_value(self):
+        for shell in ('zsh', 'bash', 'nu', 'fish'):
+            for enabled in (True, False):
+                with self.subTest(shell=shell, enabled=enabled):
+                    self.result.unlink(missing_ok=True)
+                    self.env['MISTTY_CLAUDE_COMPATIBILITY'] = str(int(enabled))
+                    self.env['CGHOSTTY_CLAUDE_COMPATIBILITY'] = str(int(not enabled))
+                    self.run_shell(shell, enabled)
 
     def test_zsh_enabled(self):
         self.run_shell('zsh', True)

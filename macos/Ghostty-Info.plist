@@ -17,7 +17,7 @@
 				<string>pl</string>
 			</array>
 			<key>CFBundleTypeIconFile</key>
-			<string>cghostty.icns</string>
+			<string>Mistty.icns</string>
 			<key>CFBundleTypeName</key>
 			<string>Terminal scripts</string>
 			<key>CFBundleTypeRole</key>
@@ -44,7 +44,7 @@
 			</array>
 		</dict>
 	</array>
-	<key>CGhosttyVersion</key>
+	<key>MisttyVersion</key>
 	<string>$(CGHOSTTY_VERSION)</string>
 	<key>GhosttyBuild</key>
 	<string></string>
@@ -52,7 +52,7 @@
 	<string></string>
 	<key>LSEnvironment</key>
 	<dict>
-		<key>CGHOSTTY_MAC_LAUNCH_SOURCE</key>
+		<key>MISTTY_MAC_LAUNCH_SOURCE</key>
 		<string>app</string>
 	</dict>
 	<key>MDItemKeywords</key>
@@ -110,7 +110,7 @@
 			<key>UTTypeIdentifier</key>
 			<string>com.cjmvpu.cghosttySurfaceId</string>
 			<key>UTTypeDescription</key>
-			<string>Ghostty Surface Identifier</string>
+			<string>Mistty Surface Identifier</string>
 			<key>UTTypeConformsTo</key>
 			<array>
 				<string>public.data</string>

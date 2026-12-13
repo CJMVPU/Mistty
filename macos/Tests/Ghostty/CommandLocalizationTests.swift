@@ -12,6 +12,15 @@ import Testing
         #expect(Ghostty.Command.localizedText("User-defined prose", builtIn: true, bundle: bundle) == "User-defined prose")
     }
 
+    @Test func everyBuiltInCommandIsAcceptedByTheBindingParser() throws {
+        let commands = Ghostty.Command.builtIns
+        let input = commands.map { "keybind = ctrl+a=" + $0.action }.joined(separator: "\n")
+        let config = try TemporaryConfig(input)
+        #expect(!commands.isEmpty)
+        #expect(Set(commands.map(\.action)).count == commands.count)
+        #expect(config.errors.isEmpty)
+    }
+
     @Test func builtInCommandIdentityIsNotLocalized() throws {
         let config = try TemporaryConfig("")
         #expect(config.errors.isEmpty)

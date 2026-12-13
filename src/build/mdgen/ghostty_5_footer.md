@@ -1,9 +1,11 @@
 # FILES
 
-_\$HOME/Library/Application Support/com.cjmvpu.cghostty/Settings/settings.json_
+_\$HOME/Library/Application Support/com.cjmvpu.mistty/Settings/settings.json_
 
 : Application-managed settings. Use Settings (Cmd+,) to edit them; restart after
-saving. Debug builds use `com.cjmvpu.cghostty.debug` instead of `com.cjmvpu.cghostty`.
+saving. Debug builds use `com.cjmvpu.mistty.debug` instead of `com.cjmvpu.mistty`.
+Existing profiles in `com.cjmvpu.cghostty` (or its debug counterpart) remain
+in use until the new directory contains settings or a configuration file.
 
 _\$HOME/Library/Application Support/com.cjmvpu.cghostty/config.ghostty_
 
@@ -23,4 +25,4 @@ Ghostty contributors <https://github.com/ghostty-org/ghostty/graphs/contributors
 
 # SEE ALSO
 
-**cghostty(1)**
+**mistty(1)**

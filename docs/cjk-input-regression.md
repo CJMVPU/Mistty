@@ -2,9 +2,9 @@
 
 ## 结论与范围
 
-在 `/Applications/cghostty.app` 0.5.10 的独立窗口中完成真实按键、终端文本读取与截图检查。
+在 `/Applications/Mistty.app` 0.5.10 的独立窗口中完成真实按键、终端文本读取与截图检查。
 回归时源码基线为 `d7c145ade`（0.5.10）；核心测试针对该基线上新增的测试执行。应用版本相同不等于此次重新构建了安装包。
-本次未发现独立的 cghostty 中文擦除、宽字符覆盖或重绘缺陷，因此不修改生产输入/渲染逻辑。
+本次未发现独立的 Mistty 中文擦除、宽字符覆盖或重绘缺陷，因此不修改生产输入/渲染逻辑。
 
 `mlx_lm` 的本机输入修复保持原样。该修复启用 readline/libedit，并在输入结束后绘制底边框。
 本次直接调用已安装的 `mlx_lm.cli_ui.corridor_input`，没有加载模型。
@@ -40,7 +40,7 @@
 
 ## 系统回显与终端行为的边界
 
-cghostty 已在 `src/pty.zig` 中启用 `IUTF8`。macOS 默认行编辑能删除完整 UTF-8 字符，
+Mistty 已在 `macos/Sources/Session/SessionPTY.swift` 中启用 `IUTF8`。macOS 默认行编辑能删除完整 UTF-8 字符，
 但其擦除回显仍可能只发送一次 `BS SPACE BS`。中文占两列：这组指令虽可清除末尾宽字符，
 却只让光标净左移一列；重复后可能只擦除空格，留下前面的中文。
 
@@ -50,7 +50,7 @@ cghostty 已在 `src/pty.zig` 中启用 `IUTF8`。macOS 默认行编辑能删除
 
 ## 自动化回归
 
-`src/terminal/tests/Terminal/editing.zig` 新增三个测试：
+原生 `editing` 与 `grid` 测试覆盖以下行为。
 
 - 八组编辑序列分别按 1 字节、2 字节和整块输入，覆盖 UTF-8/CSI 跨读取边界；检查内容、
   行脏标记和页面完整性。
@@ -58,11 +58,10 @@ cghostty 已在 `src/pty.zig` 中启用 `IUTF8`。macOS 默认行编辑能删除
 - 记录默认系统回显的单列 BS 行为，防止无条件改变终端退格语义。
 
 ```sh
-PATH="$PWD/.tools/zig-aarch64-macos-0.16.0:$PATH" \
-  python3 scripts/build.py test -Dtest-filter=terminal.tests.Terminal.editing --summary all
+python3 scripts/build.py test-native --suite editing --suite grid
 ```
 
-结果：165/165 测试通过（包括依赖测试）；范围检查、Zig 格式检查及 `git diff --check` 通过。
+需同时核对输出文本和光标位置，避免只检查绘制结果。
 
 ## 本地证据
 

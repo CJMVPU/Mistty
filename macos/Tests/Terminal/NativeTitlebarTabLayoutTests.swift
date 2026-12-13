@@ -62,7 +62,7 @@ import Testing
     }
 
     private func ownedConstraints(in view: NSView) -> [NSLayoutConstraint] {
-        view.constraints.filter { $0.identifier == "cghostty.titlebar-tabs" }
+        view.constraints.filter { $0.identifier == "mistty.titlebar-tabs" }
             + view.subviews.flatMap { ownedConstraints(in: $0) }
     }
 }

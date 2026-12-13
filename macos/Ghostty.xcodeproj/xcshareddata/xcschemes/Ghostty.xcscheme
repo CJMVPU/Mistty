@@ -15,7 +15,7 @@
             <BuildableReference
                BuildableIdentifier = "primary"
                BlueprintIdentifier = "A5B30530299BEAAA0047F10C"
-               BuildableName = "cghostty.app"
+               BuildableName = "Mistty.app"
                BlueprintName = "Ghostty"
                ReferencedContainer = "container:Ghostty.xcodeproj">
             </BuildableReference>
@@ -74,7 +74,7 @@
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "A5B30530299BEAAA0047F10C"
-            BuildableName = "cghostty.app"
+            BuildableName = "Mistty.app"
             BlueprintName = "Ghostty"
             ReferencedContainer = "container:Ghostty.xcodeproj">
          </BuildableReference>
@@ -105,7 +105,7 @@
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "A5B30530299BEAAA0047F10C"
-            BuildableName = "cghostty.app"
+            BuildableName = "Mistty.app"
             BlueprintName = "Ghostty"
             ReferencedContainer = "container:Ghostty.xcodeproj">
          </BuildableReference>

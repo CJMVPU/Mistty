@@ -31,18 +31,13 @@ The benchmark tools are split into two roles:
 
 ## Building
 
-- Build benchmark tools with `zig build -Demit-bench -Doptimize=ReleaseFast`.
-- On macOS, add `-Demit-macos-app=false` to avoid building the macOS app.
-- Make sure you specify `-Doptimize=ReleaseFast` when building benchmarks,
-  otherwise the debug build will be very slow and not representative of real
-  performance.
+- Build optimized benchmark tools with `python3 scripts/build.py bench`.
+- Use `--prefix /absolute/path` for separate outputs. The default is `macos/build`.
+- Reserve `--sanitize` for memory checks and omit it for measurements.
 
 ## Comparing Branches
 
-- When comparing branches, switch to that branch, build the binary, then
-  rename it e.g. `zig-out/bin/ghostty-bench` to `zig-out/bin/ghostty-bench-branch1`.
-  Replace branch1 with something better.
-- Then switch to the other branch, build it, and rename it to
-  `zig-out/bin/ghostty-bench-branch2`. Replace branch2 with something better.
+- Build each revision with its own prefix and compare the two
+  `bin/ghostty-bench` executables on the same prepared inputs.
 - Then run all the benchmarks with `hyperfine` comparing the N binaries
   we want to.

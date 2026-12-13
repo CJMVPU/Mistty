@@ -35,7 +35,7 @@ class GhosttyCustomConfigCase: XCTestCase {
     func ghosttyApplication(defaultsSuite: String = GhosttyCustomConfigCase.defaultsSuiteName) throws -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments.append(contentsOf: ["-ApplePersistenceIgnoreState", "YES"])
-        app.launchEnvironment["CGHOSTTY_CONFIG_PATH"] = configFile.path
+        app.launchEnvironment["MISTTY_CONFIG_PATH"] = configFile.path
         app.launchEnvironment["GHOSTTY_USER_DEFAULTS_SUITE"] = defaultsSuite
         return app
     }
@@ -44,9 +44,9 @@ class GhosttyCustomConfigCase: XCTestCase {
     @MainActor func openSettings(_ app: XCUIApplication) -> XCUIElement {
         app.activate()
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 5))
-        app.menuBars.menuBarItems["cghostty"].click()
+        app.menuBars.menuBarItems["Mistty"].click()
         app.menuItems["Settings…"].click()
-        let window = app.windows["cghostty · Settings"]
+        let window = app.windows["Mistty · Settings"]
         XCTAssertTrue(window.waitForExistence(timeout: 10))
         return window
     }

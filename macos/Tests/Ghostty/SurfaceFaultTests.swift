@@ -13,17 +13,75 @@ import Testing
         return try #require(view.state.fault)
     }
 
-    @Test func diagnosticsOwnTheCallbackString() async {
-        var bytes = Array("CopiedError".utf8CString)
-        let fault = bytes.withUnsafeBufferPointer {
-            Ghostty.SurfaceFault(.init(kind: GHOSTTY_SURFACE_FAULT_IO_FAILED, error_code: $0.baseAddress))
+    @Test func failureKeepsItsCodeAcrossQueues() async {
+        let failure = SessionFailure(errorCode: "OutOfMemory")
+        let code = await Task.detached { failure.errorCode }.value
+        #expect(code == "OutOfMemory")
+        #expect(failure.kind == .ioFailed)
+        #expect(SessionFailure(errorCode: "InputNotFound").kind == .inputFailed)
+        #expect(SessionFailure(errorCode: "InputFailed").kind == .inputFailed)
+        #expect(SessionFailure(errorCode: "OpenptyFailed").kind == .ptyUnavailable)
+    }
+
+    private func withFreshGrid(_ check: @escaping @MainActor (TerminalGrid) -> Void) {
+        let app = Ghostty.App(configPath: "/dev/null")
+        var checked = false
+        app.onTerminalGridForTesting = { storage in
+            storage.channel.read { check(storage.channel.grid) }
+            checked = true
+            storage.closeGrid()
         }
-        bytes[0] = 88
-        #expect(fault.errorCode == "CopiedError")
-        #expect(fault.kind == .ioFailed)
-        let code = await Task.detached { fault.errorCode }.value
-        #expect(code == "CopiedError")
-        #expect(Ghostty.SurfaceFault(.init(kind: GHOSTTY_SURFACE_FAULT_INPUT_FAILED, error_code: nil)).errorCode == "Unknown")
+        var base = Ghostty.SurfaceConfiguration()
+        base.command = "/bin/cat"
+        let view = Ghostty.SurfaceView(app, baseConfig: base)
+        #expect(checked && view.surfaceModel == nil)
+    }
+
+    @Test(arguments: ["OpenptyFailed", "InputNotFound", "OutOfMemory"])
+    func fallbackClearsPreviousTextAndHidesCursor(code: String) {
+        withFreshGrid { grid in
+            for value in ["OLD CONTENT", code] {
+                #expect(TerminalWriteFrame.notice(on: grid) { $0.fault(SessionFailure(errorCode: value)) })
+            }
+            let text = SurfaceTextRead(view: grid.textView()).snapshot(.viewport)?.text ?? ""
+            #expect(!text.contains("OLD CONTENT"))
+            #expect(text.contains(code) && text.contains("Close this terminal"))
+            #expect(!grid.modes.pointee.enabled(.cursorVisible))
+        }
+    }
+
+    @Test(arguments: [true, false])
+    func noticePrintsLiteralCommandAndRestoresInputOnlyOnNormalExit(abnormal: Bool) {
+        withFreshGrid { grid in
+            grid.modes.pointee.set(.disableKeyboard, enabled: true)
+            grid.activeStorage.keyboard.pointee.update(.replace, value: 1)
+            let command = Array("echo 你好\n\u{1b}[2Jcontinued".utf8)
+            let ok = command.withUnsafeBufferPointer { bytes in
+                TerminalWriteFrame.notice(on: grid) { $0.exit(abnormal: abnormal, runtime: 250, command: bytes) }
+            }
+            #expect(ok)
+            let text = SurfaceTextRead(view: grid.textView()).snapshot(.viewport)?.text ?? ""
+            #expect(!text.contains("━"))
+            #expect(text.contains("echo 你好") == abnormal)
+            #expect(text.contains("[2Jcontinued") == abnormal)
+            #expect(text.contains("Runtime: 250 ms") == abnormal)
+            #expect(!grid.modes.pointee.enabled(.cursorVisible))
+            #expect(grid.modes.pointee.enabled(.disableKeyboard) == abnormal)
+            #expect(grid.activeStorage.keyboard.pointee.current == (abnormal ? 1 : 0))
+        }
+    }
+
+    @Test func invalidExitCommandStopsBeforeRuntimeAndCursorChange() {
+        withFreshGrid { grid in
+            let ok = [UInt8.max].withUnsafeBufferPointer { bytes in
+                TerminalWriteFrame.notice(on: grid) { $0.exit(abnormal: true, runtime: 250, command: bytes) }
+            }
+            #expect(!ok)
+            let text = SurfaceTextRead(view: grid.textView()).snapshot(.viewport)?.text ?? ""
+            #expect(text.contains("failed to launch"))
+            #expect(!text.contains("Runtime:"))
+            #expect(grid.modes.pointee.enabled(.cursorVisible))
+        }
     }
 
     @Test(arguments: [false, true])

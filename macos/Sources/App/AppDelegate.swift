@@ -148,7 +148,7 @@ class AppDelegate: NSObject,
 
     override init() {
 #if DEBUG || CGHOSTTY_TESTING || CGHOSTTY_CLOCK_EXPERIMENT
-        ghostty = Ghostty.App(configPath: ProcessInfo.processInfo.environment["CGHOSTTY_CONFIG_PATH"])
+        ghostty = Ghostty.App(configPath: ProcessInfo.processInfo.misttyVariable("CONFIG_PATH"))
 #else
         ghostty = Ghostty.App()
 #endif
@@ -163,7 +163,7 @@ class AppDelegate: NSObject,
         #if DEBUG
         if
             let suite = UserDefaults.ghosttySuite,
-            let clear = ProcessInfo.processInfo.environment["CGHOSTTY_CLEAR_USER_DEFAULTS"],
+            let clear = ProcessInfo.processInfo.misttyVariable("CLEAR_USER_DEFAULTS"),
             (clear as NSString).boolValue {
             UserDefaults.ghostty.removePersistentDomain(forName: suite)
         }
@@ -187,7 +187,7 @@ class AppDelegate: NSObject,
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         #if CGHOSTTY_CLOCK_EXPERIMENT
-        if let output = ProcessInfo.processInfo.environment["CGHOSTTY_CLOCK_OUTPUT"] {
+        if let output = ProcessInfo.processInfo.misttyVariable("CLOCK_OUTPUT") {
             Task { await WindowClockExperiment.run(app: ghostty, output: URL(fileURLWithPath: output)) }
             return
         }
@@ -275,7 +275,7 @@ class AppDelegate: NSObject,
             // Don't have to do anything.
             break
 
-        case .zig_run, .cli:
+        case .cli:
             // Part of launch services (clicking an app, using `open`, etc.) activates
             // the application and brings it to the front. When using the CLI we don't
             // get this behavior, so we have to do it manually.
@@ -301,7 +301,7 @@ class AppDelegate: NSObject,
 
     func applicationDidBecomeActive(_ notification: Notification) {
         #if CGHOSTTY_CLOCK_EXPERIMENT
-        if ProcessInfo.processInfo.environment["CGHOSTTY_CLOCK_OUTPUT"] != nil { return }
+        if ProcessInfo.processInfo.misttyVariable("CLOCK_OUTPUT") != nil { return }
         #endif
         // If we're back manually then clear the hidden state because macOS handles it.
         self.hiddenState = nil
@@ -328,7 +328,7 @@ class AppDelegate: NSObject,
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         #if CGHOSTTY_CLOCK_EXPERIMENT
-        if ProcessInfo.processInfo.environment["CGHOSTTY_CLOCK_OUTPUT"] != nil { return .terminateNow }
+        if ProcessInfo.processInfo.misttyVariable("CLOCK_OUTPUT") != nil { return .terminateNow }
         #endif
         let windows = NSApplication.shared.windows
         if windows.isEmpty { return .terminateNow }
@@ -362,7 +362,7 @@ class AppDelegate: NSObject,
 
     func applicationWillTerminate(_ notification: Notification) {
         #if CGHOSTTY_CLOCK_EXPERIMENT
-        if ProcessInfo.processInfo.environment["CGHOSTTY_CLOCK_OUTPUT"] != nil { return }
+        if ProcessInfo.processInfo.misttyVariable("CLOCK_OUTPUT") != nil { return }
         #endif
         // We have no notifications we want to persist after death,
         // so remove them all now. In the future we may want to be
@@ -374,7 +374,7 @@ class AppDelegate: NSObject,
     /// or clicks the dock icon.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         #if CGHOSTTY_CLOCK_EXPERIMENT
-        if ProcessInfo.processInfo.environment["CGHOSTTY_CLOCK_OUTPUT"] != nil { return true }
+        if ProcessInfo.processInfo.misttyVariable("CLOCK_OUTPUT") != nil { return true }
         #endif
         // If we have visible windows then we allow macOS to do its default behavior
         // of focusing one of them.
@@ -453,7 +453,7 @@ class AppDelegate: NSObject,
             // may want to show this as a sheet on the focused window (especially if we're
             // opening a tab). I'm not sure.
             let alert = NSAlert()
-            alert.messageText = "Allow cghostty to execute \"\(filename)\"?"
+            alert.messageText = "Allow Mistty to execute \"\(filename)\"?"
             alert.addButton(withTitle: "Allow")
             alert.addButton(withTitle: "Cancel")
             alert.alertStyle = .warning
@@ -544,7 +544,7 @@ class AppDelegate: NSObject,
         guard NSApp.mainWindow == nil else { return event }
 
         // If this event as-is would result in a key binding then we send it.
-        if ghostty.sendKeyEvent(event.terminalKeyEvent(.press, text: event.characters ?? ""), onlyIfBinding: true) {
+        if ghostty.sendKeyEvent(event.terminalKeyEvent(.press, text: event.characters ?? "")) {
             return nil
         }
 
@@ -1049,7 +1049,7 @@ extension AppDelegate {
                 let alert = NSAlert()
                 alert.messageText = "Failed to Set Default Terminal"
                 alert.informativeText = """
-                Ghostty could not be set as the default terminal application.
+                Mistty could not be set as the default terminal application.
 
                 Error: \(error.localizedDescription)
                 """
@@ -1113,7 +1113,7 @@ extension AppDelegate {
         if controllersNeedConfirmation.count == 1 {
             Task {
                 let response = await controllersNeedConfirmation[0].confirmCloseAsync(
-                    messageText: "Quit cghostty?",
+                    messageText: "Quit Mistty?",
                     informativeText: "The terminal still has a running process. If you quit, the process will be killed.",
                     confirmButtonTitle: "Terminate",
                 )
@@ -1156,7 +1156,7 @@ extension AppDelegate {
         _ controllers: [BaseTerminalController],
         confirm: @MainActor (BaseTerminalController) async -> BaseTerminalController.CloseConfirmationResult = { controller in
             await controller.confirmCloseAsync(
-                messageText: "Quit cghostty?",
+                messageText: "Quit Mistty?",
                 informativeText: "The terminal still has a running process. If you quit, the process will be killed.",
                 confirmButtonTitle: "Terminate"
             )

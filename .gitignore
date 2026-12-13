@@ -6,13 +6,9 @@ zig-cache/
 .zig-cache/
 zig-pkg/
 zig-out/
-build.zig.zon.bak
-test/ghostty
-test/cases/**/*.actual.png
-/Box_test.ppm
-/Box_test_diff.ppm
-/sprite_face_test*
 .tools/
 artifacts/
 __pycache__/
 .cghostty-build.lock
+/native-out/
+/.native-cache/

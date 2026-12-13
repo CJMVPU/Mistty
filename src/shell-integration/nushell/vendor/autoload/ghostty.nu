@@ -4,7 +4,7 @@ export module ghostty {
     $feature in ($env.GHOSTTY_SHELL_FEATURES | default "" | split row ',')
   }
 
-  # Wrap `ssh` with `cghostty +ssh` and translate the shell-integration
+  # Wrap `ssh` with `mistty +ssh` and translate the shell-integration
   # feature flags into command options.
   @complete external
   export def --wrapped ssh [...args] {
@@ -13,7 +13,7 @@ export module ghostty {
       return
     }
 
-    let ghostty = ($env.CGHOSTTY_BIN_DIR? | default "") | path join "cghostty"
+    let ghostty = ($env.MISTTY_BIN_DIR? | default ($env.CGHOSTTY_BIN_DIR? | default "")) | path join "mistty"
     mut flags = []
     if not (has_feature "ssh-env") {
       $flags = ($flags ++ ["--forward-env=false"])
@@ -27,7 +27,7 @@ export module ghostty {
   # Keep the compatibility identity scoped to Claude and its child processes.
   @complete external
   export def --wrapped claude [...args] {
-    if ($env.CGHOSTTY_CLAUDE_COMPATIBILITY? | default "") == "1" {
+    if ($env.MISTTY_CLAUDE_COMPATIBILITY? | default ($env.CGHOSTTY_CLAUDE_COMPATIBILITY? | default "")) == "1" {
       ^env TERM_PROGRAM=ghostty TERM_PROGRAM_VERSION=1.2.0 claude ...$args
     } else {
       ^claude ...$args

@@ -48,6 +48,11 @@ def normalize_selections(arguments):
     return forwarded
 
 
+def default_build_dir(root):
+    checkout = hashlib.sha256(str(root).encode()).hexdigest()[:12]
+    return Path(os.environ.get('TMPDIR', tempfile.gettempdir())) / f'mistty-tests-{checkout}'
+
+
 def prepare(root, arguments):
     # Explicit destinations belong to the caller, including custom build dirs.
     if (option(arguments, '--action') != 'test' or
@@ -61,8 +66,7 @@ def prepare(root, arguments):
         else:
             forwarded += ['--result-bundle', str(bundle)]
         return forwarded, None
-    checkout = hashlib.sha256(str(root).encode()).hexdigest()[:12]
-    build_dir = Path(os.environ.get('TMPDIR', tempfile.gettempdir())) / f'cghostty-tests-{checkout}'
+    build_dir = default_build_dir(root)
     directory = build_dir / 'ManagedTestResults'
     if build_dir.is_symlink() or directory.is_symlink():
         raise ValueError('Refusing a symlink managed test result directory')

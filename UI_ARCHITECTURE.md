@@ -45,9 +45,9 @@ protocol behavior remain product requirements.
   retain their existing main-queue ordering to avoid callback reentrancy.
 - Native UI, feature and helper files use `Ghostty.Surface` / `Ghostty.App` values
   and operations, without importing GhosttyKit. C calls, temporary strings,
-  callback payload conversion and resource frees stay in the root Ghostty bridge
-  files. Xcode directly links `zig-out/lib/libghostty-internal.a` and imports the
-  module map in `include/`; there is no XCFramework packaging step. The bootstrap
+  callback payload conversion and resource frees stay in the owning module’s Bridge
+  directory. Xcode imports the private layout module in `include/` and links
+  the upstream PCRE2 and Wuffs objects in `native-out/lib/libpcre2-wuffs.a`. The bootstrap
   in `App/main.swift` is the only external C entry point.
   `scripts/check-bridge.py` enforces this boundary during scope checks.
 - Fixed commands are typed; dynamic user-defined bindings remain strings. Input
@@ -66,17 +66,15 @@ protocol behavior remain product requirements.
   snapshot; retaining presentation values never retains the old C allocation.
   App-scoped configuration delivery follows App publication, while Surface callbacks keep
   their local scope. Dynamic shortcut queries still use the matching owned handle.
-  The snapshot decoders read through generated `ConfigSchema.Key<Value>` entries.
-  Zig field names and C storage types determine these entries; native code retains
-  explicit presentation conversion, copied strings and unloaded fallbacks. Build
-  and scope checks reject stale generated output or direct config-get calls outside
-  the generated adapter.
+  A single typed core read supplies the display and window projections. Swift
+  copies strings and resolves unloaded fallbacks within the handle's lifetime.
+  Commands come from the app's localized built-in catalog.
 - `TerminalWindowState` contains the split tree, command palette visibility and
   aggregate bell state. Structural edits go through `BaseTerminalController` so
   native ownership and pending clipboard requests stay consistent.
 - `Ghostty.SurfaceState` contains terminal presentation values; `SurfaceView`
-  remains the stable AppKit input/rendering endpoint. Its `SurfaceLifecycle` owns
-  `Ghostty.Surface`, creation/final release and window-scoped event monitoring.
+  remains the stable AppKit input/rendering endpoint. Its `TerminalSession` owns
+  `Ghostty.Surface` through creation and final release. The view owns its window-scoped event monitor.
   Its computed properties route native callbacks into the same state, not a copy.
 - AppKit detachment removes the event monitor and clears focus/visibility, but
   preserves the session for moves and undo. Reattachment refreshes display and
@@ -90,6 +88,8 @@ protocol behavior remain product requirements.
 - `Ghostty.SearchState` owns the query, selection and result counts. The native
   surface attaches the search action and cancels it when closing or replacing
   search. Short queries retain their existing debounce behavior.
+  SessionSearch coalesces count and selection updates for the app tick.
+  The view checks its delivery revision before applying pending results.
 - `BaseTerminalController` applies literal-text editing rules to its window's
   field editor when AppKit begins editing. Search, command and title fields do
   not run automatic text checking or substitutions; terminal IME handling is separate.
@@ -126,12 +126,12 @@ protocol behavior remain product requirements.
   focus transfer and inverse undo registration. Empty-tree close/restore stays with
   the concrete window controller. The app owns its expiring undo manager; a cross-window
   move is one group. Deferred focus checks current ownership before acting.
-- `IOSession`, `RenderSession` and `SearchSession` own the core workers. IO reserves
-  stable storage before the renderer borrows its terminal; initialization and worker
-  start are separate. Failed initialization unwinds only acquired resources, stop is
-  idempotent, and Surface shuts down search, IO, render, then releases selection pins,
-  terminal data and GPU/shared state. The renderer is a concrete Metal implementation
-  with no backend factory, optional capability hooks or unused frame-export queue.
+- `SurfaceCallbackContext` owns the Swift workers and terminal storage.
+  `SessionGrid` retains the grid, its lock and the render mailbox. The scene
+  retains render state and frame snapshots. Startup prepares storage before
+  starting workers. Teardown closes the mailbox, stops search and joins the
+  I/O and render workers before releasing the scene, selection pins and grid.
+  Failed startup uses the same cleanup and releases only acquired resources.
 - SurfaceView+Input centralizes keyboard dispatch and NSTextInputClient while keeping
   input/IME ordering. SurfaceView owns native attachment. Accessibility/cached text
   and user notifications have dedicated native extensions; neither creates UI models

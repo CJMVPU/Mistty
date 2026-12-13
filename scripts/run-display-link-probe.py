@@ -22,12 +22,12 @@ if args.matrix:
               ('metal', 'transparent', 'glass', '3', '1'),
               ('metal', 'opaque', 'plain', '2', '1'),
               ('metal', 'opaque', 'plain', '3', '2')]
-with tempfile.TemporaryDirectory(prefix='cghostty-display-probe-') as temporary:
+with tempfile.TemporaryDirectory(prefix='mistty-display-probe-') as temporary:
     app = Path(temporary) / 'DisplayProbe.app'
     binary = app / 'Contents/MacOS/DisplayProbe'
     binary.parent.mkdir(parents=True)
     (app / 'Contents/Info.plist').write_bytes(plistlib.dumps({
-        'CFBundleExecutable': 'DisplayProbe', 'CFBundleName': 'cghostty Display Probe',
+        'CFBundleExecutable': 'DisplayProbe', 'CFBundleName': 'Mistty Display Probe',
         'CFBundleIdentifier': 'com.cjmvpu.cghostty.display-probe', 'CFBundlePackageType': 'APPL',
         'CFBundleVersion': '1', 'NSHighResolutionCapable': True, 'LSMinimumSystemVersion': '27.0'}))
     subprocess.run(['xcrun', 'swiftc', '-swift-version', '6', '-warnings-as-errors', '-O',

@@ -1,15 +1,17 @@
-% CGHOSTTY(5) Version @@VERSION@@ | cghostty terminal emulator configuration file
+% MISTTY(5) Version @@VERSION@@ | Mistty terminal emulator configuration file
 
 # NAME
 
-**cghostty** - cghostty terminal emulator configuration file
+**mistty** - Mistty terminal emulator configuration file
 
 # DESCRIPTION
 
-Configure cghostty in the Settings window (Cmd+,). The application saves settings
-to `$HOME/Library/Application Support/com.cjmvpu.cghostty/Settings/settings.json`.
-Restart cghostty after saving to apply the changes. Debug builds use
-`com.cjmvpu.cghostty.debug` instead of `com.cjmvpu.cghostty`.
+Configure Mistty in the Settings window (Cmd+,). The application saves settings
+to `$HOME/Library/Application Support/com.cjmvpu.mistty/Settings/settings.json`.
+Restart Mistty after saving to apply the changes. Debug builds use
+`com.cjmvpu.mistty.debug` instead of `com.cjmvpu.mistty`.
+Existing profiles in `com.cjmvpu.cghostty` (or its debug counterpart) remain
+in use until the new directory contains settings or a configuration file.
 
 On the first launch without stored settings, the application imports the old
 `$HOME/Library/Application Support/com.cjmvpu.cghostty/config.ghostty` file and its
@@ -62,7 +64,7 @@ The `palette` key is only accepted in theme files:
     palette = 15=#fbf1c7
 
 You can view all available configuration options and their documentation by
-executing the command `cghostty +show-config --default --docs`. Note that this will
+executing the command `mistty +show-config --default --docs`. Note that this will
 output the full default configuration with docs to stdout, so you may want to
 pipe that through a pager, an editor, etc.
 
@@ -79,47 +81,30 @@ public Ghostty configuration files for compatible examples and inspiration.
 ## Configuration Errors
 
 The Settings window validates changes before saving. If stored settings cannot
-be loaded, cghostty reports the problem and attempts to recover the previous
+be loaded, Mistty reports the problem and attempts to recover the previous
 valid settings. Errors in explicitly loaded text configuration files are
 reported as configuration diagnostics.
 
 ## Debugging Configuration
 
 You can verify that configuration is being properly loaded by looking at the
-debug output of cghostty.
+debug output of Mistty.
 
 In the debug output, you should see in the first 20 lines or so messages about
 loading (or not loading) a configuration file, as well as any errors it may have
 encountered. Configuration errors are also shown in a dedicated window.
-cghostty does not treat configuration errors as fatal and
+Mistty does not treat configuration errors as fatal and
 will fall back to default values for erroneous keys.
 
-You can also view the full configuration cghostty is loading using `cghostty
+You can also view the full configuration Mistty is loading using `mistty
 +show-config` from the command-line. Use the `--help` flag to see additional options
 for that command.
 
 ## Logging
 
-cghostty can write logs to `stderr` and the macOS unified log. Unified logging
+Mistty can write logs to `stderr` and the macOS unified log. Unified logging
 is enabled by default. Use the system `log` CLI to view release-build logs:
 
     log stream --level debug --predicate 'subsystem=="com.cjmvpu.cghostty"'
 
 For Debug builds, use the subsystem `com.cjmvpu.cghostty.debug`.
-
-cghostty's logging can be configured in two ways. The first is by what
-optimization level cghostty is compiled with. If cghostty is compiled with `Debug`
-optimizations debug logs will be output to `stderr`. If cghostty is compiled with
-any other optimization the debug logs will not be output to `stderr`.
-
-cghostty also checks the `CGHOSTTY_LOG` environment variable. It can be used
-to control which destinations receive logs. cghostty currently defines two
-destinations:
-
-- `stderr` - logging to `stderr`.
-- `macos` - logging to macOS's unified log.
-
-Combine values with a comma to enable multiple destinations. Prefix a
-destination with `no-` to disable it. Enabling and disabling destinations
-can be done at the same time. Setting `CGHOSTTY_LOG` to `true` will enable all
-destinations. Setting `CGHOSTTY_LOG` to `false` will disable all destinations.

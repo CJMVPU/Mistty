@@ -10,6 +10,33 @@ import Testing
         return TerminalController(app, withBaseConfig: config)
     }
 
+    @Test func responderSplitTargetsItsOwningWindowAndKeepsTheOriginalSession() throws {
+        let config = try TemporaryConfig("confirm-close-surface = false")
+        let app = Ghostty.App(configPath: config.temporaryFile.path)
+        let first = terminal(app)
+        let second = terminal(app)
+        _ = try #require(first.window)
+        _ = try #require(second.window)
+        defer {
+            app.undoManager.removeAllActions()
+            app.windowRegistry.all.forEach { $0.window?.close() }
+        }
+        let view = try #require(first.surfaceTree.first)
+        let original = try #require(view.surfaceModel)
+        view.splitRight(self)
+        #expect(first.surfaceTree.isSplit)
+        #expect(!second.surfaceTree.isSplit)
+        #expect(view.surfaceModel === original)
+        let sibling = try #require(first.surfaceTree.first(where: { $0 !== view }))
+        #expect(sibling.surfaceModel != nil)
+        #expect(app.windowRegistry.owner(of: sibling) === first)
+        first.focusedSurface = sibling
+        first.splitZoom(self)
+        #expect(first.surfaceTree.zoomed != nil)
+        first.splitZoom(self)
+        #expect(first.surfaceTree.zoomed == nil)
+    }
+
     @Test func movingLastSplitAcrossWindowsCanUndoAndRedoWithoutReplacingTheSession() async throws {
         let config = try TemporaryConfig("confirm-close-surface = false\nundo-timeout = 30s")
         let app = Ghostty.App(configPath: config.temporaryFile.path)

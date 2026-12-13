@@ -1,0 +1,3 @@
+import GhosttyKit
+
+typealias KittyPlacementAccess = ghostty_placement_access_s

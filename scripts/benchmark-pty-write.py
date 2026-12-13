@@ -2,11 +2,11 @@
 """Run headless PTY resource probes serially; no revisions are switched.
 
 Example (run from the revision to measure; don't run while other builds run):
-  python3 scripts/benchmark-pty-write.py baseline --out /tmp/cghostty-audit-pty-baseline
-  python3 scripts/benchmark-pty-write.py after --out /tmp/cghostty-audit-pty-after
+  python3 scripts/benchmark-pty-write.py baseline --out /tmp/mistty-audit-pty-baseline
+  python3 scripts/benchmark-pty-write.py after --out /tmp/mistty-audit-pty-after
 
-The project wrapper serializes each build/test. RESOURCE_METRIC timings measure
-only enqueue/drain, while wrapper_wall_seconds includes build/test startup and
+The native probe is built once before sampling. RESOURCE_METRIC timings measure
+only enqueue/drain, while wrapper_wall_seconds includes test startup and
 is not a product speed metric. One warmup and three repeats are intended to
 validate resource counts and identify large effects, not precise timing claims.
 Use --warmups 3 --repeats 15 for stronger timing evidence, with the same settings
@@ -56,23 +56,29 @@ def main():
     if not out.is_relative_to(Path('/tmp')) and not out.is_relative_to(Path('/private/tmp')):
         parser.error('Output must stay under /tmp; corpus/results are not repository files.')
     out.mkdir(parents=True, exist_ok=False)
-    command = [sys.executable, 'scripts/build.py', 'test', '-Doptimize=ReleaseFast',
-               '-Dtest-optimize=ReleaseFast', '-Dtest-filter=PTY write pressure probe']
     env_base = os.environ.copy()
-    bundled_zig = repo / '.tools/zig-aarch64-macos-0.16.0'
-    if (bundled_zig / 'zig').is_file():
-        env_base['PATH'] = str(bundled_zig) + os.pathsep + env_base.get('PATH', '')
+    env_base.pop('CGHOSTTY_PTY_PROBE_MIB', None)
+    env_base.pop('CGHOSTTY_PTY_PROBE_MODE', None)
+    prefix = out / 'tools'
+    subprocess.run([sys.executable, 'scripts/build.py', 'test-native', '--prefix', str(prefix),
+                    '--suite', 'pty'], cwd=repo, env=env_base, check=True)
+    command = [str(prefix / 'bin/terminal-tests'), 'src/terminal/tests/native/fixtures', 'pty']
     result = {
         'phase': args.phase,
         'revision': git(repo, 'rev-parse', 'HEAD'),
         'branch': git(repo, 'branch', '--show-current'),
         'worktree_status': git(repo, 'status', '--short'),
         'source_sha256': {name: source_hash(repo, name) for name in
-                          ['src/termio/Exec.zig', 'src/termio/pty_write_probe.zig']},
+                          ['src/terminal/tests/native/SessionWriterRegression.swift',
+                           'macos/Sources/Session/SessionWorker.swift',
+                           'macos/Sources/Session/SessionPTY.swift',
+                           'macos/Sources/Session/SessionWriter.swift'] if (repo / name).is_file()},
         'platform': platform.platform(),
         'command': command,
         'warmups': args.warmups,
         'repeats': args.repeats,
+        'paused_tick_scope': 'Round trip through the native session control queue while PTY writes are blocked.',
+        'allocation_scope': 'Native writer request count and malloc-backed payload bytes. ARC and Dispatch overhead are excluded.',
         'timing_limit': 'Resource-count probe; three samples do not support precise timing claims.',
         'cases': [],
     }

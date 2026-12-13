@@ -1,0 +1,38 @@
+{
+  "color-space-for-untagged-svg-colors": "display-p3",
+  "fill": {
+    "linear-gradient": [
+      "srgb:0.550,0.570,0.600,1.000",
+      "srgb:0.300,0.320,0.350,1.000"
+    ]
+  },
+  "groups": [
+    {
+      "blend-mode": "normal",
+      "blur-material": null,
+      "hidden": false,
+      "layers": [
+        {
+          "glass": false,
+          "image-name": "TerminalGhost-v4.png",
+          "name": "Terminal Ghost"
+        }
+      ],
+      "lighting": "individual",
+      "name": "Mistty",
+      "shadow": {
+        "kind": "layer-color",
+        "opacity": 0
+      },
+      "specular": false,
+      "translucency": {
+        "enabled": false,
+        "value": 0.5
+      }
+    }
+  ],
+  "supported-platforms": {
+    "circles": [],
+    "squares": "shared"
+  }
+}

@@ -1,4 +1,5 @@
 import Foundation
+import GhosttyKit
 import Testing
 @testable import Ghostty
 
@@ -51,6 +52,33 @@ import Testing
             try JSONEncoder().encode(replacement).write(to: store.url)
             #expect(store.evaluateRecovery(captured).source == .previous)
             #expect(store.load(cli: false)?.formattedEntry("title") == "title = Replacement\n")
+        }
+    }
+
+    @Test(arguments: [false, true])
+    func compiledRecordDiscardsPartialValuesFromRejectedAppearances(previousIsDamaged: Bool) throws {
+        try withStore { _, root in
+            let themes = try writeThemes(root)
+            let current = SettingsStore.Input(values: ["title": "Discard me", "font-size": "75", "theme": themes.brokenDark])
+            let previous = SettingsStore.Input(values: ["title": "Previous", "theme": previousIsDamaged ? themes.brokenDark : themes.valid])
+            let data = try JSONEncoder().encode(SettingsStore.Record(current: current, previous: previous))
+            var value = try ConfigurationStorage.openGeneration(dark: false)
+            defer { ConfigurationStorage.disposeGeneration(value) }
+            try data.withUnsafeBytes { raw in
+                try Array(root.appendingPathComponent("settings.json").path.utf8).withUnsafeBufferPointer { path in
+                    try ConfigurationStorage.applyRecord(raw.bindMemory(to: UInt8.self), path: path, to: &value)
+                }
+            }
+            let buffers = ConfigurationSessionBuffers()
+            defer { withExtendedLifetime(buffers) {} }
+            let projection = try ConfigurationStorage.project(value, buffers: buffers)
+            let values = SettingsValues(value, projection.metadata)
+            #expect(values.formatted("title") == (previousIsDamaged ? "title = \n" : "title = Previous\n"))
+            #expect(projection.session.layout.points != 75)
+            #expect(projection.metadata.count == 1)
+            let diagnostic = try #require(projection.metadata.diagnostics).pointee
+            let message = String(cString: diagnostic.detail)
+            #expect(message.contains(previousIsDamaged ? "built-in defaults" : "previous successful settings"))
         }
     }
 

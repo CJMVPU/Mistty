@@ -4,6 +4,20 @@ import Testing
 @testable import Ghostty
 
 @MainActor struct SettingsSourceTests {
+    @Test func recordEncodingAndEditorDecodingPreserveTheSchemaOneWireFormat() throws {
+        let revision = try #require(UUID(uuidString: "01234567-89AB-CDEF-0123-456789ABCDEF"))
+        let layer = SettingsStore.Layer(text: "# keep\n", source: URL(fileURLWithPath: "/tmp/import"))
+        let record = SettingsStore.Record(revision: revision, current: .init(layers: [layer], values: ["title": "A"]))
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        let expected = ##"{"current":{"layers":[{"source":"\/tmp\/import","text":"# keep\n"}],"values":{"title":"A"}},"revision":"01234567-89AB-CDEF-0123-456789ABCDEF","schema":1}"##
+        #expect(try encoder.encode(record) == Data(expected.utf8))
+        let duplicate = expected.replacingOccurrences(of: #""title":"A""#, with: #""title":"first","title":"last""#)
+        #expect(try JSONDecoder().decode(SettingsStore.Record.self, from: Data(duplicate.utf8)).current.values["title"] == "first")
+        let incomplete = #"{"schema":1,"revision":"01234567-89AB-CDEF-0123-456789ABCDEF","current":{}}"#
+        #expect(throws: (any Error).self) { try JSONDecoder().decode(SettingsStore.Record.self, from: Data(incomplete.utf8)) }
+    }
+
     private func withSource(_ body: (URL) throws -> Void) throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
@@ -20,6 +34,47 @@ import Testing
             }
             defer { free(path) }
             return String(cString: path)
+        }
+    }
+
+    @Test func recursiveLoadingReportsFaultsInOrderAndRetainsEveryReadableSnapshot() throws {
+        try withSource { source in
+            let root = source.deletingLastPathComponent()
+            let empty = root.appendingPathComponent("empty")
+            let missing = root.appendingPathComponent("missing")
+            let pipe = root.appendingPathComponent("fifo")
+            let loop = root.appendingPathComponent("loop")
+            let last = root.appendingPathComponent("last")
+            try Data().write(to: empty)
+            try "title = final".write(to: last, atomically: true, encoding: .utf8)
+            try FileManager.default.createSymbolicLink(atPath: loop.path, withDestinationPath: loop.path)
+            try #require(mkfifo(pipe.path, 0o600) == 0)
+            let paths = [empty.path, "?" + missing.path, missing.path, missing.path + "2", root.path, pipe.path, loop.path, last.path]
+            let text = paths.map { "config-file = " + $0 }.joined(separator: "\n")
+            let config = try #require(Ghostty.ConfigHandle.load(data: Data(text.utf8), source: source))
+            #expect(config.errors == [
+                "config-file \(missing.path): cycle detected",
+                "error opening config-file \(missing.path)2: error.FileNotFound",
+                "config-file \(root.path): not reading because file type is directory",
+                "config-file \(pipe.path): not reading because file type is named_pipe",
+                "error opening config-file \(loop.path): error.SymLinkLoop"
+            ])
+            #expect(config.formattedEntry("title") == "title = final\n")
+            #expect(try config.sourceFiles().map(\.text) == [text, "", "title = final"])
+        }
+    }
+
+    @Test func invalidSourceBytesKeepTheOriginalMigrationError() throws {
+        try withSource { source in
+            let config = try #require(Ghostty.ConfigHandle.load(data: Data([35, 255, 10]), source: source))
+            do {
+                _ = try config.sourceFiles()
+                Issue.record("Expected the binary source to fail UTF-8 migration")
+            } catch let DecodingError.typeMismatch(_, details) {
+                #expect(details.codingPath.first?.intValue == 0)
+                #expect(details.codingPath.last?.stringValue == "text")
+                #expect(details.debugDescription == "Expected to decode String but found an array instead.")
+            }
         }
     }
 
@@ -66,7 +121,7 @@ import Testing
             let snapshot = try checked.sourceFiles()
             #expect(snapshot.map(\.text) == [rootText, childText, grandchildText])
             #expect(try sourcePaths(snapshot.map(\.source)) == sourcePaths([source, child, grandchild]))
-            let clone = try #require(Ghostty.ConfigHandle(cloning: checked.value))
+            let clone = Ghostty.ConfigHandle(adopting: checked.storage)
             #expect(try clone.sourceFiles() == snapshot)
             let store = SettingsStore(legacySource: source)
             let config = try #require(store.load(cli: false))

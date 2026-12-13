@@ -22,7 +22,7 @@ def main():
         ("macOS SDK build", ["xcrun", "--sdk", "macosx", "--show-sdk-build-version"]),
         ("Swift", ["xcrun", "swift", "--version"]),
         ("Metal", ["xcrun", "--toolchain", "Metal", "metal", "--version"]),
-        ("Zig", ["zig", "version"]),
+        ("Clang", ["xcrun", "clang", "--version"]),
         ("Nushell", ["nu", "--version"]),
         ("SwiftLint", ["swiftlint", "version"]),
         ("actionlint", ["actionlint", "--version"]),

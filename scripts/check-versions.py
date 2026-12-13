@@ -12,12 +12,6 @@ ROOT = Path(__file__).resolve().parents[1]
 TABLE_START = "<!-- dependency-versions:start -->"
 TABLE_END = "<!-- dependency-versions:end -->"
 
-# URL shapes, not a second set of version pins. Versions live in build.zig.zon.
-SOURCE_ARCHIVES = (
-    ("pcre2", "PCRE2", "https://github.com/PCRE2Project/pcre2/releases/download/pcre2-{version}/pcre2-{version}.tar.gz"),
-    ("highway", "Highway", "https://github.com/google/highway/releases/download/{version}/highway-{version}.tar.gz"),
-)
-
 
 def capture(path, pattern):
     match = re.search(pattern, (ROOT / path).read_text())
@@ -26,33 +20,18 @@ def capture(path, pattern):
     return match.group(1)
 
 
-def package_version(package):
-    return capture(f"pkg/{package}/build.zig.zon", r'\.version\s*=\s*"([^"]+)"')
-
-
-def source_url(package, dependency):
-    return capture(
-        f"pkg/{package}/build.zig.zon",
-        rf'\.{dependency}\s*=\s*\.\{{\s*(?://[^\n]*\n\s*)*\.url\s*=\s*"([^"]+)"',
-    )
-
-
 def dependency_table():
+    pins = json.loads((ROOT / 'src/build/native-dependencies.json').read_text())
+    for name, pin in pins.items():
+        if not re.fullmatch('[a-f0-9]{64}', pin['sha256']) or not pin['url'].startswith('https://'):
+            raise ValueError(f'Invalid native pin for {name}')
     rows = ["| 包 | 锁定源码版本 | 源码记录 |", "| --- | --- | --- |"]
-    for package, label, template in SOURCE_ARCHIVES:
-        version = package_version(package)
-        dependency = package
-        # PCRE2 uses two-part release names for x.y.0.
-        source_version = version.removesuffix(".0") if package == "pcre2" else version
-        url = source_url(package, dependency)
-        if url != template.format(version=source_version):
-            raise ValueError(f"{package} manifest {version} does not match source URL {url}")
-        rows.append(f"| {label} | {source_version} | [源码归档]({url}) |")
-
-    simdutf = package_version("simdutf")
-    rows.append(f"| simdutf | {simdutf} | [内置源码](simdutf/vendor/simdutf.h) |")
-
-    wuffs_url = source_url("wuffs", "wuffs")
+    url = pins['pcre2']['url']
+    version = re.fullmatch(r"https://github\.com/PCRE2Project/pcre2/releases/download/pcre2-([\d.]+)/pcre2-\1\.tar\.gz", url)
+    if not version:
+        raise ValueError(f"Unexpected PCRE2 release URL: {url}")
+    rows.append(f"| PCRE2 | {version[1]} | [源码归档]({url}) |")
+    wuffs_url = pins['wuffs']['url']
     snapshot = re.fullmatch(r"https://deps\.files\.ghostty\.org/wuffs-([0-9a-f]{40})\.tar\.gz", wuffs_url)
     if snapshot is None:
         raise ValueError(f"Wuffs must identify its source snapshot: {wuffs_url}")
@@ -76,28 +55,8 @@ def check_dependency_docs(table, update=False):
         raise ValueError("Dependency table is stale; run python3 scripts/check-versions.py --update-docs")
 
 
-def check_versions():
-    toolchain = json.loads((ROOT / "scripts/zig-toolchain.json").read_text())
-    version = toolchain["version"]
-    checksum = toolchain["sha256"]
-    if not re.fullmatch(r"\d+\.\d+\.\d+", version):
-        raise ValueError("Zig must be pinned to a stable three-part version")
-    if not re.fullmatch(r"[0-9a-f]{64}", checksum):
-        raise ValueError("Zig archive SHA-256 must contain 64 lowercase hex digits")
-    required = capture("build.zig.zon", r'\.minimum_zig_version\s*=\s*"([^"]+)"')
-    if version != required:
-        raise ValueError(f"Zig toolchain {version} does not match build.zig.zon {required}")
-
-    declared = capture("pkg/simdutf/build.zig.zon", r'\.version\s*=\s*"([^"]+)"')
-    vendored = capture("pkg/simdutf/vendor/simdutf.h", r'#define SIMDUTF_VERSION "([^"]+)"')
-    if declared != vendored:
-        raise ValueError(f"simdutf manifest {declared} does not match vendored source {vendored}")
-
-    return toolchain, vendored
-
-
 def check_app_version(*, sync=False, build_number=None, tag=None, app=None):
-    version = capture('build.zig.zon', r'\.version\s*=\s*"([^"]+)"')
+    version = capture('VERSION', r'^\s*(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.+-]+)?)\s*$')
     marketing = re.split(r'[-+]', version)[0]
     project = ROOT / 'macos/Ghostty.xcodeproj/project.pbxproj'
     # Resolve the app target's three configuration IDs, leaving test targets alone.
@@ -127,7 +86,7 @@ def check_app_version(*, sync=False, build_number=None, tag=None, app=None):
             raise ValueError('App versions differ; run --sync-app-version')
     if sync:
         project.write_text(text)
-    notes_version = capture('RELEASE_NOTES.md', r'^# cghostty ([^\s]+)')
+    notes_version = capture('RELEASE_NOTES.md', r'^# Mistty ([^\s]+)')
     if notes_version != version:
         raise ValueError(f'Release notes {notes_version} do not match app {version}')
     if tag is not None and tag != f'v{version}':
@@ -135,7 +94,7 @@ def check_app_version(*, sync=False, build_number=None, tag=None, app=None):
     if app is not None:
         with (app / 'Contents/Info.plist').open('rb') as source:
             info = plistlib.load(source)
-        expected = {'CGhosttyVersion': version, 'CFBundleShortVersionString': marketing, 'CFBundleVersion': number}
+        expected = {'MisttyVersion': version, 'CFBundleShortVersionString': marketing, 'CFBundleVersion': number}
         for key, value in expected.items():
             if str(info.get(key)) != value:
                 raise ValueError(f'Bundle {key}={info.get(key)} does not match {value}')
@@ -145,10 +104,8 @@ def check_app_version(*, sync=False, build_number=None, tag=None, app=None):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     output = parser.add_mutually_exclusive_group()
-    output.add_argument("--zig-version", action="store_true")
-    output.add_argument("--zig-sha256", action="store_true")
     output.add_argument("--update-docs", action="store_true", help="refresh only the generated dependency table")
-    output.add_argument('--sync-app-version', action='store_true', help='sync app configurations from build.zig.zon')
+    output.add_argument('--sync-app-version', action='store_true', help='sync app configurations from VERSION')
     parser.add_argument('--build-number', type=int, help='set all app build numbers with --sync-app-version')
     parser.add_argument('--tag', help='verify the release tag matches the app version')
     parser.add_argument('--app', type=Path, help='verify a built app matches the repository release')
@@ -156,19 +113,11 @@ def main():
     if args.build_number is not None and not args.sync_app_version:
         parser.error('--build-number requires --sync-app-version')
     try:
-        toolchain, _ = check_versions()
-        # Toolchain installation must remain possible while editing dependency docs.
-        if not (args.zig_version or args.zig_sha256):
-            check_dependency_docs(dependency_table(), update=args.update_docs)
-            check_app_version(sync=args.sync_app_version, build_number=args.build_number, tag=args.tag, app=args.app)
+        check_dependency_docs(dependency_table(), update=args.update_docs)
+        check_app_version(sync=args.sync_app_version, build_number=args.build_number, tag=args.tag, app=args.app)
     except (OSError, ValueError, KeyError, TypeError, subprocess.CalledProcessError) as error:
         parser.exit(1, f"Version check failed: {error}\n")
-    if args.zig_version:
-        print(toolchain["version"])
-    elif args.zig_sha256:
-        print(toolchain["sha256"])
-    else:
-        print(f"PASS: Zig {toolchain['version']}, dependencies, app versions and release notes")
+    print("PASS: native dependencies, app versions and release notes")
 
 
 if __name__ == "__main__":

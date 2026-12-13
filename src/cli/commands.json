@@ -1,0 +1,572 @@
+[
+  {
+    "name": "version",
+    "help": [
+      "The `version` command is used to display information about Mistty. Recognized as",
+      "either `+version` or `--version`."
+    ],
+    "options": []
+  },
+  {
+    "name": "help",
+    "help": [
+      "The `help` command shows general help about Mistty. Recognized as either",
+      "`-h`, `--help`, or like other actions `+help`.",
+      "",
+      "You can also specify `--help` or `-h` along with any action such as",
+      "`+list-themes` to see help for a specific action."
+    ],
+    "options": [
+      {
+        "name": "help",
+        "kind": "boolean",
+        "values": []
+      }
+    ]
+  },
+  {
+    "name": "list-fonts",
+    "help": [
+      "The `list-fonts` command is used to list all the available fonts for",
+      "Mistty. This uses the exact same font discovery mechanism Mistty uses to",
+      "find fonts to use.",
+      "",
+      "When executed with no arguments, this will list all available fonts, sorted",
+      "by family name, then font name. If a family name is given with `--family`,",
+      "the sorting will be disabled and the results instead will be shown in the",
+      "same priority order Mistty would use to pick a font.",
+      "",
+      "Flags:",
+      "",
+      "  * `--bold`: Filter results to specific bold styles. It is not guaranteed",
+      "    that only those styles are returned. They are only prioritized.",
+      "",
+      "  * `--italic`: Filter results to specific italic styles. It is not guaranteed",
+      "    that only those styles are returned. They are only prioritized.",
+      "",
+      "  * `--style`: Filter results based on the style string advertised by a font.",
+      "    It is not guaranteed that only those styles are returned. They are only",
+      "    prioritized.",
+      "",
+      "  * `--family`: Filter results to a specific font family. The family handling",
+      "    is identical to the `font-family` set of Mistty configuration values, so",
+      "    this can be used to debug why your desired font may not be loading."
+    ],
+    "options": [
+      {
+        "name": "family",
+        "kind": "optional",
+        "values": []
+      },
+      {
+        "name": "style",
+        "kind": "optional",
+        "values": []
+      },
+      {
+        "name": "bold",
+        "kind": "boolean",
+        "values": []
+      },
+      {
+        "name": "italic",
+        "kind": "boolean",
+        "values": []
+      }
+    ]
+  },
+  {
+    "name": "list-keybinds",
+    "help": [
+      "The `list-keybinds` command is used to list all the available keybinds for",
+      "Mistty.",
+      "",
+      "When executed without any arguments this will list the current keybinds",
+      "loaded by the config file. If no config file is found or there aren't any",
+      "changes to the keybinds it will print out the default ones configured for",
+      "Mistty",
+      "",
+      "Flags:",
+      "",
+      "  * `--default`: will print out all the default keybinds",
+      "",
+      "  * `--docs`: include documentation for each action",
+      "",
+      "  * `--plain`: accepted for compatibility; output is always plain text."
+    ],
+    "options": [
+      {
+        "name": "default",
+        "kind": "boolean",
+        "values": []
+      },
+      {
+        "name": "docs",
+        "kind": "boolean",
+        "values": []
+      },
+      {
+        "name": "plain",
+        "kind": "boolean",
+        "values": []
+      }
+    ]
+  },
+  {
+    "name": "list-themes",
+    "help": [
+      "List installed and user themes as text. `--path` includes file paths;",
+      "`--color=dark|light|all` filters by background. `--plain` remains accepted",
+      "for existing scripts; output is always plain and never edits configuration."
+    ],
+    "options": [
+      {
+        "name": "path",
+        "kind": "boolean",
+        "values": []
+      },
+      {
+        "name": "plain",
+        "kind": "boolean",
+        "values": []
+      },
+      {
+        "name": "color",
+        "kind": "enumeration",
+        "values": [
+          "all",
+          "dark",
+          "light"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "list-colors",
+    "help": [
+      "The `list-colors` command is used to list all the named RGB colors in",
+      "Mistty.",
+      "",
+      "Flags:",
+      "",
+      "  * `--plain`: accepted for compatibility; output is always plain text."
+    ],
+    "options": [
+      {
+        "name": "plain",
+        "kind": "boolean",
+        "values": []
+      }
+    ]
+  },
+  {
+    "name": "list-actions",
+    "help": [
+      "The `list-actions` command is used to list all the available keybind",
+      "actions for Mistty. These are distinct from the CLI Actions which can",
+      "be listed via `+help`",
+      "",
+      "Flags:",
+      "",
+      "  * `--docs`: will print out the documentation for each action."
+    ],
+    "options": [
+      {
+        "name": "docs",
+        "kind": "boolean",
+        "values": []
+      }
+    ]
+  },
+  {
+    "name": "ssh",
+    "help": [
+      "Wrap `ssh` to automatically configure Mistty terminal integration on",
+      "remote hosts.",
+      "",
+      "Any arguments that aren't recognized as `+ssh` flags are passed to",
+      "the real `ssh` binary unchanged. You can use `--` as an explicit",
+      "disambiguator if needed, though it's almost never required: `ssh`",
+      "has no long flags, and `+ssh` defines no short flags, so there's",
+      "nothing to collide.",
+      "",
+      "This is typically called via Mistty's shell integration. When",
+      "`shell-integration-features` includes `ssh-env` or `ssh-terminfo`,",
+      "each shell defines an `ssh` function that runs:",
+      "",
+      "    mistty +ssh <flags> -- \"$@\"",
+      "",
+      "You can also run `mistty +ssh` directly, or alias it yourself (e.g.",
+      "`alias ssh='mistty +ssh --'`) if you prefer not to use the shell",
+      "integration.",
+      "",
+      "Before it starts `ssh`, `+ssh` can do two pieces of setup. Both are",
+      "on by default, and each has its own flag:",
+      "",
+      "  1. **Forward Mistty's environment** (`--forward-env`). Asks `ssh` to",
+      "     send `COLORTERM`, `TERM_PROGRAM`, and `TERM_PROGRAM_VERSION` to the",
+      "     remote host using `SendEnv`. Programs on the remote host can use",
+      "     these to tell that they're running inside Mistty. The remote",
+      "     server only accepts them if its `sshd_config` allows them:",
+      "",
+      "         AcceptEnv COLORTERM TERM_PROGRAM TERM_PROGRAM_VERSION",
+      "",
+      "  2. **Install Ghostty's terminfo** (`--terminfo`). The first time you",
+      "     connect to a host, `+ssh` copies Ghostty's terminfo entry to it and",
+      "     compiles it with `tic`. This teaches programs on the remote host",
+      "     how to use the `xterm-ghostty` terminal type. Successful installs",
+      "     are cached (see `mistty +ssh-cache`), so later connections to the",
+      "     same host skip this step.",
+      "",
+      "SSH authentication messages remain visible during setup, including",
+      "keyboard-interactive instructions. Remote installer stderr stays quiet",
+      "unless `--verbose` is enabled.",
+      "",
+      "When either flag is enabled, `+ssh` also sets `TERM` for the remote",
+      "session:",
+      "",
+      "  * `xterm-ghostty` if the terminfo entry was just installed, or if the",
+      "    host is already in the cache.",
+      "",
+      "  * `xterm-256color` in every other case. This includes",
+      "    `--terminfo=false` and installs that fail, for example because the",
+      "    remote host has no `tic`. A failed install prints a warning, and the",
+      "    connection continues. Almost every system knows `xterm-256color`,",
+      "    so it's a safe fallback.",
+      "",
+      "`+ssh` sets `TERM` in the environment of the `ssh` process instead of",
+      "passing `-o SetEnv=TERM=...`. `ssh` always sends `TERM` when it opens a",
+      "remote terminal, so the server doesn't need to allow it with",
+      "`AcceptEnv`. This also keeps any `SetEnv` lines in your `~/.ssh/config`",
+      "working. `ssh` only uses the first `SetEnv` it finds, so a `SetEnv` on",
+      "the command line would quietly replace yours.",
+      "",
+      "When both flags are disabled, `+ssh` leaves `TERM` alone and runs",
+      "`ssh` with your environment unchanged.",
+      "",
+      "Flags:",
+      "",
+      "  * `--forward-env=<bool>`: Send `COLORTERM`, `TERM_PROGRAM`, and",
+      "    `TERM_PROGRAM_VERSION` to the remote host. Default: `true`.",
+      "",
+      "  * `--terminfo=<bool>`: Install Ghostty's terminfo on the first",
+      "    connection to each host, and use `xterm-ghostty` as `TERM` when it's",
+      "    available. Default: `true`.",
+      "",
+      "  * `--cache=<bool>`: Use the terminfo install cache. Default: `true`.",
+      "    When `false`, both the cache read (skip-if-installed) and the",
+      "    cache write (record-on-success) are bypassed, and every",
+      "    connection performs the install. To one-shot reinstall a single",
+      "    host while keeping the cache in use, prefer `mistty +ssh-cache",
+      "    --remove=<host>` followed by a normal connection.",
+      "",
+      "  * `--ssh=<path>`: Path to the `ssh` binary to execute. Default: the",
+      "    first `ssh` found on `PATH`.",
+      "",
+      "  * `--verbose`: Print +ssh status lines to stderr, and surface",
+      "    remote stderr during the terminfo install.",
+      "",
+      "Examples:",
+      "",
+      "    # Basic invocation using defaults:",
+      "    mistty +ssh user@example.com",
+      "",
+      "    # Forward Mistty env vars but skip the terminfo install.",
+      "    # The remote session uses TERM=xterm-256color:",
+      "    mistty +ssh --terminfo=false user@example.com",
+      "",
+      "    # Install terminfo but don't send any extra env vars:",
+      "    mistty +ssh --forward-env=false user@example.com",
+      "",
+      "    # SetEnv lines in your ssh config still apply. With this entry in",
+      "    # ~/.ssh/config:",
+      "    #",
+      "    #   Host dev",
+      "    #       SetEnv EDITOR=vim",
+      "    #",
+      "    # ssh still sends EDITOR=vim, along with the TERM chosen by +ssh:",
+      "    mistty +ssh dev",
+      "",
+      "    # `ssh` flags (short-form `-p`, etc.) pass through unchanged:",
+      "    mistty +ssh -p 2222 -i ~/.ssh/id_ed25519 user@example.com",
+      "",
+      "    # Use `--` explicitly if your ssh args might collide with our flags:",
+      "    mistty +ssh -- --some-rare-ssh-arg user@example.com",
+      "",
+      "Pass `--verbose` to see what `+ssh` is doing. For cache inspection",
+      "and management, see `mistty +ssh-cache`.",
+      "",
+      "Available since: 1.4.0"
+    ],
+    "options": [
+      {
+        "name": "forward-env",
+        "kind": "boolean",
+        "values": []
+      },
+      {
+        "name": "terminfo",
+        "kind": "boolean",
+        "values": []
+      },
+      {
+        "name": "cache",
+        "kind": "boolean",
+        "values": []
+      },
+      {
+        "name": "ssh",
+        "kind": "other",
+        "values": []
+      },
+      {
+        "name": "verbose",
+        "kind": "boolean",
+        "values": []
+      }
+    ]
+  },
+  {
+    "name": "ssh-cache",
+    "help": [
+      "Manage the SSH terminfo cache for automatic remote host setup.",
+      "",
+      "The `+ssh` action installs Ghostty's terminfo on remote hosts and records",
+      "each success in this cache so it doesn't re-upload on later connections.",
+      "(`+ssh` runs automatically from the shell integration when",
+      "`shell-integration-features` includes `ssh-terminfo`.) This command",
+      "inspects and maintains that cache.",
+      "",
+      "The cache stores destinations (a hostname or user@hostname) along with",
+      "timestamps.",
+      "",
+      "A positional destination queries the cache: `user@hostname` shows that",
+      "exact entry, while a bare `hostname` shows every cached entry for that",
+      "host regardless of user. With no destination and no action, the entire",
+      "cache is listed. A query that matches nothing exits 1.",
+      "",
+      "At most one action (`--clear`, `--add`, `--remove`, or `--prune`) may be",
+      "specified, and not together with a positional destination; combining them",
+      "is an error.",
+      "",
+      "`--prune` takes a duration with unit suffixes (`s`, `m`, `h`, `d`, `w`,",
+      "`y`) and removes every entry older than it, e.g. `--prune=30d`,",
+      "`--prune=6h`, `--prune=1y`.",
+      "",
+      "Examples:",
+      "",
+      "    mistty +ssh-cache                           # List all cached destinations",
+      "    mistty +ssh-cache user@example.com          # Show that destination",
+      "    mistty +ssh-cache example.com               # Show all users on that host",
+      "    mistty +ssh-cache --add=user@example.com    # Manually add a destination",
+      "    mistty +ssh-cache --remove=user@example.com # Remove a destination",
+      "    mistty +ssh-cache --prune=30d               # Remove entries older than 30 days",
+      "    mistty +ssh-cache --clear                   # Clear entire cache"
+    ],
+    "options": [
+      {
+        "name": "clear",
+        "kind": "boolean",
+        "values": []
+      },
+      {
+        "name": "add",
+        "kind": "optional",
+        "values": []
+      },
+      {
+        "name": "remove",
+        "kind": "optional",
+        "values": []
+      },
+      {
+        "name": "prune",
+        "kind": "optional",
+        "values": []
+      }
+    ]
+  },
+  {
+    "name": "edit-config",
+    "help": [
+      "Settings are managed in Mistty's independent Settings window (Cmd+,).",
+      "This legacy command prints the new entry point. It no longer creates or",
+      "opens a separate configuration file, or launches $EDITOR / $VISUAL."
+    ],
+    "options": []
+  },
+  {
+    "name": "show-config",
+    "help": [
+      "The `show-config` command shows the current configuration in a valid Mistty",
+      "configuration file format.",
+      "",
+      "When executed without any arguments this will output the current",
+      "configuration that is different from the default configuration. If you're",
+      "using the default configuration this will output nothing.",
+      "",
+      "If you are a new user and want to see all available options with",
+      "documentation, run `mistty +show-config --default --docs`.",
+      "",
+      "The output is not in any specific order, but the order should be consistent",
+      "between runs. The output is not guaranteed to be exactly match the input",
+      "configuration files, but it will result in the same behavior. Comments,",
+      "whitespace, and other formatting is not preserved from user configuration",
+      "files.",
+      "",
+      "Flags:",
+      "",
+      "  * `--default`: Show the default configuration instead of loading",
+      "    the user configuration.",
+      "",
+      "  * `--changes-only`: Only show the options that have been changed",
+      "    from the default. This has no effect if `--default` is specified.",
+      "",
+      "  * `--docs`: Print the documentation above each option as a comment,",
+      "    This is very noisy but is very useful to learn about available",
+      "    options, especially paired with `--default`.",
+      "",
+      "  * `--no-pager`: Disable automatic paging of output.",
+      "",
+      "  * `--template`: Print the compact bilingual editing template and its",
+      "    default-value appendices. Does not load or change the user configuration;",
+      "    overrides `--default`, `--changes-only`, and `--docs`."
+    ],
+    "options": [
+      {
+        "name": "default",
+        "kind": "boolean",
+        "values": []
+      },
+      {
+        "name": "changes-only",
+        "kind": "boolean",
+        "values": []
+      },
+      {
+        "name": "docs",
+        "kind": "boolean",
+        "values": []
+      },
+      {
+        "name": "template",
+        "kind": "boolean",
+        "values": []
+      },
+      {
+        "name": "no-pager",
+        "kind": "boolean",
+        "values": []
+      }
+    ]
+  },
+  {
+    "name": "explain-config",
+    "help": [
+      "The `explain-config` command prints the documentation for a single",
+      "Mistty configuration option or keybind action.",
+      "",
+      "Examples:",
+      "",
+      "  mistty +explain-config font-size",
+      "  mistty +explain-config copy_to_clipboard",
+      "  mistty +explain-config --option=font-size",
+      "  mistty +explain-config --keybind=copy_to_clipboard",
+      "",
+      "Flags:",
+      "",
+      "  * `--option`: The name of the configuration option to explain.",
+      "  * `--keybind`: The name of the keybind action to explain.",
+      "  * `--no-pager`: Disable automatic paging of output."
+    ],
+    "options": [
+      {
+        "name": "option",
+        "kind": "optional",
+        "values": []
+      },
+      {
+        "name": "keybind",
+        "kind": "optional",
+        "values": []
+      }
+    ]
+  },
+  {
+    "name": "validate-config",
+    "help": [
+      "The `validate-config` command is used to validate a Mistty config file.",
+      "",
+      "When executed without any arguments, this will load the config from the default",
+      "location.",
+      "",
+      "Flags:",
+      "",
+      "  * `--config-file`: can be passed to validate a specific target config file in",
+      "    a non-default location"
+    ],
+    "options": [
+      {
+        "name": "config-file",
+        "kind": "optional",
+        "values": []
+      }
+    ]
+  },
+  {
+    "name": "show-face",
+    "help": [
+      "The `show-face` command shows what font face Mistty will use to render a",
+      "specific codepoint. Note that this command does not take into consideration",
+      "grapheme clustering or any other Unicode features that might modify the",
+      "presentation of a codepoint, so this may show a different font face than",
+      "Mistty uses to render a codepoint in a terminal session.",
+      "",
+      "Flags:",
+      "",
+      "  * `--cp`: Find the face for a single codepoint. The codepoint may be specified",
+      "    in decimal (`--cp=65`), hexadecimal (`--cp=0x41`), octal (`--cp=0o101`), or",
+      "    binary (`--cp=0b1000001`).",
+      "",
+      "  * `--string`: Find the face for all of the codepoints in a string. The",
+      "    string must be a valid UTF-8 sequence.",
+      "",
+      "  * `--style`: Search for a specific style. Valid options are `regular`, `bold`,",
+      "    `italic`, and `bold_italic`.",
+      "",
+      "  * `--presentation`: If set, force searching for a specific presentation",
+      "    style. Valid options are `text` and `emoji`. If unset, the presentation",
+      "    style of a codepoint will be inferred from the Unicode standard."
+    ],
+    "options": [
+      {
+        "name": "cp",
+        "kind": "optional",
+        "values": []
+      },
+      {
+        "name": "string",
+        "kind": "optional",
+        "values": []
+      },
+      {
+        "name": "style",
+        "kind": "enumeration",
+        "values": [
+          "regular",
+          "bold",
+          "italic",
+          "bold_italic"
+        ]
+      },
+      {
+        "name": "presentation",
+        "kind": "optionalEnum",
+        "values": [
+          "text",
+          "emoji"
+        ]
+      }
+    ]
+  }
+]

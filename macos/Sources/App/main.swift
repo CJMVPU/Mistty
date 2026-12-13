@@ -1,34 +1,25 @@
 import AppKit
-import Cocoa
-import GhosttyKit
 
-// Initialize Ghostty global state. We do this once right away because the
-// CLI APIs require it and it lets us ensure it is done immediately for the
-// rest of the app.
-if ghostty_init(UInt(CommandLine.argc), CommandLine.unsafeArgv) != GHOSTTY_SUCCESS {
-    Ghostty.logger.critical("ghostty_init failed")
+let commands = NativeCommand.allCases.map(\.rawValue)
+let arguments = CommandLine.arguments
+let launch = Ghostty.Launch.select(Array(arguments.dropFirst()), commands: commands)
 
-    // We also write to stderr if this is executed from the CLI or zig run
-    switch Ghostty.launchSource {
-    case .cli, .zig_run:
-        let stderrHandle = FileHandle.standardError
-        stderrHandle.write(
-            "cghostty failed to initialize! If you're executing cghostty from the command line\n" +
+if launch == .invalid {
+    Ghostty.logger.critical("Invalid command line")
+    if Ghostty.launchSource != .app {
+        FileHandle.standardError.write(
+            "Mistty failed to initialize! If you're executing mistty from the command line\n" +
             "then this is usually because an invalid action or multiple actions were specified.\n" +
             "Actions start with the `+` character.\n\n" +
-            "View all available actions by running `cghostty +help`.\n")
-        exit(1)
-
-    case .app:
-        // For the app we exit immediately. We should handle this case more
-        // gracefully in the future.
-        exit(1)
+            "View all available actions by running `mistty +help`.\n")
     }
+    exit(1)
 }
 
-// This will run the CLI action and exit if one was specified. A CLI
-// action is a command starting with a `+`, such as `cghostty +help`.
-ghostty_cli_try_action()
+_ = ApplicationProcess.inheritedLimits
+if case .command(let index) = launch {
+    exit(Ghostty.Launch.commandStatus(NativeCommand.allCases[index], arguments: arguments))
+}
 
 let application = NSApplication.shared
 let delegate = AppDelegate()

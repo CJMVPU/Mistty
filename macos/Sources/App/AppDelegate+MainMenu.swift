@@ -10,42 +10,42 @@ extension AppDelegate {
         }
         let main = NSMenu(title: "Main Menu")
 
-        let cghosttyMenu = NSMenu(title: "cghostty")
-        main.addItem(withTitle: "cghostty", action: nil, keyEquivalent: "").submenu = cghosttyMenu
-        let menuAbout = cghosttyMenu.addItem(withTitle: "About cghostty", action: NSSelectorFromString("showAbout:"), keyEquivalent: "")
+        let misttyMenu = NSMenu(title: "Mistty")
+        main.addItem(withTitle: "Mistty", action: nil, keyEquivalent: "").submenu = misttyMenu
+        let menuAbout = misttyMenu.addItem(withTitle: "About Mistty", action: NSSelectorFromString("showAbout:"), keyEquivalent: "")
         self.menuAbout = menuAbout
         menuAbout.keyEquivalentModifierMask = []
-        let menuCheckForUpdates = shortcut("check_for_updates", cghosttyMenu.addItem(withTitle: "Check for Updates...", action: NSSelectorFromString("checkForUpdates:"), keyEquivalent: ""))
+        let menuCheckForUpdates = shortcut("check_for_updates", misttyMenu.addItem(withTitle: "Check for Updates...", action: NSSelectorFromString("checkForUpdates:"), keyEquivalent: ""))
         self.menuCheckForUpdates = menuCheckForUpdates
         menuCheckForUpdates.target = self
         menuCheckForUpdates.keyEquivalentModifierMask = []
-        cghosttyMenu.addItem(.separator())
-        let menuOpenConfig = shortcut("open_config", cghosttyMenu.addItem(withTitle: "Settings…", action: NSSelectorFromString("openConfig:"), keyEquivalent: ","))
+        misttyMenu.addItem(.separator())
+        let menuOpenConfig = shortcut("open_config", misttyMenu.addItem(withTitle: "Settings…", action: NSSelectorFromString("openConfig:"), keyEquivalent: ","))
         self.menuOpenConfig = menuOpenConfig
         menuOpenConfig.target = self
-        cghosttyMenu.addItem(.separator())
-        let menuSecureInput = shortcut("toggle_secure_input", cghosttyMenu.addItem(withTitle: "Secure Keyboard Entry", action: NSSelectorFromString("toggleSecureInput:"), keyEquivalent: ""))
+        misttyMenu.addItem(.separator())
+        let menuSecureInput = shortcut("toggle_secure_input", misttyMenu.addItem(withTitle: "Secure Keyboard Entry", action: NSSelectorFromString("toggleSecureInput:"), keyEquivalent: ""))
         self.menuSecureInput = menuSecureInput
         menuSecureInput.target = self
         menuSecureInput.keyEquivalentModifierMask = []
-        let menuSetAsDefaultTerminal = cghosttyMenu.addItem(withTitle: "Make cghostty the Default Terminal", action: NSSelectorFromString("setAsDefaultTerminal:"), keyEquivalent: "")
+        let menuSetAsDefaultTerminal = misttyMenu.addItem(withTitle: "Make Mistty the Default Terminal", action: NSSelectorFromString("setAsDefaultTerminal:"), keyEquivalent: "")
         self.menuSetAsDefaultTerminal = menuSetAsDefaultTerminal
         menuSetAsDefaultTerminal.target = self
         menuSetAsDefaultTerminal.keyEquivalentModifierMask = []
-        cghosttyMenu.addItem(.separator())
-        let item7 = cghosttyMenu.addItem(withTitle: "Services", action: nil, keyEquivalent: "")
+        misttyMenu.addItem(.separator())
+        let item7 = misttyMenu.addItem(withTitle: "Services", action: nil, keyEquivalent: "")
         item7.keyEquivalentModifierMask = []
         let item7Submenu = NSMenu(title: "Services")
         item7.submenu = item7Submenu
         menuServices = item7Submenu
-        cghosttyMenu.addItem(.separator())
-        _ = cghosttyMenu.addItem(withTitle: "Hide cghostty", action: NSSelectorFromString("hide:"), keyEquivalent: "h")
-        let item9 = cghosttyMenu.addItem(withTitle: "Hide Others", action: NSSelectorFromString("hideOtherApplications:"), keyEquivalent: "h")
+        misttyMenu.addItem(.separator())
+        _ = misttyMenu.addItem(withTitle: "Hide Mistty", action: NSSelectorFromString("hide:"), keyEquivalent: "h")
+        let item9 = misttyMenu.addItem(withTitle: "Hide Others", action: NSSelectorFromString("hideOtherApplications:"), keyEquivalent: "h")
         item9.keyEquivalentModifierMask = [.option, .command]
-        let item10 = cghosttyMenu.addItem(withTitle: "Show All", action: NSSelectorFromString("unhideAllApplications:"), keyEquivalent: "")
+        let item10 = misttyMenu.addItem(withTitle: "Show All", action: NSSelectorFromString("unhideAllApplications:"), keyEquivalent: "")
         item10.keyEquivalentModifierMask = []
-        cghosttyMenu.addItem(.separator())
-        let menuQuit = shortcut("quit", cghosttyMenu.addItem(withTitle: "Quit cghostty", action: NSSelectorFromString("terminate:"), keyEquivalent: ""))
+        misttyMenu.addItem(.separator())
+        let menuQuit = shortcut("quit", misttyMenu.addItem(withTitle: "Quit Mistty", action: NSSelectorFromString("terminate:"), keyEquivalent: ""))
         menuQuit.keyEquivalentModifierMask = []
 
         let fileMenu = NSMenu(title: "File")
@@ -219,7 +219,7 @@ extension AppDelegate {
         let helpMenu = NSMenu(title: "Help")
         main.addItem(withTitle: "Help", action: nil, keyEquivalent: "").submenu = helpMenu
         NSApp.helpMenu = helpMenu
-        let item66 = helpMenu.addItem(withTitle: "cghostty Help", action: NSSelectorFromString("showHelp:"), keyEquivalent: "?")
+        let item66 = helpMenu.addItem(withTitle: "Mistty Help", action: NSSelectorFromString("showHelp:"), keyEquivalent: "?")
         item66.target = self
 
         NSApp.mainMenu = main

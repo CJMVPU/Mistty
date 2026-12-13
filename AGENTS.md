@@ -4,26 +4,30 @@ A file for [guiding coding agents](https://agents.md/).
 
 ## Commands
 
-- **Build:** `zig build`
-  - If you're on macOS and don't need to build the macOS app, use
-    `-Demit-macos-app=false` to skip building the app bundle and speed up
-    compilation.
-- **Test (Zig):** `zig build test`
-  - Prefer to run targeted tests with `-Dtest-filter` because the full
-    test suite is slow to run.
-- **Test filter (Zig)**: `zig build test -Dtest-filter=<test name>`
-- **Formatting (Zig)**: `zig fmt .`
+- **Build:** `nu macos/build.nu`
+- **Prepare native inputs:** `python3 scripts/build.py native --inputs-only`
+- **Test terminal:** `python3 scripts/build.py test-native`
+  - Filter with repeated `--suite` flags and use `--sanitize` for AddressSanitizer.
 - **Formatting (Swift)**: `swiftlint lint --strict --fix`
 - **Formatting (other)**: `prettier -w .`
 
 ## Scope and Structure
 
 - Only macOS 27+ on Apple Silicon arm64 is supported.
-- Core: `src/`; native app: `macos/`.
-- Internal `GhosttyKit` C module and static archive bridge the app; no standalone library SDK.
+- App, Session, TerminalCore and Renderer live in `macos/Sources/`. Test corpora and build inputs live in `src/`.
+- Internal `GhosttyKit` shares native layouts. The static archive contains PCRE2 and Wuffs. There is no standalone library SDK.
 - App build: `nu macos/build.nu`; tests: `nu macos/build.nu --action test`.
 - Scope checks: `python3 scripts/check-scope.py`.
 - See `SCOPE.md`, `HACKING.md`, and `PACKAGING.md`.
+
+## Local macOS installation
+
+- For each local install, build ReleaseLocal and package it as described in
+  `PACKAGING.md`. Verify the ZIP checksum and the staged app's signature,
+  version, and build number before replacing `/Applications/Mistty.app`.
+- Once the installed app passes those checks, remove superseded local Mistty
+  ZIPs and their checksums, old app backups, and duplicate build or staging
+  copies of the app. Keep the installed app and its matching ZIP and checksum.
 
 ## Issue and PR Guidelines
 

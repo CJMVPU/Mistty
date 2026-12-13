@@ -16,11 +16,11 @@
     ],
     "environmentVariableEntries" : [
       {
-        "key" : "CGHOSTTY_CONFIG_PATH",
+        "key" : "MISTTY_CONFIG_PATH",
         "value" : "/dev/null"
       },
       {
-        "key" : "CGHOSTTY_MAC_LAUNCH_SOURCE",
+        "key" : "MISTTY_MAC_LAUNCH_SOURCE",
         "value" : "app"
       },
       {

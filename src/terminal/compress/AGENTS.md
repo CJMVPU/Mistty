@@ -1,8 +1,7 @@
 # Terminal Compression
 
 Guidance for the codecs and the compressed page representation
-(`Page.zig`) in this directory. These compress terminal page backing
-memory (`terminal.Page`).
+in `macos/Sources/TerminalCore`. These compress terminal page backing memory.
 
 ## Priorities
 
@@ -20,7 +19,7 @@ When making tradeoffs, in order:
 
 ## Testing
 
-- Targeted tests: `zig build test -Dtest-filter=<codec>`
+- Targeted tests: `python3 scripts/build.py test-native --suite lz4`
 - These codecs are built and tested as part of the macOS arm64 application.
 - Every codec needs a differential property suite: round-trip identity,
   an independent format walker, wrong-size output rejection, and
@@ -45,7 +44,7 @@ When making tradeoffs, in order:
 - Use `ghostty-bench +page-compression` (see `src/benchmark/AGENTS.md`
   for the general workflow). Modes: `compress`, `decompress`, `store`,
   and `report` for ratio.
-- Build: `zig build -Demit-bench -Doptimize=ReleaseFast -Demit-macos-app=false`
+- Build: `python3 scripts/build.py bench`
 - The most representative corpus is a raw dump of real page backing
   memory, chunked at the page size (400 KiB on ReleaseFast targets).
   Supplement with a text corpus and random bytes for worst cases, but
@@ -53,9 +52,7 @@ When making tradeoffs, in order:
   outside the repository and reuse identical files across comparisons.
 - `ghostty-bench +scrollback-compression` measures the PageList
   transitions around the codec rather than the codec itself.
-- For fast iteration, keep codecs dependent only on `std` so a standalone
-  harness can build them directly with `zig build-exe -O ReleaseFast` and
-  time the codec in-process (report min-of-N, verify round-trips).
+- Use the standalone Swift benchmark to time the codec in-process. Verify round-trips with the native `lz4` suite.
 - Measure one change at a time and re-measure the final state; run-to-run
   noise is a few percent, so re-run before believing small deltas.
 
@@ -73,13 +70,13 @@ When making tradeoffs, in order:
 
 ## LZ4 Specific
 
-- The codec is `lz4.zig`, an allocation-free raw block (not frame)
+- The codec is `macos/Sources/TerminalCore/HistoryLZ4.swift`, an allocation-free raw block (not frame)
   implementation. Blocks do not carry their decoded size; callers supply
   an exact-size output buffer.
-- Tests: `zig build test -Dtest-filter=lz4`. The differential suite is
-  `lz4_differential.zig`; run the exhaustive version for any codec
+- Tests: `python3 scripts/build.py test-native --suite lz4`. The differential suite is
+  `src/terminal/tests/native/HistoryCodecRegression.swift`; run the exhaustive version for any codec
   change:
-  `GHOSTTY_LZ4_SLOW=1 zig build test -Dtest-filter="lz4 differential"`
+  `GHOSTTY_LZ4_SLOW=1 python3 scripts/build.py test-native --suite lz4`
 - The compressor must keep the standard format restrictions (final five
   bytes literal, matches start at least twelve bytes before the end) so
   blocks stay consumable by optimized external decoders. The differential

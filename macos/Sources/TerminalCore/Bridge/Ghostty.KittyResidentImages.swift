@@ -1,0 +1,4 @@
+import GhosttyKit
+
+typealias KittyAnimationRecord = ghostty_kitty_animation_s
+typealias KittyResidentImages = ghostty_resident_images_s

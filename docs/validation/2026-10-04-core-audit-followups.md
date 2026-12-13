@@ -66,6 +66,8 @@
 
 **总待写字节硬上限尚未实现。** 本次消除了 64B request 放大与完成后的大池保留。连续多个大输入仍可积累 owned payload；生产者背压、拒收/排队政策需要后续单独设计。
 
+当前脚本使用原生 Swift 写入测试。复现历史数据需要使用下方指定提交中的脚本。
+
 原始逐次资源结果：[baseline](2026-10-04-core-audit-pty-baseline.json)、[after](2026-10-04-core-audit-pty-after.json)。复现：
 
 ```sh
@@ -73,20 +75,20 @@ python3 scripts/benchmark-pty-write.py baseline --out /tmp/pty-baseline
 python3 scripts/benchmark-pty-write.py after --out /tmp/pty-after
 ```
 
-`baseline` / `after` 是记录标签，不会自动切换实现。旧 probe 测量时未提交，已从后续提交精确重建并保存为 [`pty-write-baseline.zig`](../../scripts/benchmark-fixtures/pty-write-baseline.zig)；SHA-256 `c6b39ae533df750c5394fad94f48c773fac31e65178e0a876da509f45cfeffbc` 与原记录一致。该 fixture 只供旧实现复现，不参与生产编译。
+`baseline` / `after` 是记录标签，不会自动切换实现。旧 probe 测量时未提交，已从后续提交精确重建并保存为 `641d6f29fd:scripts/benchmark-fixtures/pty-write-baseline.zig`；SHA-256 `c6b39ae533df750c5394fad94f48c773fac31e65178e0a876da509f45cfeffbc` 与原记录一致。该 fixture 只供旧实现复现，不参与生产编译。
 
 要比较两个阶段，在独立 checkout 中串行运行，避免改动当前分支：
 
 ```sh
 git worktree add --detach /tmp/cghostty-pty-before 54b9224b1
 git worktree add --detach /tmp/cghostty-pty-after e51a3fbbe
-cp scripts/benchmark-fixtures/pty-write-baseline.zig \
+git show 641d6f29fd:scripts/benchmark-fixtures/pty-write-baseline.zig > \
   /tmp/cghostty-pty-before/src/termio/pty_write_probe.zig
 git show e51a3fbbe:src/termio.zig > /tmp/cghostty-pty-before/src/termio.zig
 export PATH="$PWD/.tools/zig-aarch64-macos-0.16.0:$PATH"
-python3 scripts/benchmark-pty-write.py baseline \
+python3 /tmp/cghostty-pty-after/scripts/benchmark-pty-write.py baseline \
   --repo /tmp/cghostty-pty-before --out /tmp/pty-before-rerun
-python3 scripts/benchmark-pty-write.py after \
+python3 /tmp/cghostty-pty-after/scripts/benchmark-pty-write.py after \
   --repo /tmp/cghostty-pty-after --out /tmp/pty-after-rerun
 ```
 

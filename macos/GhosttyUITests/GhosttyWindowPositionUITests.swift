@@ -23,7 +23,7 @@ final class GhosttyWindowPositionUITests: GhosttyCustomConfigCase {
         // Suppress Restoration
         app.launchArguments += ["-NSQuitAlwaysKeepsWindows", "NO"]
         // Clean run
-        app.launchEnvironment["CGHOSTTY_CLEAR_USER_DEFAULTS"] = "YES"
+        app.launchEnvironment["MISTTY_CLEAR_USER_DEFAULTS"] = "YES"
 
         app.launch() // window in the center
 
@@ -78,7 +78,7 @@ final class GhosttyWindowPositionUITests: GhosttyCustomConfigCase {
         // Suppress Restoration
         app.launchArguments += ["-NSQuitAlwaysKeepsWindows", "NO"]
         // Clean run
-        app.launchEnvironment["CGHOSTTY_CLEAR_USER_DEFAULTS"] = "YES"
+        app.launchEnvironment["MISTTY_CLEAR_USER_DEFAULTS"] = "YES"
 
         app.launch() // window in the center
 
@@ -136,7 +136,7 @@ final class GhosttyWindowPositionUITests: GhosttyCustomConfigCase {
         // Suppress Restoration
         app.launchArguments += ["-NSQuitAlwaysKeepsWindows", "NO"]
         // Clean run
-        app.launchEnvironment["CGHOSTTY_CLEAR_USER_DEFAULTS"] = "YES"
+        app.launchEnvironment["MISTTY_CLEAR_USER_DEFAULTS"] = "YES"
 
         app.launch() // window in the center
 
@@ -293,7 +293,7 @@ final class GhosttyWindowPositionUITests: GhosttyCustomConfigCase {
         // Suppress Restoration
         app.launchArguments += ["-NSQuitAlwaysKeepsWindows", "NO"]
         // Clean run
-        app.launchEnvironment["CGHOSTTY_CLEAR_USER_DEFAULTS"] = "YES"
+        app.launchEnvironment["MISTTY_CLEAR_USER_DEFAULTS"] = "YES"
         app.launch()
 
         let window = app.windows.firstMatch

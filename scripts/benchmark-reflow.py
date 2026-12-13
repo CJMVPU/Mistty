@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Serial Terminal.resize baseline; never interprets process wall time as resize.
 
-Run only after building ghostty-bench in ReleaseFast. Corpus generation is a
+Build the optimized Swift tools with python3 scripts/build.py bench. Corpus generation is a
 separate invocation, and every process uses the identical saved corpus.
 
 Example:
     python3 scripts/benchmark-reflow.py --generate --corpus=/tmp/reflow.vt
     python3 scripts/benchmark-reflow.py --corpus=/tmp/reflow.vt \
-        --binary=zig-out/bin/ghostty-bench --output=/tmp/reflow-results
+        --binary=macos/build/bin/ghostty-bench --output=/tmp/reflow-results
 
 The scrollback flags are budgets, not verified retained-history sizes. Inspect
 raw_bytes_before and rows_before/after in the output: corpus bytes cannot predict

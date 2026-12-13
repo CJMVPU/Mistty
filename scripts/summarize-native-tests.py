@@ -42,7 +42,7 @@ def render(summary, tree, gpu):
         for node in skipped:
             lines += [quoted(node.get('nodeIdentifier', node.get('name', 'Unknown test'))),
                       quoted('\n'.join(skip_messages(node)) or 'See xcresult for the skip reason'), '']
-    lines += ['Full logs and xcresult: the `cghostty-ci-diagnostics` artifact.', '']
+    lines += ['Full logs and xcresult: the `mistty-ci-diagnostics` artifact.', '']
     return '\n'.join(lines)
 
 

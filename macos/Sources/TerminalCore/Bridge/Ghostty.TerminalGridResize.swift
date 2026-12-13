@@ -1,0 +1,6 @@
+import GhosttyKit
+
+typealias TerminalGeometry = ghostty_terminal_geometry_s
+typealias GridSizeRequest = ghostty_terminal_resize_s
+typealias GridResizeOperations = ghostty_terminal_resize_ops_s
+typealias GridResizeResult = ghostty_grid_resize_result_s

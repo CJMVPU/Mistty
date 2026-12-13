@@ -1,20 +1,20 @@
-# cghostty 打包与发布
+# Mistty 打包与发布
 
-仅生成 macOS Apple Silicon 应用和 ZIP。项目版本为 `build.zig.zon` 的 `.version`；发布标签使用 `v<语义版本>`。本地发布构建示例：
+仅生成 macOS Apple Silicon 应用和 ZIP。项目版本为 仓库根目录的 `VERSION`；发布标签使用 `v<语义版本>`。本地发布构建示例：
 
 ```sh
-nu macos/build.nu --configuration ReleaseLocal
-python3 scripts/check-scope.py --app macos/build/ReleaseLocal/cghostty.app
+python3 scripts/build.py native --configuration ReleaseLocal
+python3 scripts/check-scope.py --app macos/build/ReleaseLocal/Mistty.app
 bash macos/package.sh
 ```
 
-打包脚本验证应用版本／构建号与仓库记录一致、Bundle ID、主程序 arm64 架构和完整签名，然后输出 `artifacts/cghostty-<版本>-macos-arm64.zip` 及 `.sha256`。`CFBundleShortVersionString` 保留 macOS 要求的三段数字，完整语义版本保存在 `CGhosttyVersion`，并用于“关于”、`+version` 和 ZIP 名称，例如 `cghostty-<版本>-dev-macos-arm64.zip`。
+打包脚本验证应用版本／构建号与仓库记录一致、Bundle ID、主程序 arm64 架构和完整签名，然后输出 `artifacts/Mistty-<版本>-macos-arm64.zip` 及 `.sha256`。`CFBundleShortVersionString` 保留 macOS 要求的三段数字，完整语义版本保存在 `MisttyVersion`，并用于“关于”、`+version` 和 ZIP 名称，例如 `Mistty-<版本>-dev-macos-arm64.zip`。
 
 默认包使用 ad-hoc 签名，适合本机构建验证。面向其他用户分发时，先在自己的钥匙串配置 Developer ID 证书与 notarytool profile，再使用：
 
 ```sh
-export CGHOSTTY_SIGN_IDENTITY='Developer ID Application: YOUR NAME (YOUR TEAM ID)'
-export CGHOSTTY_NOTARY_PROFILE='YOUR_KEYCHAIN_PROFILE'
+export MISTTY_SIGN_IDENTITY='Developer ID Application: YOUR NAME (YOUR TEAM ID)'
+export MISTTY_NOTARY_PROFILE='YOUR_KEYCHAIN_PROFILE'
 bash macos/package.sh
 ```
 
@@ -26,7 +26,7 @@ bash macos/package.sh
 
 应用最低系统版本为 macOS 27，包内所有可执行产物仅含 arm64。打包前使用 `scripts/check-scope.py --app` 检查系统版本、原生光标配置和已移除的 GLSL 入口。
 
-提升版本时，先修改 `build.zig.zon` 的 `.version` 和 `RELEASE_NOTES.md`，再运行：
+提升版本时，先修改 仓库根目录的 `VERSION` 和 `RELEASE_NOTES.md`，再运行：
 
 ```sh
 python3 scripts/check-versions.py --sync-app-version --build-number 10

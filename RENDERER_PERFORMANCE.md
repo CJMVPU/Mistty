@@ -55,9 +55,9 @@ GPU 测量不包含系统最终合成/显示延迟，帧历史记录的是提交
 
 本机结果：
 
-- 优化前：`/private/tmp/cghostty-perf-before-final.xcresult`
-- 优化后：`/private/tmp/cghostty-perf-after.xcresult`
-- 汇总：`/private/tmp/cghostty-render-performance-comparison.json`
+- 优化前：`/private/tmp/mistty-perf-before-final.xcresult`
+- 优化后：`/private/tmp/mistty-perf-after.xcresult`
+- 汇总：`/private/tmp/mistty-render-performance-comparison.json`
 
 最初几轮修正了测试构建的模块导入、隔离配置和分屏元素名称，
 不将这些失败轮次算作性能验收。最终前后两组均完整通过。

@@ -2,7 +2,7 @@
 import Testing
 
 struct CompositorResultTests {
-    @Test func namedFlagsDecodeStableCStorage() {
+    @Test func paneOutcomesKeepIndependentFlags() {
         let mismatch = CompositorResult(rawValue: 6)
         #expect(mismatch == [.needsFrame, .geometryMismatch])
         let failure = CompositorResult(rawValue: 10)

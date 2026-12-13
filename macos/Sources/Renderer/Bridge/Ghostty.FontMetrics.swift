@@ -1,0 +1,6 @@
+import CoreText
+import GhosttyKit
+
+typealias FontFaceMetrics = ghostty_font_face_metrics_s
+public typealias FontCellMetrics = ghostty_font_cell_metrics_s
+typealias FontMetricModifier = ghostty_font_metric_modifier_s
