@@ -71,15 +71,15 @@ extension TerminalRuntime.SurfaceCallbackContext {
         let modes = grid.modes.pointee
         let tracking = modes.mouse_tracking != MouseTracking.disabled.rawValue
         let override = mods & 1 != 0 && !capturesShift(grid)
-        let renderer = target.source.pointer!
+        let renderer = target.source.frame
         let effective = tracking && override ? mods & ~1 : mods
-        if renderer.pointee.mods != effective {
-            renderer.pointee.mods = effective
+        if renderer.pointer.mods != effective {
+            renderer.pointer.mods = effective
             grid.state.pointee.flags |= TerminalGridFlags.clear
             effects.redraw = true
         }
         pointer.mods = mods
-        let buttons = status.pointee.pressed_buttons
+        let buttons = status.pressed_buttons
         let leftDown = buttons & 2 != 0
         if event == .motion || event == .keyboard {
             updateHover(target, tracking: tracking, enabled: !tracking || override, leftDown: leftDown,
@@ -92,7 +92,7 @@ extension TerminalRuntime.SurfaceCallbackContext {
             if case .button(let raw, let pressed) = event {
                 _ = applySelection(nil, in: grid)
                 stopGesture(in: grid)
-                status.pointee.selection_scroll_active = false
+                status.selection_scroll_active = false
                 action = pressed ? 0 : 1
                 button = Int32(raw)
             } else {
@@ -178,16 +178,16 @@ extension TerminalRuntime.SurfaceCallbackContext {
     private func updateHover(_ target: PointerTarget, tracking: Bool, enabled: Bool, leftDown: Bool,
                              keyboard: Bool, effects: inout PointerEffects) {
         let host = target.host
-        let render = target.source.pointer!
-        let old = render.pointee
-        var eligible = enabled && status.pointee.pointer_x >= 0 && status.pointee.pointer_y >= 0 && old.mods == 8
+        let render = target.source.frame
+        let old = render.pointer
+        var eligible = enabled && status.pointer_x >= 0 && status.pointer_y >= 0 && old.mods == 8
         if eligible && leftDown, let anchor = gesture.validAnchor(in: host.screens)?.pointee, let hit = target.pin {
             eligible = anchor.node == hit.node && anchor.x == hit.x && anchor.y == hit.y
         }
         let link = eligible ? pointer.link(target, policy: inputPolicy) : nil
-        render.pointee.present = link != nil
-        render.pointee.x = host.view.mouse_x
-        render.pointee.y = host.view.mouse_y
+        render.pointer.present = link != nil
+        render.pointer.x = host.view.mouse_x
+        render.pointer.y = host.view.mouse_y
         if pointer.overLink || link != nil {
             effects.refreshPreview = true
             if let link, inputPolicy.preview == .all || (inputPolicy.preview == .osc8 && link.osc8) {

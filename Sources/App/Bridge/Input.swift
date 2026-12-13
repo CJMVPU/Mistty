@@ -22,14 +22,14 @@ extension TerminalRuntime {
         let key: KeyEquivalent
         switch trigger.tag {
         case InputTriggerTag.physical:
-            let physical = trigger.key.physical
+            guard let physical = trigger.key.physical else { return nil }
             if let equivalent = Self.keyToEquivalent[physical] {
                 key = equivalent
             } else {
                 guard
-                    Self.writingSystemKeyRange.contains(physical.rawValue),
-                    let inputKey = Input.Key(cKey: physical),
-                    let keyCode = inputKey.keyCode,
+                    Self.writingSystemKeyRange.contains(physical.protocolID),
+                    Input.Key.allCases.contains(physical),
+                    let keyCode = physical.keyCode,
                     // Command can select a distinct layout table. Other modifiers remain
                     // separate in the menu's modifier mask and must not affect this character.
                     let character = KeyboardLayout.character(
@@ -97,53 +97,35 @@ extension TerminalRuntime {
     /// A map from the Mistty key enum to the keyEquivalent string for shortcuts. Note that
     /// not all mistty key enum values are represented here because not all of them can be
     /// mapped to a KeyEquivalent.
-    static let keyToEquivalent: [PhysicalKeyCode: KeyEquivalent] = [
+    static let keyToEquivalent: [PhysicalKey: KeyEquivalent] = [
         // Function keys
-        PhysicalKeyCode.arrowUp: .upArrow,
-        PhysicalKeyCode.arrowDown: .downArrow,
-        PhysicalKeyCode.arrowLeft: .leftArrow,
-        PhysicalKeyCode.arrowRight: .rightArrow,
-        PhysicalKeyCode.home: .home,
-        PhysicalKeyCode.end: .end,
-        PhysicalKeyCode.delete: .deleteForward,
-        PhysicalKeyCode.pageUp: .pageUp,
-        PhysicalKeyCode.pageDown: .pageDown,
-        PhysicalKeyCode.escape: .escape,
-        PhysicalKeyCode.enter: .return,
-        PhysicalKeyCode.tab: .tab,
-        PhysicalKeyCode.backspace: .delete,
-        PhysicalKeyCode.space: .space,
+        PhysicalKey.arrowUp: .upArrow,
+        PhysicalKey.arrowDown: .downArrow,
+        PhysicalKey.arrowLeft: .leftArrow,
+        PhysicalKey.arrowRight: .rightArrow,
+        PhysicalKey.home: .home,
+        PhysicalKey.end: .end,
+        PhysicalKey.delete: .deleteForward,
+        PhysicalKey.pageUp: .pageUp,
+        PhysicalKey.pageDown: .pageDown,
+        PhysicalKey.escape: .escape,
+        PhysicalKey.enter: .return,
+        PhysicalKey.tab: .tab,
+        PhysicalKey.backspace: .delete,
+        PhysicalKey.space: .space,
     ]
 
     /// The contiguous W3C "Writing System Keys" § 3.1.1 key range.
     private static let writingSystemKeyRange =
-        PhysicalKeyCode.backquote.rawValue...PhysicalKeyCode.slash.rawValue
+        PhysicalKey.backquote.protocolID...PhysicalKey.slash.protocolID
 }
 
 // MARK: TerminalRuntime.Input.BindingFlags
 
 extension TerminalRuntime.Input {
-    /// `BindingOptions`
-    nonisolated struct BindingFlags: OptionSet, Sendable {
-        let rawValue: UInt32
-
-        static let consumed = BindingFlags(rawValue: BindingOptions.consumed.rawValue)
-        static let all = BindingFlags(rawValue: BindingOptions.all.rawValue)
-        static let global = BindingFlags(rawValue: BindingOptions.global.rawValue)
-        static let performable = BindingFlags(rawValue: BindingOptions.performable.rawValue)
-
-        init(rawValue: UInt32) {
-            self.rawValue = rawValue
-        }
-
-        init(cFlags: BindingOptions) {
-            self.rawValue = cFlags.rawValue
-        }
-
-        var cFlags: BindingOptions {
-            BindingOptions(rawValue)
-        }
-    }
+    typealias BindingFlags = BindingOptions
+    typealias Action = InputAction
+    typealias Mods = KeyModifiers
 }
 
 // MARK: TerminalRuntime.Input.KeyEvent
@@ -192,29 +174,11 @@ extension TerminalRuntime.Input {
             self.unshiftedCodepoint = unshiftedCodepoint
         }
 
-        /// The input key borrows its UTF-8 text only during this call.
-        @discardableResult
-        func withInputKey<T>(execute: (InputKey) -> T) -> T {
-            var keyEvent = InputKey()
-            keyEvent.action = action.cAction
-            // IME and scripted keys without a native code historically synthesize code zero (A).
-            let physicalKey = keyCode == 0 ? Key.a : key?.terminalBindingKey
-            keyEvent.physical_key = physicalKey?.cKey ?? PhysicalKeyCode.unidentified
-            keyEvent.composing = composing
-            keyEvent.mods = mods.cMods
-            keyEvent.consumed_mods = consumedMods.cMods
-            keyEvent.unshifted_codepoint = unshiftedCodepoint
-
-            // Handle text with proper memory management
-            if let text = text {
-                return text.withCString { textPtr in
-                    keyEvent.text = textPtr
-                    return execute(keyEvent)
-                }
-            } else {
-                keyEvent.text = nil
-                return execute(keyEvent)
-            }
+        var terminalKey: InputKey {
+            // IME commits and scripted keys without hardware codes synthesize A.
+            InputKey(action: action, mods: mods, consumed_mods: consumedMods,
+                     physicalKey: keyCode == 0 ? .a : key?.terminalBindingKey, text: text,
+                     unshifted_codepoint: unshiftedCodepoint, composing: composing)
         }
     }
 }
@@ -281,23 +245,6 @@ extension TerminalRuntime.Input.KeyEvent {
 
 // MARK: TerminalRuntime.Input.Action
 
-extension TerminalRuntime.Input {
-    /// `InputAction`
-    nonisolated enum Action: String, CaseIterable {
-        case release
-        case press
-        case `repeat`
-
-        var cAction: InputAction {
-            switch self {
-            case .release: InputAction.release
-            case .press: InputAction.press
-            case .repeat: InputAction.repeat
-            }
-        }
-    }
-}
-
 nonisolated extension TerminalRuntime.Input.Action: AppEnum {
     static let typeDisplayRepresentation = TypeDisplayRepresentation(name: "Key Action")
 
@@ -327,35 +274,6 @@ extension TerminalRuntime.Input {
             self.mods = mods
         }
 
-        /// Creates a MouseEvent from C enum values.
-        ///
-        /// This initializer converts C-style mouse input enums to Swift types.
-        /// Returns nil if any of the C enum values are invalid or unsupported.
-        ///
-        /// - Parameters:
-        ///   - state: The mouse button state (press/release)
-        ///   - button: The mouse button that was pressed/released
-        ///   - mods: The modifier keys held during the mouse event
-        init?(state: InputMouseState, button: InputMouseButton, mods: KeyModifiers) {
-            // Convert state
-            switch state {
-            case InputMouseState.release: self.action = .release
-            case InputMouseState.press: self.action = .press
-            default: return nil
-            }
-
-            // Convert button
-            switch button {
-            case InputMouseButton.unknown: self.button = .unknown
-            case InputMouseButton.left: self.button = .left
-            case InputMouseButton.right: self.button = .right
-            case InputMouseButton.middle: self.button = .middle
-            default: return nil
-            }
-
-            // Convert modifiers
-            self.mods = Mods(cMods: mods)
-        }
     }
 
     /// Represents a mouse position/movement event with coordinates and modifier keys.
@@ -396,17 +314,10 @@ extension TerminalRuntime.Input {
 // MARK: TerminalRuntime.Input.MouseState
 
 extension TerminalRuntime.Input {
-    /// `InputMouseState`
     nonisolated enum MouseState: String, CaseIterable {
         case release
         case press
 
-        var cMouseState: InputMouseState {
-            switch self {
-            case .release: InputMouseState.release
-            case .press: InputMouseState.press
-            }
-        }
     }
 }
 
@@ -422,7 +333,6 @@ nonisolated extension TerminalRuntime.Input.MouseState: AppEnum {
 // MARK: TerminalRuntime.Input.MouseButton
 
 extension TerminalRuntime.Input {
-    /// `InputMouseButton`
     nonisolated enum MouseButton: String, CaseIterable {
         case unknown
         case left
@@ -437,20 +347,21 @@ extension TerminalRuntime.Input {
         case ten
         case eleven
 
-        var cMouseButton: InputMouseButton {
+        /// Pressed-button mask positions and terminal mouse protocol IDs.
+        var number: UInt8 {
             switch self {
-            case .unknown: InputMouseButton.unknown
-            case .left: InputMouseButton.left
-            case .right: InputMouseButton.right
-            case .middle: InputMouseButton.middle
-            case .four: InputMouseButton.four
-            case .five: InputMouseButton.five
-            case .six: InputMouseButton.six
-            case .seven: InputMouseButton.seven
-            case .eight: InputMouseButton.eight
-            case .nine: InputMouseButton.nine
-            case .ten: InputMouseButton.ten
-            case .eleven: InputMouseButton.eleven
+            case .unknown: 0
+            case .left: 1
+            case .right: 2
+            case .middle: 3
+            case .four: 4
+            case .five: 5
+            case .six: 6
+            case .seven: 7
+            case .eight: 8
+            case .nine: 9
+            case .ten: 10
+            case .eleven: 11
             }
         }
 
@@ -549,55 +460,12 @@ extension TerminalRuntime.Input.Momentum {
 
 // MARK: TerminalRuntime.Input.Mods
 
-extension TerminalRuntime.Input {
-    /// `KeyModifiers`
-    nonisolated struct Mods: OptionSet {
-        let rawValue: UInt32
-
-        static let none = Mods(rawValue: KeyModifiers.none.rawValue)
-        static let shift = Mods(rawValue: KeyModifiers.shift.rawValue)
-        static let ctrl = Mods(rawValue: KeyModifiers.ctrl.rawValue)
-        static let alt = Mods(rawValue: KeyModifiers.alt.rawValue)
-        static let `super` = Mods(rawValue: KeyModifiers.super.rawValue)
-        static let caps = Mods(rawValue: KeyModifiers.caps.rawValue)
-        static let shiftRight = Mods(rawValue: KeyModifiers.shiftRight.rawValue)
-        static let ctrlRight = Mods(rawValue: KeyModifiers.ctrlRight.rawValue)
-        static let altRight = Mods(rawValue: KeyModifiers.altRight.rawValue)
-        static let superRight = Mods(rawValue: KeyModifiers.superRight.rawValue)
-
-        var cMods: KeyModifiers {
-            KeyModifiers(rawValue)
-        }
-
-        init(rawValue: UInt32) {
-            self.rawValue = rawValue
-        }
-
-        init(cMods: KeyModifiers) {
-            self.rawValue = cMods.rawValue
-        }
-
-        init(nsFlags: NSEvent.ModifierFlags) {
-            self.init(cMods: TerminalRuntime.misttyMods(nsFlags))
-        }
-
-        var nsFlags: NSEvent.ModifierFlags {
-            TerminalRuntime.eventModifierFlags(mods: cMods)
-        }
-    }
-}
-
-// MARK: TerminalRuntime.Input.Key
-
-nonisolated extension TerminalRuntime.Input.Key {
-    init?(cKey: PhysicalKeyCode) {
-        // App Intents expose only their existing subset of physical keys.
-        guard let key = Self(protocolID: cKey.rawValue), Self.allCases.contains(key) else { return nil }
-        self = key
+nonisolated extension KeyModifiers {
+    init(nsFlags: NSEvent.ModifierFlags) {
+        self = TerminalRuntime.misttyMods(nsFlags)
     }
 
-    var cKey: PhysicalKeyCode { PhysicalKeyCode(rawValue: protocolID) }
-
+    var nsFlags: NSEvent.ModifierFlags { TerminalRuntime.eventModifierFlags(mods: self) }
 }
 
 nonisolated extension TerminalRuntime.Input.Key: AppEnum {

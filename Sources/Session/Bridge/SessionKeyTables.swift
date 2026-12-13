@@ -8,7 +8,7 @@ import Foundation
     struct Trigger: Equatable {
         let physical, unshifted, mods: UInt32
         init(_ key: InputKey) {
-            physical = key.physical_key.rawValue
+            physical = key.protocolID
             unshifted = key.unshifted_codepoint
             mods = key.mods.rawValue & 15
         }
@@ -75,7 +75,7 @@ import Foundation
         let trigger = SessionKeys.Trigger(key)
         if key.action == InputAction.release { return keys.consumed == trigger ? true : nil }
         guard let match = keys.match(key) else {
-            guard keys.sequence != nil, !key.physical_key.modifier else { return nil }
+            guard keys.sequence != nil, key.physicalKey?.modifier != true else { return nil }
             let ignore = keys.ignoresFallback
             endSequence(flush: !ignore)
             return ignore ? false : nil

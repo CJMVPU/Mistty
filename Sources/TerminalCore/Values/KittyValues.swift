@@ -550,7 +550,7 @@ nonisolated public struct KittyFrameReply {
     var error_count: Int = 0
 }
 
-nonisolated public struct SessionCellSize {
+nonisolated public struct SessionCellSize: Sendable {
     var width: UInt32 = 0
     var height: UInt32 = 0
 }

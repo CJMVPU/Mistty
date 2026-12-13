@@ -359,8 +359,8 @@ struct ConfigTests {
         let keys = try #require(config.keyBindings)
         func matches(_ key: TerminalRuntime.Input.Key, text: String? = nil, mods: TerminalRuntime.Input.Mods = [], unshifted: UInt32 = 0,
                      action: TerminalRuntime.Input.Action = .press) -> Bool {
-            TerminalRuntime.Input.KeyEvent(key: key, action: action, text: text, mods: mods, consumedMods: mods,
-                                   unshiftedCodepoint: unshifted).withInputKey { keys.matches($0) }
+            keys.matches(TerminalRuntime.Input.KeyEvent(key: key, action: action, text: text, mods: mods, consumedMods: mods,
+                                   unshiftedCodepoint: unshifted).terminalKey)
         }
         #expect(config.errors.isEmpty)
         #expect(keys.hasGlobal)
@@ -380,8 +380,8 @@ struct ConfigTests {
         try config.reload("keybind = clear\nkeybind = catch_all=ignore")
         let replaced = try #require(config.keyBindings)
         #expect(!replaced.hasGlobal)
-        #expect(TerminalRuntime.Input.KeyEvent(key: .f9, mods: .alt).withInputKey { replaced.matches($0) })
-        #expect(TerminalRuntime.Input.KeyEvent(key: .f9, action: .release).withInputKey { !replaced.matches($0) })
+        #expect(replaced.matches(TerminalRuntime.Input.KeyEvent(key: .f9, mods: .alt).terminalKey))
+        #expect(!replaced.matches(TerminalRuntime.Input.KeyEvent(key: .f9, action: .release).terminalKey))
         #expect(keys.hasGlobal)
         #expect(keys.trigger(for: "goto_tab:02").key.code == 0x00DF)
         #expect(replaced.trigger(for: "goto_tab:2").key.code == 0)
@@ -401,13 +401,13 @@ struct ConfigTests {
         let table = try #require(source.keyBindings)
         var effects: [String] = []
         func dispatch(_ key: TerminalRuntime.Input.Key, focused: Bool, phase: TerminalRuntime.Input.Action = .press) -> Bool {
-            TerminalRuntime.Input.KeyEvent(key: key, action: phase).withInputKey { input in
-                table.dispatch(input, focused: focused) { action in
-                    switch action {
-                    case .ignore: effects.append("ignore")
-                    case let .application(tag): effects.append(tag == ActionKind.redo ? "redo" : "app")
-                    case .surface: effects.append("surface")
-                    }
+            let input = TerminalRuntime.Input.KeyEvent(key: key, action: phase).terminalKey
+            return table.dispatch(input, focused: focused) { action in
+                switch action {
+                case .ignore: effects.append("ignore")
+                case .application(.redo): effects.append("redo")
+                case .application: effects.append("app")
+                case .surface: effects.append("surface")
                 }
             }
         }

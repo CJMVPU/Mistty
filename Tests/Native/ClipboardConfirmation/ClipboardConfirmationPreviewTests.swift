@@ -90,7 +90,7 @@ import Testing
         let app = TerminalRuntime.App(configPath: "/dev/null")
         let surface = makeSurface(app)
         let context = try #require(surface.surfaceModel).callbackContext
-        context.status.pointee.policy.clipboard_write = SelectionAccess.ask.rawValue
+        context.status.policy.clipboard_write = SelectionAccess.ask.rawValue
         var text = Data("old".utf8)
         var binary = Data([0, 255])
         let password = Data("secret".utf8)

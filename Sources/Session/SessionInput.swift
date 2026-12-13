@@ -7,21 +7,6 @@ nonisolated final class SessionInput: @unchecked Sendable {
     static let chunkSize = 64 * 1024
     static let fileLimit = 10 * 1024 * 1024
 
-    private final class Bytes {
-        let address: UnsafeMutableRawPointer
-        let count: Int
-
-        init?(_ source: UnsafeRawBufferPointer) {
-            guard let storage = malloc(source.count + 1) else { return nil }
-            if let base = source.baseAddress { memcpy(storage, base, source.count) }
-            storage.storeBytes(of: UInt8(0), toByteOffset: source.count, as: UInt8.self)
-            address = storage
-            count = source.count
-        }
-
-        deinit { free(address) }
-    }
-
     private final class File {
         let fd: Int32
         init(_ fd: Int32) { self.fd = fd }
@@ -29,6 +14,7 @@ nonisolated final class SessionInput: @unchecked Sendable {
     }
 
     enum Read {
+        case literal([UInt8])
         case bytes(UnsafeRawBufferPointer)
         case wait(Int32)
         case end
@@ -36,8 +22,8 @@ nonisolated final class SessionInput: @unchecked Sendable {
     }
 
     private enum Source {
-        case literal(Bytes)
-        case path(Bytes)
+        case literal([UInt8])
+        case path([UInt8])
         case file(File)
     }
 
@@ -46,18 +32,22 @@ nonisolated final class SessionInput: @unchecked Sendable {
     private var fileOffset = 0
     private var buffer: UnsafeMutableRawPointer?
 
-    func append(_ bytes: UnsafeRawBufferPointer, isPath: Bool) -> Bool {
-        guard let copy = Bytes(bytes) else { return false }
-        sources.append(isPath ? .path(copy) : .literal(copy))
-        return true
+    init(_ entries: [ConfigInput] = [], initialInput: String? = nil) {
+        if let initialInput {
+            sources = [.literal(Array(initialInput.utf8))]
+        } else {
+            sources = entries.map { $0.path ? .path($0.bytes) : .literal($0.bytes) }
+        }
     }
 
     /// Returns ENOENT for the configuration's input-not-found diagnostic.
     func prepare() -> Int32 {
         for index in sources.indices {
             guard case .path(let path) = sources[index] else { continue }
-            guard memchr(path.address, 0, path.count) == nil else { return ENOENT }
-            let fd = open(path.address.assumingMemoryBound(to: CChar.self), O_RDONLY | O_CLOEXEC)
+            guard !path.contains(0) else { return ENOENT }
+            var terminated = path.map { CChar(bitPattern: $0) }
+            terminated.append(0)
+            let fd = terminated.withUnsafeBufferPointer { open($0.baseAddress!, O_RDONLY | O_CLOEXEC) }
             guard fd >= 0 else { return ENOENT }
             let file = File(fd)
             var info = stat()
@@ -75,7 +65,7 @@ nonisolated final class SessionInput: @unchecked Sendable {
             case .path: return .failure(EINVAL)
             case .literal(let bytes):
                 index += 1
-                if bytes.count > 0 { return .bytes(UnsafeRawBufferPointer(start: bytes.address, count: bytes.count)) }
+                if !bytes.isEmpty { return .literal(bytes) }
             case .file(let file):
                 if buffer == nil { buffer = malloc(Self.chunkSize) }
                 guard let buffer else { return .failure(ENOMEM) }

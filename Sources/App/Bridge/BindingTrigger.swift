@@ -45,7 +45,7 @@ nonisolated enum BindingTrigger {
     }()
 
     private static func physical(_ code: UInt32) -> KeyTrigger {
-        .init(tag: InputTriggerTag.physical, key: .init(physical: .init(rawValue: code)), mods: KeyModifiers.none)
+        .init(tag: InputTriggerTag.physical, key: .init(protocolID: code), mods: KeyModifiers.none)
     }
 
     private static func unicode(_ code: UInt32) -> KeyTrigger {
@@ -67,7 +67,7 @@ nonisolated enum BindingTrigger {
                 mods |= modifier.rawValue
                 continue
             }
-            guard result.tag == InputTriggerTag.physical, result.key.physical == PhysicalKeyCode.unidentified else { return nil }
+            guard result.tag == InputTriggerTag.physical, result.key.code == 0 else { return nil }
             if part.isEmpty {
                 result = unicode(43)
             } else if let cp = BindingKeyMatch.singleScalar(part) {

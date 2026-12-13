@@ -43,11 +43,13 @@ nonisolated struct SurfaceTextRead {
                   hit.moveRows(UInt(view.mouse_y), forward: true) == 0,
                   UInt(view.mouse_x) < PageDimensions(hit.node!).columns else { return nil }
             hit.x = view.mouse_x
-            var word = ScreenContentSelection(query: ContentQuery(chain: grid.pages, reader: view.pages.reader,
-                                                                  scalars: view.word_chars, count: view.word_count,
-                                                                  kind: 0, trim: true, semantic: false))
-            guard let span = word.select(from: hit, to: hit) else { return nil }
-            return (span.start, span.end, false)
+            return view.wordCharacters.withUnsafeBufferPointer { words in
+                var word = ScreenContentSelection(query: ContentQuery(chain: grid.pages, reader: view.pages.reader,
+                                                                      scalars: words.baseAddress, count: words.count,
+                                                                      kind: 0, trim: true, semantic: false))
+                guard let span = word.select(from: hit, to: hit) else { return nil }
+                return (span.start, span.end, false)
+            }
         case .viewport:
             let start = viewport
             return (start, bottom(from: start), false)

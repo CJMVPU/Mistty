@@ -26,11 +26,11 @@ nonisolated protocol CompositorSurface: AnyObject, Sendable {
     func withCompositor<T>(_ sink: WindowCompositorSignal, _ body: () throws -> T) rethrows -> T?
     func renderCompositor(texture: any MTLTexture, queue: any MTL4CommandQueue,
                           rect: CGRect, clip: CGRect, frame: CompositorFrame) -> CompositorResult
-    func traceCompositor(stage: UInt32, sequence: UInt64, time: Double, prediction: Double)
+    func traceCompositor(stage: TerminalFrameTrace.WindowStage, sequence: UInt64, time: Double, prediction: Double)
 }
 
 extension CompositorSurface {
-    nonisolated func traceCompositor(stage: UInt32, sequence: UInt64, time: Double) {
+    nonisolated func traceCompositor(stage: TerminalFrameTrace.WindowStage, sequence: UInt64, time: Double) {
         traceCompositor(stage: stage, sequence: sequence, time: time, prediction: 0)
     }
 }

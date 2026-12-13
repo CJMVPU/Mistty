@@ -1,24 +1,3 @@
-nonisolated public struct SessionIOOperation: RawRepresentable, Hashable, Sendable {
-    public let rawValue: UInt8
-    public init(rawValue: UInt8) { self.rawValue = rawValue }
-    init(_ value: UInt8 = 0) { rawValue = value }
-
-    static let colorSchemeReport = Self(0)
-    static let visibilityReport = Self(1)
-    static let crash = Self(2)
-    static let changeConfig = Self(3)
-    static let resize = Self(4)
-    static let sizeReport = Self(5)
-    static let clearScreen = Self(6)
-    static let scrollViewport = Self(7)
-    static let jumpToPrompt = Self(8)
-    static let startSynchronizedOutput = Self(9)
-    static let linefeedMode = Self(10)
-    static let focused = Self(11)
-    static let writeSmall = Self(12)
-    static let writeAlloc = Self(14)
-}
-
 nonisolated public struct SurfaceContext: RawRepresentable, Hashable, Sendable {
     public let rawValue: UInt32
     public init(rawValue: UInt32) { self.rawValue = rawValue }
@@ -29,22 +8,26 @@ nonisolated public struct SurfaceContext: RawRepresentable, Hashable, Sendable {
     static let split = Self(2)
 }
 
+/// Owned by the terminal grid and accessed under the session grid lock.
+nonisolated final class SessionFrameInput {
+    var pointer = FramePointer()
+    var preedit: TerminalPreedit?
+}
+
 nonisolated public struct SurfaceInput {
-    var pointer: UnsafeMutablePointer<FramePointer>! = nil
-    var preedit: UnsafeMutablePointer<TerminalPreedit?>! = nil
-    var word_chars: UnsafePointer<UInt32>! = nil
-    var word_count: Int = 0
+    let frame: SessionFrameInput
+    var wordCharacters: [UInt32] = []
     var baseline: UInt32 = 0
 }
 
-nonisolated public struct PanePadding {
+nonisolated public struct PanePadding: Sendable {
     var top: UInt32 = 0
     var bottom: UInt32 = 0
     var right: UInt32 = 0
     var left: UInt32 = 0
 }
 
-nonisolated public struct PaneGeometry {
+nonisolated public struct PaneGeometry: Sendable {
     var screen: SessionCellSize = .init()
     var cell: SessionCellSize = .init()
     var padding: PanePadding = .init()
@@ -59,8 +42,7 @@ nonisolated public struct SurfaceTextView {
     var scroll_animate: UnsafeMutablePointer<Bool>! = nil
     var pages: ExportPages = .init()
     var selection: TrackedSelection = .init()
-    var word_chars: UnsafePointer<UInt32>! = nil
-    var word_count: Int = 0
+    var wordCharacters: [UInt32] = []
     var terminal_epoch: UInt64 = 0
     var screen_epoch: UInt64 = 0
     var screen_generation: UInt64 = 0
@@ -107,26 +89,6 @@ nonisolated public struct SessionPolicy {
     var clipboard_write: UInt8 = 0
 }
 
-nonisolated public struct SessionStatus {
-    var layout: PaneLayout = .init()
-    var session_id: UInt64 = 0
-    var initial_session: Bool = false
-    var core_started: Bool = false
-    var focused: Bool = false
-    var visible: Bool = false
-    var dark: Bool = false
-    var child_exited: Bool = false
-    var faulted: Bool = false
-    var read_only: Bool = false
-    var policy: SessionPolicy = .init()
-    var selection_scroll_active: Bool = false
-    var pressed_key: InputKey = .init()
-    var has_pressed_key: Bool = false
-    var pressed_buttons: UInt16 = 0
-    var pointer_x: Float = 0
-    var pointer_y: Float = 0
-}
-
 nonisolated public struct PaneDefaults {
     var padding: PanePadding = .init()
     var points: Float = 0
@@ -154,13 +116,6 @@ nonisolated public struct SessionDefaults {
     var directory: [UInt8]?
     var wait_after_command: Bool = false
     var policy: SessionPolicy = .init()
-}
-
-nonisolated public struct SessionIO {
-    var grid: UnsafeMutablePointer<NativeTerminalGrid>! = nil
-    var geometry: PaneGeometry = .init()
-    var revision: UInt64 = 0
-    var input: SurfaceInput = .init()
 }
 
 nonisolated public struct PanePlayback {

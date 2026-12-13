@@ -65,46 +65,16 @@ nonisolated func sessionShouldConfirm(_ readOnly: Bool, _ finished: Bool, _ alwa
     readOnly || (!finished && (always || (checkPrompt && !atPrompt())))
 }
 
-nonisolated struct AppEventDetail {
-    private enum Value {
-        case empty
-        case shape(ActionMouseShape)
+nonisolated struct AppEvent {
+    enum Content {
+        case openConfig, newWindow, close, quit, titleReport, bell
+        case mouseShape(ActionMouseShape)
         case progress(ActionProgressReport)
-        case notice(SessionNotice?)
+        case notice(SessionNotice)
         case color(ActionColorChange)
     }
-    private var value: Value = .empty
-    init() {}
-
-    init(shape: ActionMouseShape) { value = .shape(shape) }
-    var shape: ActionMouseShape {
-        get { if case let .shape(item) = value { return item }; return .init() }
-        set { value = .shape(newValue) }
-    }
-
-    init(progress: ActionProgressReport) { value = .progress(progress) }
-    var progress: ActionProgressReport {
-        get { if case let .progress(item) = value { return item }; return .init() }
-        set { value = .progress(newValue) }
-    }
-
-    init(notice: SessionNotice?) { value = .notice(notice) }
-    var notice: SessionNotice! {
-        get { if case let .notice(item) = value { return item }; return nil }
-        set { value = .notice(newValue) }
-    }
-
-    init(color: ActionColorChange) { value = .color(color) }
-    var color: ActionColorChange {
-        get { if case let .color(item) = value { return item }; return .init() }
-        set { value = .color(newValue) }
-    }
-}
-
-nonisolated struct AppEvent {
-    var session_id: UInt64 = 0
-    var kind: AppEventKind = .init()
-    var detail: AppEventDetail = .init()
+    let sessionID: UInt64
+    let content: Content
 }
 
 /// The App owns this queue for as long as any producer can reach its runtime.
@@ -113,7 +83,7 @@ nonisolated final class AppEventMailbox: @unchecked Sendable {
     private var queue: SessionMailbox<AppEvent>?
     @MainActor private var draining = false
 
-    func push(_ event: AppEvent, timeout: UInt64, cancellation: UnsafePointer<Bool>?) -> Int {
+    func push(_ event: AppEvent, timeout: UInt64, cancellation: MailboxCancellation?) -> Int {
         lock.lock()
         if queue == nil { queue = SessionMailbox() }
         let current = queue
@@ -121,9 +91,9 @@ nonisolated final class AppEventMailbox: @unchecked Sendable {
         return current?.pushCount(event, cost: 0, timeout: timeout, cancellation: cancellation) ?? 0
     }
 
-    func cancel(_ flag: UnsafeMutablePointer<Bool>) {
+    func cancel(_ flag: MailboxCancellation) {
         lock.lock()
-        if let queue { queue.cancel(flag) } else { flag.pointee = true }
+        if let queue { queue.cancel(flag) } else { flag.markCancelled() }
         lock.unlock()
     }
 
@@ -174,7 +144,7 @@ nonisolated final class SessionNotice {
 nonisolated struct SessionEvents {
     let destination: AppEventMailbox
     let sessionID: UInt64
-    let cancellation: UnsafePointer<Bool>
+    let cancellation: MailboxCancellation
     var clipboardGrants = KittyClipboardPermissions()
     let wake: @Sendable () -> Void
     #if MISTTY_TEST_NATIVE
@@ -182,9 +152,7 @@ nonisolated struct SessionEvents {
     #endif
 
     func post(_ content: SessionNotice.Content, publication: SessionGrid) {
-        var event = AppEvent(session_id: sessionID, kind: AppEventKind.notice, detail: .init())
-        event.detail.notice = SessionNotice(content)
-        enqueue(event, publication: publication)
+        send(.notice(SessionNotice(content)), publication: publication)
     }
 
     func color(_ slot: UInt16, rgb: UInt32, publication: SessionGrid) {
@@ -196,27 +164,17 @@ nonisolated struct SessionEvents {
         case 524: kind = ActionColorKind.cursor
         default: return
         }
-        var event = AppEvent(session_id: sessionID, kind: AppEventKind.color, detail: .init())
-        event.detail.color = .init(kind: kind, r: UInt8(truncatingIfNeeded: rgb), g: UInt8(truncatingIfNeeded: rgb >> 8),
-                                   b: UInt8(truncatingIfNeeded: rgb >> 16))
-        enqueue(event, publication: publication)
+        let color = ActionColorChange(kind: kind, r: UInt8(truncatingIfNeeded: rgb),
+                                      g: UInt8(truncatingIfNeeded: rgb >> 8), b: UInt8(truncatingIfNeeded: rgb >> 16))
+        send(.color(color), publication: publication)
     }
 
     func progress(_ state: ActionProgressReportState, percent: Int8, publication: SessionGrid) {
-        var event = AppEvent(session_id: sessionID, kind: AppEventKind.progress, detail: .init())
-        event.detail.progress = .init(state: state, progress: percent)
-        enqueue(event, publication: publication)
+        send(.progress(.init(state: state, progress: percent)), publication: publication)
     }
 
-    func send(_ kind: AppEventKind, shape: ActionMouseShape = ActionMouseShape.text,
-              publication: SessionGrid) {
-        var event = AppEvent(session_id: sessionID, kind: kind, detail: .init())
-        if kind == AppEventKind.mouseShape { event.detail.shape = shape }
-        if kind == AppEventKind.progress { event.detail.progress = .init(state: ActionProgressReportState.remove, progress: -1) }
-        enqueue(event, publication: publication)
-    }
-
-    private func enqueue(_ event: AppEvent, publication: SessionGrid) {
+    func send(_ content: AppEvent.Content, publication: SessionGrid) {
+        let event = AppEvent(sessionID: sessionID, content: content)
         #if MISTTY_TEST_NATIVE
         if let capture {
             capture.receive(event)

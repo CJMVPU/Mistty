@@ -180,7 +180,7 @@ nonisolated final class NativeBindingSet {
             result += prefix
         }
         switch trigger.tag {
-        case InputTriggerTag.physical: result += names[trigger.key.physical.rawValue]!
+        case InputTriggerTag.physical: result += names[trigger.key.code]!
         case InputTriggerTag.unicode: result.unicodeScalars.append(Unicode.Scalar(trigger.key.code)!)
         default: result += "catch_all"
         }

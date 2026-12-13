@@ -4,7 +4,7 @@ extension TerminalRuntime {
 
 extension TerminalRuntime.Surface {
     @MainActor func showFault(_ fault: SessionFailure) {
-        callbackContext.status.pointee.faulted = true
+        callbackContext.status.faulted = true
         if let view = callbackContext.view {
             view.state.fault = fault
             view.state.childExitedMessage = nil

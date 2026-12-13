@@ -9,8 +9,7 @@ enum SelectionRegression {
         replay.feed(Data("alpha beta\r\none two\r\n\r\nnext".utf8))
         try [UInt32(32)].withUnsafeBufferPointer { delimiters in
             var view = replay.grid.textView()
-            view.word_chars = delimiters.baseAddress
-            view.word_count = delimiters.count
+            view.wordCharacters = Array(delimiters)
             let host = ScreenGesture(grid: replay.grid, view: view)
             try clicks(host)
             try lifetime(replay, host)

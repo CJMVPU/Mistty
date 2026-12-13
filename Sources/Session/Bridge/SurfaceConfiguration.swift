@@ -62,7 +62,7 @@ extension TerminalRuntime {
             self.fontSize = 0
             let directory = policy.includesDirectory(context)
             guard policy.font || directory else { return }
-            if policy.font { fontSize = surface.callbackContext.status.pointee.layout.font.points }
+            if policy.font { fontSize = surface.callbackContext.status.layout.font.points }
             if directory {
                 surface.callbackContext.withGrid { grid in
                     let path = grid.buffers.pointee.directory
@@ -72,23 +72,6 @@ extension TerminalRuntime {
                     return false
                 }
             }
-        }
-
-        /// Copy bytes before the conditioned configuration generation can be released.
-        /// Paths are opened on the I/O queue immediately before the child starts.
-        private func makeIOWorker(defaults: SessionDefaults, command: SessionCommand) -> SessionWorker? {
-            guard initialInput != nil || !defaults.inputs.isEmpty else { return SessionWorker(command: command) }
-            let input = SessionInput()
-            if let initialInput {
-                guard initialInput.withCString({ literal in
-                    input.append(.init(start: literal, count: strlen(literal)), isPath: false)
-                }) else { return nil }
-            } else {
-                for entry in defaults.inputs {
-                    guard entry.bytes.withUnsafeBytes({ input.append($0, isPath: entry.path) }) else { return nil }
-                }
-            }
-            return SessionWorker(command: command, input: input)
         }
 
         /// Keep direct argv and shell expressions distinct through session startup.
@@ -111,8 +94,9 @@ extension TerminalRuntime {
                 }
             }
             if !firstCommand, let shell { selected = .shell(Array(shell.utf8.prefix { $0 != 0 })) }
-            guard let plan = makeCommand(selected, launch: launch, defaults: defaults, id: id),
-                  let io = makeIOWorker(defaults: defaults, command: plan) else { return nil }
+            guard let plan = makeCommand(selected, launch: launch, defaults: defaults, id: id) else { return nil }
+            let input = initialInput == nil && defaults.inputs.isEmpty ? nil : SessionInput(defaults.inputs, initialInput: initialInput)
+            let io = SessionWorker(command: plan, input: input)
             return body(&launch, io, selected)
         }
 

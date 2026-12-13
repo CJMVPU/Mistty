@@ -381,7 +381,7 @@ nonisolated final class WindowCompositorWorker: NSObject, CAMetalDisplayLinkDele
         let owner = panes.values.first?.surface
         let result = body()
         lock.unlock()
-        owner?.traceCompositor(stage: 5, sequence: 0, time: elapsed)
+        owner?.traceCompositor(stage: .windowLock, sequence: 0, time: elapsed)
         return result
     }
 
@@ -433,7 +433,7 @@ nonisolated final class WindowCompositorWorker: NSObject, CAMetalDisplayLinkDele
             signal.install(runLoop: runLoop) { [weak self] in
                 guard let self else { return }
                 retirePending()
-                traceOwner()?.traceCompositor(stage: 15, sequence: windowID, time: CACurrentMediaTime())
+                traceOwner()?.traceCompositor(stage: .wake, sequence: windowID, time: CACurrentMediaTime())
                 #if MISTTY_CLOCK_EXPERIMENT
                 let rate = lock.withLock { requestedRate }
                 if ProcessInfo.processInfo.misttyVariable("CLOCK_RATE") != "system" {
@@ -470,9 +470,12 @@ nonisolated final class WindowCompositorWorker: NSObject, CAMetalDisplayLinkDele
         let sequence = Self.sequences.withLock { $0 &+= 1; return $0 }
         let snapshot = lock.withLock { (panes, size, stopping, self.orderedIDs, members) }
         let orderedIDs = snapshot.3
-        let owner = orderedIDs.first.flatMap { snapshot.0[$0]?.surface }
-        owner?.traceCompositor(stage: 8, sequence: sequence, time: callbackTime, prediction: Double(windowID))
-        owner?.traceCompositor(stage: 12, sequence: sequence, time: deadline,
+        let owner = orderedIDs.first.flatMap { snapshot.0[$0]?.surface }.flatMap { $0.compositorTracing ? $0 : nil }
+        func skipped(_ reason: TerminalFrameTrace.SkipReason) {
+            owner?.traceCompositor(stage: .skipped(reason), sequence: sequence, time: CACurrentMediaTime())
+        }
+        owner?.traceCompositor(stage: .clockCallback, sequence: sequence, time: callbackTime, prediction: Double(windowID))
+        owner?.traceCompositor(stage: .clockTarget, sequence: sequence, time: deadline,
                               prediction: 1 / Double(lock.withLock { requestedRate }))
         #if MISTTY_TESTING
         encodingLock.lock()
@@ -483,25 +486,37 @@ nonisolated final class WindowCompositorWorker: NSObject, CAMetalDisplayLinkDele
         #if MISTTY_TESTING
         if lock.withLock({ testUpdatesPaused }) { setPaused(true); return }
         #endif
-        guard !snapshot.2, size.width > 0, size.height > 0 else { setPaused(true); return }
+        guard !snapshot.2, size.width > 0, size.height > 0 else {
+            skipped(.unavailable)
+            setPaused(true)
+            return
+        }
         // Occlusion can arrive before WindowServer finishes animating its
         // retained window image. Keep that image instead of presenting a clear
         // drawable while every pane is covered. Restored geometry wakes us.
         if !framePanes.isEmpty && !framePanes.values.contains(where: { $0.geometry.visible && !$0.geometry.clip.isEmpty }) {
+            skipped(.occluded)
             setPaused(true)
             return
         }
-        if layer.drawableSize != size { layer.drawableSize = size; return }
+        if layer.drawableSize != size {
+            skipped(.layerResize)
+            layer.drawableSize = size
+            return
+        }
         // The display-link callback can still carry a drawable obtained before
         // the backing-size change. Do not present it with the new pane layout.
-        guard drawable.texture.width == Int(size.width), drawable.texture.height == Int(size.height) else { return }
+        guard drawable.texture.width == Int(size.width), drawable.texture.height == Int(size.height) else {
+            skipped(.staleDrawable)
+            return
+        }
         #if MISTTY_TESTING
         let beforePrepare = lock.withLock { let value = testBeforePrepare; testBeforePrepare = nil; return value }
         beforePrepare?()
         #endif
         let slot = slots[index]
         guard slot.available.wait(timeout: .now()) == .success else {
-            owner?.traceCompositor(stage: 11, sequence: sequence, time: CACurrentMediaTime(), prediction: 1)
+            skipped(.slotBusy)
             return
         }
         index = (index + 1) % slots.count
@@ -514,8 +529,8 @@ nonisolated final class WindowCompositorWorker: NSObject, CAMetalDisplayLinkDele
         let participants = traceSurface.flatMap { $0.compositorTracing ? [$0] : nil } ?? []
         let tick = participants.isEmpty ? nil : TerminalFrameTrace.Tick(sequence: sequence, deadline: deadline, prediction: prediction)
         for surface in participants {
-            surface.traceCompositor(stage: 0, sequence: sequence, time: deadline, prediction: prediction)
-            surface.traceCompositor(stage: 1, sequence: sequence, time: callbackTime)
+            surface.traceCompositor(stage: .tick, sequence: sequence, time: deadline, prediction: prediction)
+            surface.traceCompositor(stage: .callback, sequence: sequence, time: callbackTime)
         }
         var transaction = WindowFrameTransaction()
         defer {
@@ -533,7 +548,7 @@ nonisolated final class WindowCompositorWorker: NSObject, CAMetalDisplayLinkDele
             var incomplete = false
             slot.surfaces = snapshot.4
             let traceOwners = participants.map(TraceOwner.init)
-            let timelineEnabled = participants.first?.compositorTracing == true
+            let timelineEnabled = !participants.isEmpty
             queue.waitForDrawable(drawable)
             try encodeBoundary(slot: slot, target: drawable.texture, clear: true)
             var clearOptions: MTL4CommitOptions?
@@ -541,7 +556,7 @@ nonisolated final class WindowCompositorWorker: NSObject, CAMetalDisplayLinkDele
                 let options = MTL4CommitOptions()
                 options.addFeedbackHandler { feedback in
                     for owner in traceOwners {
-                        owner.surface?.traceCompositor(stage: 17, sequence: sequence,
+                        owner.surface?.traceCompositor(stage: .gpuFirst, sequence: sequence,
                             time: feedback.error == nil ? feedback.gpuStartTime : 0, prediction: feedback.gpuEndTime)
                     }
                 }
@@ -550,17 +565,17 @@ nonisolated final class WindowCompositorWorker: NSObject, CAMetalDisplayLinkDele
                 // is recorded after all commits. GPU work may start before present().
                 let enqueueTime = CACurrentMediaTime()
                 for owner in traceOwners {
-                    owner.surface?.traceCompositor(stage: 19, sequence: sequence, time: enqueueTime)
+                    owner.surface?.traceCompositor(stage: .enqueue, sequence: sequence, time: enqueueTime)
                 }
             }
             queue.commit([slot.clearBuffer], options: clearOptions)
             transaction.didSubmit()
-            let prepareStart = CACurrentMediaTime()
+            let prepareStart = timelineEnabled ? CACurrentMediaTime() : 0
             var slowestPane: Double = 0
             var lastView: (any MTLTexture)?
             for id in orderedIDs {
                 guard let pane = framePanes[id], pane.geometry.visible, !pane.geometry.clip.isEmpty else { continue }
-                let paneStart = CACurrentMediaTime()
+                let paneStart = timelineEnabled ? CACurrentMediaTime() : 0
                 let rendered = try pane.surface.withCompositor(signal) {
                     let info = pane.surface.compositorInfo
                     guard info.width > 0, info.height > 0 else { return CompositorResult(rawValue: 0) }
@@ -575,7 +590,7 @@ nonisolated final class WindowCompositorWorker: NSObject, CAMetalDisplayLinkDele
                         rect: rect, clip: clip, frame: .init(targetTime: prediction, sequence: sequence,
                                                             traceTick: pane.surface === traceSurface ? tick : nil))
                 }
-                slowestPane = max(slowestPane, CACurrentMediaTime() - paneStart)
+                if timelineEnabled { slowestPane = max(slowestPane, CACurrentMediaTime() - paneStart) }
                 guard let result = rendered else {
                     if pane.surface.ownsCompositor(signal) { more = true }
                     incomplete = true
@@ -590,12 +605,13 @@ nonisolated final class WindowCompositorWorker: NSObject, CAMetalDisplayLinkDele
                 if result.contains(.failed) { statsLock.withLock { stats.failed += 1 } }
             }
             for surface in participants {
-                surface.traceCompositor(stage: 4, sequence: sequence, time: CACurrentMediaTime() - prepareStart, prediction: slowestPane)
+                surface.traceCompositor(stage: .prepare, sequence: sequence, time: CACurrentMediaTime() - prepareStart, prediction: slowestPane)
             }
             // Visibility and size notifications reach the pane and window
             // workers separately. A missing pane would expose the clear pass
             // as a hole; retire these writes without replacing the last frame.
             if incomplete {
+                skipped(.incompletePane)
                 setPaused(!more)
                 return
             }
@@ -615,7 +631,7 @@ nonisolated final class WindowCompositorWorker: NSObject, CAMetalDisplayLinkDele
             options.addFeedbackHandler { [self, slot] feedback in
                 if timelineEnabled {
                     for owner in traceOwners {
-                        owner.surface?.traceCompositor(stage: 18, sequence: sequence,
+                        owner.surface?.traceCompositor(stage: .gpuLast, sequence: sequence,
                             time: feedback.error == nil ? feedback.gpuStartTime : 0, prediction: feedback.gpuEndTime)
                     }
                 }
@@ -636,7 +652,7 @@ nonisolated final class WindowCompositorWorker: NSObject, CAMetalDisplayLinkDele
                 pane.geometry.visible && !pane.geometry.clip.isEmpty && current[id]?.token == pane.token && pane.surface.ownsCompositor(signal)
             }
             drawable.addPresentedHandler { [weak self, traceOwners] drawable in
-                for owner in traceOwners { owner.surface?.traceCompositor(stage: 3, sequence: sequence, time: drawable.presentedTime) }
+                for owner in traceOwners { owner.surface?.traceCompositor(stage: .displayed, sequence: sequence, time: drawable.presentedTime) }
                 guard let self else { return }
                 let retry = statsLock.withLock {
                     stats.presentationCallbacks += 1
@@ -651,8 +667,8 @@ nonisolated final class WindowCompositorWorker: NSObject, CAMetalDisplayLinkDele
             transaction.handoffToCompletion()
             queue.commit([slot.buffer], options: options)
             queue.signalDrawable(drawable)
-            let submittedTime = CACurrentMediaTime()
-            for surface in participants { surface.traceCompositor(stage: 2, sequence: sequence, time: submittedTime) }
+            let submittedTime = timelineEnabled ? CACurrentMediaTime() : 0
+            for surface in participants { surface.traceCompositor(stage: .submitted, sequence: sequence, time: submittedTime) }
             drawable.present()
             statsLock.withLock {
                 stats.submitted += 1
@@ -675,7 +691,7 @@ nonisolated final class WindowCompositorWorker: NSObject, CAMetalDisplayLinkDele
         link?.isPaused = value
         let changed = lock.withLock { let changed = paused != value; paused = value; return changed }
         if changed {
-            traceOwner()?.traceCompositor(stage: 9, sequence: windowID, time: CACurrentMediaTime(), prediction: value ? 1 : 0)
+            traceOwner()?.traceCompositor(stage: .clockState, sequence: windowID, time: CACurrentMediaTime(), prediction: value ? 1 : 0)
         }
     }
 

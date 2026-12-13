@@ -146,17 +146,21 @@ enum SessionWriterRegression {
     private static func startup() throws {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: file) }
-        func appendPath(_ input: SessionInput) throws {
-            try check(Array(file.path.utf8).withUnsafeBytes { input.append($0, isPath: true) }, "append path")
+        let path = ConfigInput(path: true, bytes: Array(file.path.utf8))
+        let missing = SessionInput([path])
+        let invalid = SessionInput([ConfigInput(path: true, bytes: path.bytes + [0, 1])])
+        try check(invalid.prepare() == ENOENT, "embedded NUL in path")
+        let literal = SessionInput([path], initialInput: "A\0中🙂")
+        try check(literal.prepare() == 0, "explicit startup input replaces configured paths")
+        try withWriter { writer, child in
+            defer { writer.stopAndJoin() }
+            writer.install(literal) { _ in }
+            try drain(child, writer, expected: Array("A\0中🙂".utf8))
         }
-        let missing = SessionInput()
-        try appendPath(missing)
         try check(missing.prepare() == ENOENT, "missing input")
         let block = [UInt8](repeating: 120, count: SessionInput.chunkSize * 2 + 3)
         try Data(block).write(to: file)
-        let input = SessionInput()
-        try check([UInt8(0), 1].withUnsafeBytes { input.append($0, isPath: false) }, "literal")
-        try appendPath(input)
+        let input = SessionInput([ConfigInput(path: false, bytes: [0, 1]), path])
         try check(input.prepare() == 0, "prepare startup input")
         try withWriter { writer, child in
             let fault = DispatchSemaphore(value: 0)
@@ -174,8 +178,7 @@ enum SessionWriterRegression {
         let handle = try FileHandle(forWritingTo: file)
         try handle.truncate(atOffset: UInt64(SessionInput.fileLimit + 1))
         try handle.close()
-        let oversized = SessionInput()
-        try appendPath(oversized)
+        let oversized = SessionInput([path])
         try check(oversized.prepare() == EFBIG, "input limit")
     }
 }

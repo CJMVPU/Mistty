@@ -10,6 +10,15 @@ spec.loader.exec_module(clock)
 
 
 class WindowClockExperimentTests(unittest.TestCase):
+    def test_skip_reasons_are_distinct_from_unpresented_frames(self):
+        rows = [('clock_skip', 0, 100, i, i) for i in range(1, 7)]
+        rows += [('displayed', 0, 0, 7, 0), ('clock_skip', 0, 120, 8, 5)]
+        metrics = clock.clock_metrics(rows)
+        self.assertEqual(metrics['skipped_busy'], 1)
+        self.assertEqual(metrics['displayed_zero'], 1)
+        self.assertEqual(metrics['skipped_frames'], dict(slot_busy=1, occluded=1, layer_resize=1,
+                                                         stale_drawable=1, incomplete_pane=2, unavailable=1))
+
     def test_gpu_timeline_uses_first_enqueue_not_present_call(self):
         rows = [('window_enqueue', 0, 1_000_000, 7, 0),
                 ('window_gpu_first', 80_000_000, 3_000_000, 4_000_000, 7),

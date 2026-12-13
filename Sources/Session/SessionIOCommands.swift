@@ -31,7 +31,7 @@ nonisolated struct SessionReportState {
 }
 
 nonisolated protocol SessionGridControls: Sendable {
-    func apply(_ command: SessionIOCommand)
+    func apply(_ command: SessionWorker.Navigation)
     func resize(_ size: PaneGeometry, retry: Bool) -> Bool
     func reload(_ configuration: SessionIOConfiguration)
     func resetSynchronizedOutput()
@@ -56,53 +56,34 @@ nonisolated final class OwnedIOBuffer: @unchecked Sendable {
     deinit { free(UnsafeMutableRawPointer(mutating: bytes)) }
 }
 
-nonisolated struct SessionIOCommandPayload {
-    private enum Value {
-        case empty
-        case small(InlineArray<38, UInt8>)
-        case buffer(OwnedIOBuffer)
-        case configuration(SessionIOConfiguration?)
-        case offset(Int)
-        case size(PaneGeometry)
-    }
-    private var value: Value = .empty
-    init() {}
+/// The queue owns each message. Small writes never allocate a separate buffer.
+nonisolated enum SessionIOCommand: Sendable {
+    typealias Small = InlineArray<38, UInt8>
 
-    init(small: InlineArray<38, UInt8>) { value = .small(small) }
-    var small: InlineArray<38, UInt8> {
-        get { if case let .small(item) = value { return item }; return .init(repeating: 0) }
-        set { value = .small(newValue) }
+    enum Report: Sendable {
+        case focus(Bool)
+        case visibility(Bool, force: Bool)
+        case appearance(force: Bool)
+        case size(UInt8)
     }
 
-    init(buffer: OwnedIOBuffer) { value = .buffer(buffer) }
-    var buffer: OwnedIOBuffer! {
-        get { if case let .buffer(item) = value { return item }; return nil }
-        set { value = .buffer(newValue) }
-    }
+    case writeSmall(Small, length: UInt8)
+    case writeBuffer(OwnedIOBuffer)
+    case linefeed(Bool)
+    case startSynchronizedOutput
+    case reload(SessionIOConfiguration)
+    case resize(PaneGeometry)
+    case report(Report)
+    case navigate(SessionWorker.Navigation)
+    case crash
 
-    init(configuration: SessionIOConfiguration?) { value = .configuration(configuration) }
-    var configuration: SessionIOConfiguration! {
-        get { if case let .configuration(item) = value { return item }; return nil }
-        set { value = .configuration(newValue) }
+    var byteCost: UInt {
+        switch self {
+        case .writeSmall(_, let count): UInt(count)
+        case .writeBuffer(let buffer): UInt(buffer.count)
+        default: 0
+        }
     }
-
-    init(offset: Int) { value = .offset(offset) }
-    var offset: Int {
-        get { if case let .offset(item) = value { return item }; return 0 }
-        set { value = .offset(newValue) }
-    }
-
-    init(size: PaneGeometry) { value = .size(size) }
-    var size: PaneGeometry {
-        get { if case let .size(item) = value { return item }; return .init() }
-        set { value = .size(newValue) }
-    }
-}
-
-nonisolated struct SessionIOCommand {
-    var kind: SessionIOOperation = .init()
-    var flags: UInt8 = 0
-    var payload: SessionIOCommandPayload = .init()
 }
 
 nonisolated final class SessionIOCommands: @unchecked Sendable {
@@ -130,51 +111,44 @@ nonisolated final class SessionIOCommands: @unchecked Sendable {
     }
 
     private func run(_ command: SessionIOCommand, worker: SessionWorker) {
-        switch command.kind {
-        case SessionIOOperation.writeSmall:
-            withUnsafeBytes(of: command.payload.small) {
-                _ = worker.runtime?.writer?.submitCopy(.init(rebasing: $0.prefix(Int(command.flags))), linefeed: linefeed)
+        switch command {
+        case .writeSmall(let bytes, let length):
+            withUnsafeBytes(of: bytes) {
+                _ = worker.runtime?.writer?.submitCopy(.init(rebasing: $0.prefix(Int(length))), linefeed: linefeed)
             }
-        case SessionIOOperation.writeAlloc:
-            write(command, worker: worker)
-        case SessionIOOperation.linefeedMode:
-            linefeed = command.flags != 0
-        case SessionIOOperation.startSynchronizedOutput:
+        case .writeBuffer(let buffer): write(buffer, worker: worker)
+        case .linefeed(let enabled): linefeed = enabled
+        case .startSynchronizedOutput:
             worker.schedule(.synchronizedOutput, milliseconds: 1000, reset: true)
-        case SessionIOOperation.changeConfig:
-            grid.reload(command.payload.configuration!)
-        case SessionIOOperation.resize:
-            size = command.payload.size
+        case .reload(let configuration): grid.reload(configuration)
+        case .resize(let geometry):
+            size = geometry
             retries = 2
             worker.schedule(.resize, milliseconds: 25, reset: false)
-        case SessionIOOperation.focused, SessionIOOperation.colorSchemeReport, SessionIOOperation.visibilityReport, SessionIOOperation.sizeReport:
-            report(command, worker: worker)
-        case SessionIOOperation.crash:
-            fatalError("Requested I/O thread crash")
-        default:
-            grid.apply(command)
+        case .report(let request): report(request, worker: worker)
+        case .navigate(let action): grid.apply(action)
+        case .crash: fatalError("Requested I/O thread crash")
         }
     }
 
-    private func report(_ command: SessionIOCommand, worker: SessionWorker) {
-        defer { if command.kind == SessionIOOperation.focused { worker.focus(command.flags != 0) } }
+    private func report(_ request: SessionIOCommand.Report, worker: SessionWorker) {
+        defer { if case .focus(let focused) = request { worker.focus(focused) } }
         let state = grid.reportState()
         let fixed: TerminalFixedReport
-        switch command.kind {
-        case SessionIOOperation.focused:
-            let focused = command.flags != 0
+        switch request {
+        case .focus(let focused):
             guard state.focusEvents else { return }
             fixed = focused ? .focusGained : .focusLost
-        case SessionIOOperation.visibilityReport:
-            guard command.flags & 2 != 0 || state.visibilityReports else { return }
-            fixed = command.flags & 1 != 0 ? .visible : .hidden
-        case SessionIOOperation.colorSchemeReport:
-            guard command.flags != 0 || state.colorReports else { return }
+        case .visibility(let visible, let force):
+            guard force || state.visibilityReports else { return }
+            fixed = visible ? .visible : .hidden
+        case .appearance(let force):
+            guard force || state.colorReports else { return }
             fixed = state.dark ? .colorDark : .colorLight
-        default:
+        case .size(let format):
             withUnsafeTemporaryAllocation(of: UInt8.self, capacity: 64) { bytes in
                 let size = state.geometry
-                let count = encodeTerminalSizeReport(command.flags, size.grid.rows, size.grid.columns,
+                let count = encodeTerminalSizeReport(format, size.grid.rows, size.grid.columns,
                                                      size.cell.width, size.cell.height, bytes.baseAddress!)
                 _ = worker.runtime?.writer?.submitCopy(.init(start: bytes.baseAddress, count: count), linefeed: false)
             }
@@ -184,8 +158,8 @@ nonisolated final class SessionIOCommands: @unchecked Sendable {
         worker.runtime?.writer?.submitBorrowed(.init(start: text.utf8Start, count: text.utf8CodeUnitCount))
     }
 
-    private func write(_ command: SessionIOCommand, worker: SessionWorker) {
-        guard let writer = worker.runtime?.writer, let buffer = command.payload.buffer else { return }
+    private func write(_ buffer: OwnedIOBuffer, worker: SessionWorker) {
+        guard let writer = worker.runtime?.writer else { return }
         let bytes = UnsafeRawBufferPointer(start: buffer.bytes, count: buffer.count)
         if bytes.count <= SessionWriter.inlineCapacity || (linefeed && memchr(bytes.baseAddress!, 13, bytes.count) != nil) {
             writer.submitCopy(bytes, linefeed: linefeed)
@@ -217,17 +191,13 @@ nonisolated extension SessionIOCommand {
     /// consumer only after a successful push, including after a grid lock yield.
     static func write(count: Int, fill: (UnsafeMutablePointer<UInt8>) -> Void) -> Self? {
         guard count > 0 else { return nil }
-        var command = Self()
-        if count <= MemoryLayout.size(ofValue: command.payload.small) {
-            command.kind = SessionIOOperation.writeSmall
-            command.flags = UInt8(count)
-            withUnsafeMutableBytes(of: &command.payload.small) { fill($0.bindMemory(to: UInt8.self).baseAddress!) }
-        } else {
-            guard let buffer = OwnedIOBuffer(count: count, fill: fill) else { return nil }
-            command.kind = SessionIOOperation.writeAlloc
-            command.payload.buffer = buffer
+        if count <= MemoryLayout<Small>.size {
+            var bytes = Small(repeating: 0)
+            withUnsafeMutableBytes(of: &bytes) { fill($0.bindMemory(to: UInt8.self).baseAddress!) }
+            return .writeSmall(bytes, length: UInt8(count))
         }
-        return command
+        guard let buffer = OwnedIOBuffer(count: count, fill: fill) else { return nil }
+        return .writeBuffer(buffer)
     }
 }
 
@@ -235,75 +205,47 @@ extension SessionWorker {
     /// Native paste data enters the same FIFO as parser controls and key events.
     @discardableResult func enqueueWrite(count: Int, fill: (UnsafeMutablePointer<UInt8>) -> Void) -> Bool {
         guard let mailbox, let command = SessionIOCommand.write(count: count, fill: fill) else { return false }
-        return enqueue(command, mailbox: mailbox, cost: UInt(count))
+        return enqueue(command, mailbox: mailbox)
     }
 
-    enum Navigation {
+    enum Navigation: Sendable {
         case clearHistory, top, bottom, lines(Int), prompt(Int)
     }
 
     func enqueueNavigation(_ action: Navigation) -> Bool {
         guard let mailbox else { return false }
-        var command = SessionIOCommand()
-        command.kind = SessionIOOperation.scrollViewport
-        switch action {
-        case .clearHistory:
-            command.kind = SessionIOOperation.clearScreen
-            command.flags = 1
-        case .top: command.flags = 0
-        case .bottom: command.flags = 1
-        case .lines(let delta):
-            command.flags = 2
-            command.payload.offset = delta
-        case .prompt(let delta):
-            command.kind = SessionIOOperation.jumpToPrompt
-            command.payload.offset = delta
-        }
-        return enqueue(command, mailbox: mailbox, cost: 0)
+        return enqueue(.navigate(action), mailbox: mailbox)
     }
 
     enum Report { case focus(Bool), visibility(Bool), appearance }
 
     func enqueueResize(_ size: PaneGeometry) -> Bool {
         guard let mailbox else { return false }
-        var command = SessionIOCommand()
-        command.kind = SessionIOOperation.resize
-        command.payload.size = size
-        return enqueue(command, mailbox: mailbox, cost: 0)
+        return enqueue(.resize(size), mailbox: mailbox)
     }
 
     func enqueueCrash() -> Bool {
         guard let mailbox else { return false }
-        var command = SessionIOCommand()
-        command.kind = SessionIOOperation.crash
-        return enqueue(command, mailbox: mailbox, cost: 0)
+        return enqueue(.crash, mailbox: mailbox)
     }
 
     func enqueueReport(_ report: Report) {
         guard let mailbox else { return }
-        var command = SessionIOCommand()
-        switch report {
-        case .focus(let focused):
-            command.kind = SessionIOOperation.focused
-            command.flags = focused ? 1 : 0
-        case .visibility(let visible):
-            command.kind = SessionIOOperation.visibilityReport
-            command.flags = visible ? 1 : 0
-        case .appearance:
-            command.kind = SessionIOOperation.colorSchemeReport
+        let request: SessionIOCommand.Report = switch report {
+        case .focus(let focused): .focus(focused)
+        case .visibility(let visible): .visibility(visible, force: false)
+        case .appearance: .appearance(force: false)
         }
-        _ = enqueue(command, mailbox: mailbox, cost: 0)
+        _ = enqueue(.report(request), mailbox: mailbox)
     }
 
     func enqueueConfiguration(_ configuration: SessionIOConfiguration) -> Bool {
         guard let mailbox else { return false }
-        var command = SessionIOCommand()
-        command.kind = SessionIOOperation.changeConfig
-        command.payload.configuration = configuration
-        return enqueue(command, mailbox: mailbox, cost: 0)
+        return enqueue(.reload(configuration), mailbox: mailbox)
     }
 
-    private func enqueue(_ command: SessionIOCommand, mailbox: SessionMailbox<SessionIOCommand>, cost: UInt) -> Bool {
+    private func enqueue(_ command: SessionIOCommand, mailbox: SessionMailbox<SessionIOCommand>) -> Bool {
+        let cost = command.byteCost
         if !mailbox.push(command, cost: cost, wait: false) {
             notify()
             if !mailbox.push(command, cost: cost, wait: true) {
@@ -315,9 +257,9 @@ extension SessionWorker {
     }
 }
 
-nonisolated func finishTerminalOutput(revision: UnsafeMutablePointer<UInt64>, pending: UnsafeMutablePointer<Bool>) -> Bool {
-    revision.pointee &+= 1
-    let wake = pending.pointee
-    pending.pointee = false
+nonisolated func finishTerminalOutput(revision: inout UInt64, pending: inout Bool) -> Bool {
+    revision &+= 1
+    let wake = pending
+    pending = false
     return wake
 }

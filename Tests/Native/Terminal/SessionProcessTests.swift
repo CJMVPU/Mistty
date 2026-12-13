@@ -116,7 +116,7 @@ struct SessionProcessTests {
         try #require(worker.prepareMailbox())
         let mailbox = try #require(worker.mailbox)
         let context = WorkerExit(worker: worker, pid: pid)
-        let message = SessionIOCommand()
+        let message = SessionIOCommand.report(.appearance(force: false))
         for _ in 0..<MailboxLimits.capacity {
             let accepted = mailbox.push(message, wait: false)
             #expect(accepted)

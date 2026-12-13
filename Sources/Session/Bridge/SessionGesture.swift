@@ -27,15 +27,15 @@ extension TerminalRuntime.SurfaceCallbackContext {
 
     func moveSelection(_ kind: GestureState.Event, in target: ScreenGesture,
                        position: UnsafePointer<PagePosition>?, output: Bool = false) -> Bool {
-        let layout = status.pointee.layout
+        let layout = status.layout
         let geometry = layout.geometry
         var input = GestureInput()
         input.pin = position
         input.time = .init(low: clock_gettime_nsec_np(CLOCK_UPTIME_RAW), high: 0, present: true)
         input.interval = selectionPolicy.repeatInterval
         input.distance = Double(geometry.cell.width)
-        input.x = Double(status.pointee.pointer_x)
-        input.y = Double(status.pointee.pointer_y)
+        input.x = Double(status.pointer_x)
+        input.y = Double(status.pointer_y)
         input.height = geometry.screen.height
         // First click selects cells, second words, third lines or shell output.
         input.behaviors = 1 << 2 | (output ? 3 : 2) << 4
@@ -43,7 +43,7 @@ extension TerminalRuntime.SurfaceCallbackContext {
                              cellWidth: geometry.cell.width, paddingLeft: geometry.padding.left, rectangle: rectangleDrag)
         var span = GestureRange()
         let outcome = gesture.handle(kind, input: input, host: target, result: &span)
-        status.pointee.selection_scroll_active = gesture.autoscroll != 0
+        status.selection_scroll_active = gesture.autoscroll != 0
         if outcome == .noMemory { return false }
         if kind == .release {
             _ = capturePointerCopy(automatic: true)

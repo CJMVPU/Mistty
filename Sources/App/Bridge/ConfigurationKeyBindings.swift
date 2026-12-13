@@ -104,20 +104,20 @@ nonisolated struct BindingCommand {
 /// once, with a separate reverse index for menu accelerators.
 nonisolated final class ConfigurationKeyBindings {
     enum Action {
-        case application(ActionKind), surface(BindingCommand), ignore
+        case application(ApplicationAction), surface(BindingCommand), ignore
 
         init(_ command: BindingCommand) {
             switch command.kind {
             case .ignore, .unbind: self = .ignore
-            case .quit: self = .application(ActionKind.quit)
-            case .newWindow: self = .application(ActionKind.newWindow)
-            case .openConfig: self = .application(ActionKind.openConfig)
-            case .closeAllWindows: self = .application(ActionKind.closeAllWindows)
-            case .toggleQuickTerminal: self = .application(ActionKind.toggleQuickTerminal)
-            case .toggleVisibility: self = .application(ActionKind.toggleVisibility)
-            case .checkForUpdates: self = .application(ActionKind.checkForUpdates)
-            case .undo: self = .application(ActionKind.undo)
-            case .redo: self = .application(ActionKind.redo)
+            case .quit: self = .application(.quit)
+            case .newWindow: self = .application(.newWindow)
+            case .openConfig: self = .application(.openConfig)
+            case .closeAllWindows: self = .application(.closeAllWindows)
+            case .toggleQuickTerminal: self = .application(.toggleQuickTerminal)
+            case .toggleVisibility: self = .application(.toggleVisibility)
+            case .checkForUpdates: self = .application(.checkForUpdates)
+            case .undo: self = .application(.undo)
+            case .redo: self = .application(.redo)
             default: self = .surface(command)
             }
         }
@@ -165,11 +165,11 @@ nonisolated final class ConfigurationKeyBindings {
 
     func lookup(_ event: InputKey, in table: Table) -> Entry? {
         guard event.action == InputAction.press || event.action == InputAction.repeat else { return nil }
-        let text = UnsafeBufferPointer<UInt8>(start: event.text.map { UnsafeRawPointer($0).assumingMemoryBound(to: UInt8.self) },
-                                               count: event.text.map { strnlen($0, 5) } ?? 0)
-        return BindingKeyMatch.first(physical: event.physical_key.rawValue, text: text,
-                                     unshifted: event.unshifted_codepoint, modifiers: event.mods.rawValue) { tag, code, mods in
-            table.entries[.init(tag: tag, key: code, mods: mods, fold: NativeBindingSet.fold)]
+        return event.withText { text in
+            BindingKeyMatch.first(physical: event.protocolID, text: text, unshifted: event.unshifted_codepoint,
+                                  modifiers: event.mods.rawValue) { tag, code, mods in
+                table.entries[.init(tag: tag, key: code, mods: mods, fold: NativeBindingSet.fold)]
+            }
         }
     }
 

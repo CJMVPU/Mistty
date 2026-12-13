@@ -138,7 +138,7 @@ struct TerminalPresentationTests {
         writer.suspend()
         let trace = TerminalFrameTrace(descriptor: descriptor, writer: writer)
         trace.parsed(493)
-        trace.window(stage: 7, sequence: 17, time: 0, prediction: 0)
+        trace.window(stage: .inputReady, sequence: 17, time: 0, prediction: 0)
         for i in 1..<300 { trace.emit("draw", UInt64(i), 0, 0) }
         writer.resume()
         trace.close()
@@ -161,7 +161,7 @@ struct TerminalPresentationTests {
         for _ in 0..<256 { trace.emit("draw", 0, 0, 0) }
         let first = TerminalFrameTrace.Tick(sequence: 90, deadline: 4, prediction: 5)
         let next = TerminalFrameTrace.Tick(sequence: 91, deadline: 6, prediction: 7)
-        trace.window(stage: 0, sequence: first.sequence, time: first.deadline, prediction: first.prediction)
+        trace.window(stage: .tick, sequence: first.sequence, time: first.deadline, prediction: first.prediction)
         trace.update(requests: 600, sequence: 90, duration: 100, tick: first)
         trace.update(requests: 2, sequence: 91, duration: 250, tick: next)
         writer.resume()

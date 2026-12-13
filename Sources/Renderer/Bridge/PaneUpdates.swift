@@ -12,7 +12,6 @@ nonisolated struct PaneFrameState {
 
 /// The worker and compositor share this gate. Terminal and scene locks nest inside it.
 nonisolated final class PaneUpdateCycle: @unchecked Sendable {
-    let host: UnsafeMutablePointer<SessionHost>
     let scene: TerminalPaneScene?
     private var settings: RenderSceneSettings
     private var frame = PaneFrameState()
@@ -29,17 +28,16 @@ nonisolated final class PaneUpdateCycle: @unchecked Sendable {
     private var ready = false
     private var lastActivity: UInt64?
 
-    init(host: UnsafeMutablePointer<SessionHost>, scene: TerminalPaneScene?, channel: SessionGrid,
+    init(grid: RenderFontGrid?, geometry: PaneGeometry, scene: TerminalPaneScene?, channel: SessionGrid,
          worker: TerminalRenderWorker, trace: TerminalFrameTrace?, compression: Bool,
          presentation: TerminalPresentation? = nil) {
         self.presentation = presentation
         self.channel = channel
         self.worker = worker
         self.trace = trace
-        self.host = host
         self.scene = scene
         self.compress = compression
-        settings = .init(grid: host.pointee.font, geometry: host.pointee.status?.pointee.layout.geometry ?? .init(),
+        settings = .init(grid: grid, geometry: geometry,
                          visible: true, focused: true)
         frame.cursor_visible = true
     }

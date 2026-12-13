@@ -50,7 +50,7 @@ func exportSessionFile(_ context: TerminalRuntime.SurfaceCallbackContext, _ regi
         case .open:
             return TerminalRuntime.App.openExport(file, text: format != .html)
         case .paste:
-            guard !context.status.pointee.read_only, let worker = context.workers?.io else { return false }
+            guard !context.status.read_only, let worker = context.workers?.io else { return false }
             var path = file.path
             return path.withUTF8 { bytes in
                 worker.enqueueWrite(count: bytes.count) { $0.initialize(from: bytes.baseAddress!, count: bytes.count) }

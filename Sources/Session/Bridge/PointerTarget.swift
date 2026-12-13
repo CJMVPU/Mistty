@@ -6,7 +6,7 @@ nonisolated struct PointerTarget {
     let reportY: Float?
     let pin: PagePosition?
 
-    init(grid: TerminalGrid, input borrowed: SurfaceInput, frame: ScrollHitFrame, status: SessionStatus, smooth: Bool) {
+    @MainActor init(grid: TerminalGrid, input borrowed: SurfaceInput, frame: ScrollHitFrame, status: SessionStatus, smooth: Bool) {
         source = borrowed
         let layout = status.layout
         let size = layout.geometry
@@ -57,15 +57,13 @@ nonisolated struct PointerTarget {
 }
 
 extension TerminalRuntime.SurfaceCallbackContext {
-    var inputSource: SurfaceInput {
-        var input = host.pointee.io.pointee.input
-        input.word_chars = wordCharacters.bytes.assumingMemoryBound(to: UInt32.self)
-        input.word_count = wordCharacters.length / MemoryLayout<UInt32>.stride
-        input.baseline = host.pointee.font!.metrics.cell_baseline
+    func inputSource(in grid: TerminalGrid) -> SurfaceInput {
+        var input = SurfaceInput(frame: grid.frameInput, wordCharacters: inputPolicy.wordCharacters)
+        input.baseline = fontGrid?.metrics.cell_baseline ?? 0
         return input
     }
 
     func pointerTarget(_ grid: TerminalGrid) -> PointerTarget {
-        .init(grid: grid, input: inputSource, frame: presentation.scrollHit.withLock { $0 }, status: status.pointee, smooth: inputPolicy.smooth)
+        .init(grid: grid, input: inputSource(in: grid), frame: presentation.scrollHit.withLock { $0 }, status: status, smooth: inputPolicy.smooth)
     }
 }

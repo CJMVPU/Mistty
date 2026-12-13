@@ -1,7 +1,7 @@
 nonisolated extension SessionVTDispatch {
     private func metadata(_ field: OSCMetadata.Field, _ bytes: UnsafeBufferPointer<UInt8>, publication: SessionGrid) {
         let state = OSCMetadata(buffers: grid.buffers, explicit_title: decoder.pointer(to: \.seenTitle)!) { [events] kind, start, count in
-            let copy = Self.terminated(.init(start: start, count: count), limit: count)
+            let copy = Self.bounded(.init(start: start, count: count), limit: count)
             let title = kind == OSCMetadata.Field.title.rawValue
             events.post(title ? .title(copy) : .directory(copy), publication: publication)
         }
@@ -9,12 +9,10 @@ nonisolated extension SessionVTDispatch {
         if result != .success { TerminalRuntime.logger.warning("Terminal metadata update returned \(result.rawValue)") }
     }
 
-    private static func terminated(_ bytes: UnsafeBufferPointer<UInt8>, limit: Int) -> [UInt8] {
+    private static func bounded(_ bytes: UnsafeBufferPointer<UInt8>, limit: Int) -> [UInt8] {
         var length = min(limit, bytes.count)
         while length > 0, length < bytes.count, bytes[length] & 0xc0 == 0x80 { length -= 1 }
-        var copy = Array(bytes.prefix(length))
-        copy.append(0)
-        return copy
+        return Array(bytes.prefix(length).prefix { $0 != 0 })
     }
 
     func osc(_ bytes: UnsafePointer<UInt8>, _ count: Int, end: UInt8?, publication: SessionGrid, ground: Ground) {
@@ -45,8 +43,8 @@ nonisolated extension SessionVTDispatch {
         case .progressReport:
             events.progress(.init(rawValue: UInt32(value)), percent: Int8(result.extra), publication: publication)
         case .showDesktopNotification:
-            let title = Self.terminated(first, limit: 63)
-            let body = Self.terminated(second, limit: 255)
+            let title = Self.bounded(first, limit: 63)
+            let body = Self.bounded(second, limit: 255)
             events.post(.notification(title, body), publication: publication)
         case .startHyperlink, .endHyperlink:
             let active = grid.activeStorage.activeCursor

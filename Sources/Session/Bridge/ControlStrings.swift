@@ -163,10 +163,10 @@ nonisolated extension SessionVTDispatch {
 
     func sendResponse(_ response: [UInt8], publication: SessionGrid) {
         response.withUnsafeBufferPointer { bytes in
-            guard var reply = SessionIOCommand.write(count: bytes.count, fill: {
+            guard let reply = SessionIOCommand.write(count: bytes.count, fill: {
                 $0.update(from: bytes.baseAddress!, count: bytes.count)
             }) else { return }
-            write(&reply, publication: publication)
+            write(reply, publication: publication)
         }
     }
 

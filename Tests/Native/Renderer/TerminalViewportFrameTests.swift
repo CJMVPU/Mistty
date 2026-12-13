@@ -29,7 +29,7 @@ struct TerminalViewportFrameTests {
             try await NativeTestWait.until(marker, timeout: .seconds(5), polling: .milliseconds(5),
                 diagnostics: { NativeTestWait.surfaceState(surface) }, {
                     presentation.current.width == 640 && channel.mailbox.pending == 0 &&
-                    channel.read { channel.window.pointee.screen.width == 640 } &&
+                    channel.read { channel.window.screen.width == 640 } &&
                     surface.readContents(viewport: false).contains(marker)
                 })
         }

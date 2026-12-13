@@ -58,6 +58,7 @@ nonisolated final class TerminalGridResources: @unchecked Sendable {
 nonisolated final class TerminalGrid {
     let state: UnsafeMutablePointer<NativeTerminalGrid>
     let resources = TerminalGridResources.shared
+    let frameInput = SessionFrameInput()
     var primaryStorage: ScreenResources!
     var alternateStorage: ScreenResources?
     var alternateGeneration: Int = 0

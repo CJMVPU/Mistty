@@ -22,7 +22,7 @@ extension TerminalRuntime.SurfaceCallbackContext {
 
     func sendMouseReport(_ report: PointerReport, mods: UInt16, count: UInt = 1) {
         guard report.tracking != 0 else { return }
-        let current = status.pointee
+        let current = status
         let size = current.layout.geometry
         let grid = current.layout.grid
         let geometry = TerminalMouseReporter.Geometry(width: Int(size.screen.width), height: Int(size.screen.height),
@@ -35,7 +35,7 @@ extension TerminalRuntime.SurfaceCallbackContext {
     }
 
     private func writeRepeated(_ bytes: UnsafeBufferPointer<UInt8>, count: UInt) {
-        guard let worker = workers?.io, !status.pointee.read_only, let start = bytes.baseAddress, !bytes.isEmpty else { return }
+        guard let worker = workers?.io, !status.read_only, let start = bytes.baseAddress, !bytes.isEmpty else { return }
         let limit = max(1, UInt(16_384 / bytes.count))
         var remaining = count
         while remaining > 0 {

@@ -75,7 +75,7 @@ extension TerminalRuntime.SurfaceCallbackContext {
     func flushPointerEffects() {
         let reply = promptReply
         promptReply = nil
-        if let reply, !reply.isEmpty, !status.pointee.read_only {
+        if let reply, !reply.isEmpty, !status.read_only {
             reply.withUnsafeBufferPointer { bytes in
                 _ = workers?.io.enqueueWrite(count: bytes.count) { $0.initialize(from: bytes.baseAddress!, count: bytes.count) }
             }

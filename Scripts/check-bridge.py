@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Keep terminal values in Swift and system imports at the platform boundary."""
 from pathlib import Path
+import hashlib
 import re
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -56,6 +57,15 @@ for path in SOURCES.rglob("*.swift"):
         r"|MemoryLayout<HistoryNodeRecord>\.offset\s*\(", code
     ):
         errors.append(f"{path.relative_to(ROOT)}: access typed history node fields directly")
+    # Swift-only events and state have no independent operation/payload tags.
+    if re.search(r"\b(?:SessionHost|ActionPayload|SessionIOCommandPayload|AppEventDetail|PhysicalKeyCode)\b", code):
+        errors.append(f"{path.relative_to(ROOT)}: use Swift state and associated values")
+    if re.search(r"\bUnsafe(?:Mutable)?Pointer\s*<\s*(?:SessionStatus|SessionIOCommand|InputKey)\s*>", code):
+        errors.append(f"{path.relative_to(ROOT)}: keep session state and key events typed")
+    if path.name in {"SessionKeyboard.swift", "Input.swift", "SessionStatus.swift"} and re.search(
+        r"\b(?:strlen|strnlen|withCString|NSData)\b", code
+    ):
+        errors.append(f"{path.relative_to(ROOT)}: preserve the length of Swift key text")
     for allowed in opaque_boundaries.get(path.relative_to(SOURCES).as_posix(), ()):
         code = code.replace(allowed, "", 1)
     if re.search(r"\.\s*(?:toOpaque|fromOpaque)\s*\(|@convention\s*\(\s*c\s*\)", code):
@@ -67,13 +77,13 @@ for path in (ROOT / "include").glob("*.h"):
 # Swift also uses this order for terminal protocol lookups outside the AppKit adapter.
 key_source = (SOURCES / "TerminalCore/PhysicalKey.swift").read_text()
 key_block = key_source.split("let protocolKeys: [Self] = [", 1)[1].split("]", 1)[0]
-native_keys = [key.lower() for key in re.findall(r"\.(\w+)", key_block)]
-values = (SOURCES / "TerminalCore/Values/InputValues.swift").read_text()
-block = values.split("struct PhysicalKeyCode:", 1)[1].split("\n}", 1)[0]
-codes = [(key.lower(), int(number)) for key, number in re.findall(r"static let (\w+) = Self\((\d+)\)", block)]
+native_keys = re.findall(r"\.(\w+)", key_block)
 declared_keys = re.findall(r"^    case (\w+)$", key_source.split("let protocolKeys:", 1)[0], re.M)
-if codes != list(zip(["unidentified", *native_keys], range(len(native_keys) + 1))) or set(native_keys) != {key.lower() for key in declared_keys}:
-    errors.append("PhysicalKey protocol IDs must match the session key codes")
+if sorted(native_keys) != sorted(declared_keys):
+    errors.append("Each physical key must appear in the protocol order exactly once")
+# Additional IDs may be appended. Reordering an established ID changes keybindings.
+if hashlib.sha256(",".join(native_keys[:175]).encode()).hexdigest() != "cca2d6d9dc0235b63d3dc162cd445a75e72c76201bd78359ee7aa290b957a8c5":
+    errors.append("Physical key IDs must preserve the published order")
 
 if errors:
     raise SystemExit("\n".join(errors))

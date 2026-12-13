@@ -3152,52 +3152,6 @@
         }
       }
     },
-    "Show On-Screen Keyboard": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "显示屏幕键盘"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "顯示螢幕鍵盤"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "スクリーンキーボードを表示"
-          }
-        }
-      }
-    },
-    "Show the on-screen keyboard if present.": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "如果可能，显示屏幕键盘。"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "顯示螢幕鍵盤（若存在）。"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "スクリーンキーボードが利用可能な場合は表示します。"
-          }
-        }
-      }
-    },
     "Split Down": {
       "extractionState": "manual",
       "localizations": {

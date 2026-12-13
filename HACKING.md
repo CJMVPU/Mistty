@@ -245,6 +245,12 @@ python3 Scripts/summarize-window-clock-experiment.py /private/tmp/clock-metal-ru
 混合负载默认使用 4 个可见窗格，可用 `--mixed-panes 8` 切换到 8 个。首个窗格持续输出，
 最后一个接收输入，其余窗格保持静止。结果中的 `processCPUSeconds` 为应用进程在该阶段的 CPU 时间，
 `processCPUPercent` 使用单个逻辑核心为 100% 的口径，包含预热后的负载切换和收尾，不含 PTY 子进程。
+追踪摘要中的 `skipped_frames` 按原因分别计数。帧槽忙为 `slot_busy`，窗口遮挡为
+`occluded`，图层尺寸更新为 `layer_resize`，旧尺寸 drawable 为 `stale_drawable`，
+窗格未完整绘制为 `incomplete_pane`，停止或无有效尺寸为 `unavailable`。
+`skipped_busy` 兼容原有摘要。提交后没有有效呈现时间戳的帧单独计入 `displayed_zero`。
+未开启追踪时跳过逐窗格计时。前台实验需要解锁桌面，失去焦点的样本应剔除并重跑。
+
 窗口 GPU 时间线按同一帧序号关联首次提交、开头清屏的 GPU 开始、末尾屏障的 GPU 结束和呈现时间。
 新增清屏反馈仅在 `render-trace` 已开启的 surface 上注册；关闭诊断时不增加该反馈。
 `enqueue_to_gpu_start_ms` 包含队列/drawable 等待；`gpu_window_span_ms` 包含中间 CPU 提交间隙，

@@ -11,7 +11,7 @@ nonisolated struct SessionVTDispatch {
         case imageMove(KittyCursorMove)
         case command(VTCSICommand)
         case erase(VTCSICommand, TerminalGrid)
-        case query(VTQuery, UInt16, UnsafeMutablePointer<SessionIOCommand>)
+        case query((QueryState) -> Void)
     }
     typealias Ground = (GroundInput) -> Int
     let decoder: UnsafeMutablePointer<SessionDecoder>
@@ -139,17 +139,15 @@ nonisolated struct SessionVTDispatch {
             decoder.pointee.clipboard.reset()
             events.clipboardGrants.reset()
             setTrackingMouse(false, publication: publication)
-            var reply = SessionIOCommand()
-            reply.kind = SessionIOOperation.colorSchemeReport
-            write(&reply, publication: publication)
-            events.send(AppEventKind.progress, publication: publication)
+            write(.report(.appearance(force: false)), publication: publication)
+            events.progress(.remove, percent: -1, publication: publication)
         case .enquiry:
             // Own the reply before yielding the lock to a configuration reload.
             let text = settings.current.enquiry
-            if var reply = SessionIOCommand.write(count: text.count, fill: { $0.update(from: text, count: text.count) }) {
-                write(&reply, publication: publication)
+            if let reply = SessionIOCommand.write(count: text.count, fill: { $0.update(from: text, count: text.count) }) {
+                write(reply, publication: publication)
             }
-        case .bell: events.send(AppEventKind.bell, publication: publication)
+        case .bell: events.send(.bell, publication: publication)
         default: _ = ground(.control(command))
         }
     }
@@ -230,13 +228,11 @@ nonisolated struct SessionVTDispatch {
         case .kittyKeyboardQuery: query(.keyboard, number: 0, publication: publication, ground: ground)
         case .sizeReport where command.first < 3: query(.size, number: command.first, publication: publication, ground: ground)
         case .requestMode:
-            var reply = SessionIOCommand()
-            reply.kind = SessionIOOperation.writeSmall
-            let count = withUnsafeMutableBytes(of: &reply.payload.small) {
+            var bytes = SessionIOCommand.Small(repeating: 0)
+            let count = withUnsafeMutableBytes(of: &bytes) {
                 terminalModeReply(command.first, command.second != 0, modes.pointee.values, true, $0.bindMemory(to: UInt8.self).baseAddress!)
             }
-            reply.flags = UInt8(count)
-            write(&reply, publication: publication)
+            write(.writeSmall(bytes, length: UInt8(count)), publication: publication)
         case .saveMode, .restoreMode, .setMode, .resetMode:
             for raw in params {
                 guard let mode = TerminalMode.lookup(number: raw, ansi: command.first != 0) else {
@@ -250,7 +246,7 @@ nonisolated struct SessionVTDispatch {
         case .titlePush, .titlePop: break
         case .eraseDisplayBelow, .eraseDisplayAbove, .eraseDisplayComplete, .eraseDisplayScrollback, .eraseDisplayScrollComplete:
             if ground(.erase(command, grid)) != 0 { TerminalRuntime.logger.warning("Scroll clear failed, used a full display clear") }
-        case .sizeReport: events.send(AppEventKind.titleReport, publication: publication)
+        case .sizeReport: events.send(.titleReport, publication: publication)
         case .xtversion: query(.version, number: 0, publication: publication, ground: ground)
         default: warn(.csi, key: UInt16(final))
         }
@@ -260,29 +256,29 @@ nonisolated struct SessionVTDispatch {
     // Version reports allow 282 bytes of text plus the DCS envelope.
     private static let version = Array(("mistty " + NativeBuild.version).utf8)
 
-    private static func longReply(_ kind: VTQuery, number: UInt16, state: QueryState, reply: inout SessionIOCommand) -> Int {
+    private static func longReply(_ kind: VTQuery, number: UInt16, state: QueryState) -> SessionIOCommand? {
         withUnsafeTemporaryAllocation(of: UInt8.self, capacity: 288) { bytes in
             let answer = kind.answer(number: number, ansi: false, state: state, output: bytes)
             guard answer.effect == QueryEffect.bytes.rawValue, answer.length <= bytes.count,
                   let command = SessionIOCommand.write(count: answer.length, fill: {
                       $0.update(from: bytes.baseAddress!, count: answer.length)
-                  }) else { return 0 }
-            reply = command
-            return 1
+                  }) else { return nil }
+            return command
         }
     }
 
-    static func prepareReply(_ kind: VTQuery, number: UInt16, state: QueryState, reply: inout SessionIOCommand) -> Int {
-        if kind == .statusString { return longReply(kind, number: number, state: state, reply: &reply) }
+    static func prepareReply(_ kind: VTQuery, number: UInt16, state: QueryState) -> SessionIOCommand? {
+        if kind == .statusString { return longReply(kind, number: number, state: state) }
         if kind == .version {
             return version.withUnsafeBufferPointer { text in
                 var versionState = state
                 versionState.text = text.baseAddress
                 versionState.length = text.count
-                return longReply(kind, number: number, state: versionState, reply: &reply)
+                return longReply(kind, number: number, state: versionState)
             }
         }
-        let result = withUnsafeMutableBytes(of: &reply.payload.small) { raw in
+        var small = SessionIOCommand.Small(repeating: 0)
+        let result = withUnsafeMutableBytes(of: &small) { raw in
             let bytes = raw.bindMemory(to: UInt8.self)
             let answer = kind.answer(number: number, ansi: false, state: state, output: bytes)
             if let stable = answer.stable {
@@ -293,27 +289,21 @@ nonisolated struct SessionVTDispatch {
         }
         switch QueryEffect(rawValue: result.effect)! {
         case .bytes:
-            precondition(result.length <= MemoryLayout.size(ofValue: reply.payload.small))
-            reply.kind = SessionIOOperation.writeSmall
-            reply.flags = UInt8(result.length)
-        case .size:
-            reply.kind = SessionIOOperation.sizeReport
-            reply.flags = UInt8(result.length)
-        case .color:
-            reply.kind = SessionIOOperation.colorSchemeReport
-            reply.flags = 1
-        case .visibility:
-            reply.kind = SessionIOOperation.visibilityReport
-            reply.flags = state.visible ? 3 : 2
-        case .unsupportedAttributes, .none, .title: return 0
+            precondition(result.length <= MemoryLayout<SessionIOCommand.Small>.size)
+            return .writeSmall(small, length: UInt8(result.length))
+        case .size: return .report(.size(UInt8(result.length)))
+        case .color: return .report(.appearance(force: true))
+        case .visibility: return .report(.visibility(state.visible, force: true))
+        case .unsupportedAttributes, .none, .title: return nil
         }
-        return 1
     }
 
     func query(_ kind: VTQuery, number: UInt16, publication: SessionGrid, ground: Ground) {
-        var reply = SessionIOCommand()
-        let ready = withUnsafeMutablePointer(to: &reply) { ground(.query(kind, number, $0)) }
-        if ready != 0 { write(&reply, publication: publication) }
+        // The query snapshot borrows the active writer. Publish the owned
+        // reply only after leaving the writer, since enqueue may yield the lock.
+        var reply: SessionIOCommand?
+        _ = ground(.query { reply = Self.prepareReply(kind, number: number, state: $0) })
+        if let reply { write(reply, publication: publication) }
     }
 
     private func setTrackingMouse(_ enabled: Bool, publication: SessionGrid) {
@@ -324,17 +314,17 @@ nonisolated struct SessionVTDispatch {
         let shape = Int32(value.rawValue)
         guard grid.state.pointee.mouse_shape != shape else { return }
         grid.state.pointee.mouse_shape = shape
-        events.send(AppEventKind.mouseShape, shape: value, publication: publication)
+        events.send(.mouseShape(value), publication: publication)
     }
 
     private func publishMode(_ result: TerminalGrid.ModeResult, publication: SessionGrid, ground: Ground) {
-        var reply = SessionIOCommand()
+        let reply: SessionIOCommand
         switch result {
         case .applied: return
         case .capture:
             publication.captureFrame(scroll: settings.current.scrollOnOutput)
             modes.pointee.set(.synchronizedOutput, enabled: true)
-            reply.kind = SessionIOOperation.startSynchronizedOutput
+            reply = .startSynchronizedOutput
         case .alternate(let mode, let enabled):
             let status = grid.switchScreen(mode, enabled: enabled) {
                 _ = ground(.erase(.init(.eraseDisplayComplete), grid))
@@ -348,7 +338,7 @@ nonisolated struct SessionVTDispatch {
             grid.homeCursor()
             return
         case .resizeToWindow:
-            let window = publication.window.pointee.grid
+            let window = publication.window.grid
             _ = reflow(columns: window.columns, rows: window.rows)
             return
         case .mouse(let enabled):
@@ -357,18 +347,12 @@ nonisolated struct SessionVTDispatch {
         case .cursor(let save):
             _ = ground(.control(.init(operation: save ? .saveCursor : .restoreCursor)))
             return
-        case .linefeed(let enabled):
-            reply.kind = SessionIOOperation.linefeedMode
-            reply.flags = enabled ? 1 : 0
-        case .size: reply.kind = SessionIOOperation.sizeReport
-        case .visibility(let visible):
-            reply.kind = SessionIOOperation.visibilityReport
-            reply.flags = visible ? 3 : 2
-        case .focus(let focused):
-            reply.kind = SessionIOOperation.focused
-            reply.flags = focused ? 1 : 0
+        case .linefeed(let enabled): reply = .linefeed(enabled)
+        case .size: reply = .report(.size(0))
+        case .visibility(let visible): reply = .report(.visibility(visible, force: true))
+        case .focus(let focused): reply = .report(.focus(focused))
         }
-        write(&reply, publication: publication)
+        write(reply, publication: publication)
     }
 
     // A DEC column change only affects the grid. Keep window and PTY sizes
@@ -387,7 +371,7 @@ nonisolated struct SessionVTDispatch {
         }
     }
 
-    func write(_ reply: inout SessionIOCommand, publication: SessionGrid) {
+    func write(_ reply: SessionIOCommand, publication: SessionGrid) {
         #if MISTTY_TEST_NATIVE
         if let capture = events.capture {
             capture.receive(reply)
@@ -395,11 +379,7 @@ nonisolated struct SessionVTDispatch {
         }
         #endif
         guard let mailbox = worker.mailbox else { return }
-        let cost: UInt = switch reply.kind {
-        case SessionIOOperation.writeSmall: UInt(reply.flags)
-        case SessionIOOperation.writeAlloc: UInt(reply.payload.buffer.count)
-        default: 0
-        }
+        let cost = reply.byteCost
         if !mailbox.push(reply, cost: cost, wait: false) {
             worker.notify()
             let accepted = publication.lock.unlocked { mailbox.push(reply, cost: cost, wait: true) }

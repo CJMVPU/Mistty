@@ -81,6 +81,9 @@ def clock_metrics(rows):
         'clock_wakes': sum(r[0] == 'clock_wake' for r in rows),
         'pauses': sum(r[4] == 1 for r in states), 'resumes': sum(r[4] == 0 for r in states),
         'skipped_busy': sum(r[0] == 'clock_skip' and r[4] == 1 for r in rows),
+        'skipped_frames': {reason: sum(r[0] == 'clock_skip' and r[4] == code for r in rows)
+                           for code, reason in enumerate(('slot_busy', 'occluded', 'layer_resize',
+                                                          'stale_drawable', 'incomplete_pane', 'unavailable'), 1)},
         'drawable_nil': sum(r[0] == 'drawable_acquire' and r[4] == 1 for r in rows),
         'drawable_acquire_ms': trace.distribution([r[2] / 1e6 for r in rows if r[0] == 'drawable_acquire']),
         'callback_interval_ms': trace.distribution(callback_intervals),

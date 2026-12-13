@@ -10,6 +10,7 @@ nonisolated final class SessionWriter: @unchecked Sendable {
 
     private final class Request: @unchecked Sendable {
         var owner: OwnedIOBuffer?
+        private let literal: [UInt8]?
         private var borrowed: UnsafeRawBufferPointer
         private var allocation: UnsafeMutableRawPointer?
         private var inline = Inline(repeating: 0)
@@ -19,10 +20,11 @@ nonisolated final class SessionWriter: @unchecked Sendable {
         let input: Bool
         var offset = 0
         var next: Request?
-        var count: Int { inlineCount > 0 ? inlineCount : borrowed.count }
+        var count: Int { inlineCount > 0 ? inlineCount : literal?.count ?? borrowed.count }
 
         init(_ bytes: UnsafeRawBufferPointer, _ complete: Completion? = nil,
              input: Bool = false, finished: (@Sendable () -> Void)? = nil) {
+            literal = nil
             borrowed = bytes
             self.complete = complete
             self.finished = finished
@@ -30,7 +32,17 @@ nonisolated final class SessionWriter: @unchecked Sendable {
             inlineCount = 0
         }
 
+        init(literal: [UInt8]) {
+            self.literal = literal
+            borrowed = .init(start: nil, count: 0)
+            input = true
+            complete = nil
+            finished = nil
+            inlineCount = 0
+        }
+
         init?(copying bytes: UnsafeRawBufferPointer, linefeed: Bool) {
+            literal = nil
             var carriageReturns = 0
             if linefeed { for byte in bytes where byte == 13 { carriageReturns += 1 } }
             let (length, overflow) = bytes.count.addingReportingOverflow(carriageReturns)
@@ -65,6 +77,9 @@ nonisolated final class SessionWriter: @unchecked Sendable {
         func write(to descriptor: Int32, count: Int) -> Int {
             if inlineCount > 0 {
                 return withUnsafeBytes(of: &inline) { Darwin.write(descriptor, $0.baseAddress!.advanced(by: offset), count) }
+            }
+            if let literal {
+                return literal.withUnsafeBytes { Darwin.write(descriptor, $0.baseAddress!.advanced(by: offset), count) }
             }
             return Darwin.write(descriptor, borrowed.baseAddress!.advanced(by: offset), count)
         }
@@ -185,6 +200,10 @@ nonisolated final class SessionWriter: @unchecked Sendable {
     private func advanceInput() -> Bool {
         guard let input, !inputFailed, inputWatcher == nil else { return false }
         switch input.next() {
+        case .literal(let bytes):
+            let item = Request(literal: bytes)
+            active.append(item, through: item)
+            return true
         case .bytes(let bytes):
             let item = Request(bytes, input: true)
             active.append(item, through: item)

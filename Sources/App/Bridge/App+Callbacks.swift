@@ -5,11 +5,12 @@ import AppKit
 
 /// A target never extends the lifetime of a closing session.
 @MainActor struct ApplicationActionTarget {
-    let tag: TargetTag
+    enum Scope { case app, surface }
+    let scope: Scope
     private(set) weak var context: TerminalRuntime.SurfaceCallbackContext?
 
     init(_ context: TerminalRuntime.SurfaceCallbackContext? = nil) {
-        tag = context == nil ? .app : .surface
+        scope = context == nil ? .app : .surface
         self.context = context
     }
 }
@@ -29,7 +30,7 @@ extension TerminalRuntime.App {
     /// Decode surface-only action targets once; callers keep their own handling
     /// result and payload semantics. Borrowed payloads stay in this synchronous call.
     static func surfaceView(for target: ApplicationActionTarget, action: String = #function) -> TerminalRuntime.SurfaceView? {
-        guard target.tag == TargetTag.surface else {
+        guard target.scope == .surface else {
             TerminalRuntime.logger.warning("\(action, privacy: .public) requires a surface target")
             return nil
         }
@@ -39,145 +40,111 @@ extension TerminalRuntime.App {
     // MARK: Actions (macOS)
 
     static func action(_ app: TerminalRuntime.App, target: ApplicationActionTarget, action: ApplicationAction) -> Bool {
-        // Make sure it a target we understand so all our action handlers can assert
-        switch target.tag {
-        case TargetTag.app, TargetTag.surface:
-            break
-
-        default:
-            TerminalRuntime.logger.warning("unknown action target=\(target.tag.rawValue, privacy: .public)")
-            return false
-        }
-
-        // TerminalRuntime.Action dispatch
-        switch action.tag {
-        case ActionKind.quit:
+        switch action {
+        case .quit:
             quit(app)
 
-        case ActionKind.newWindow:
+        case .newWindow:
             newWindow(app, target: target)
 
-        case ActionKind.newTab:
+        case .newTab:
             newTab(app, target: target)
 
-        case ActionKind.newSplit:
-            newSplit(app, target: target, direction: action.action.new_split)
+        case .newSplit(let value):
+            newSplit(app, target: target, direction: value)
 
-        case ActionKind.closeTab:
-            closeTab(app, target: target, mode: action.action.close_tab_mode)
+        case .closeTab(let value):
+            closeTab(app, target: target, mode: value)
 
-        case ActionKind.closeWindow:
+        case .closeWindow:
             closeWindow(app, target: target)
 
-        case ActionKind.moveTab:
-            return moveTab(app, target: target, move: action.action.move_tab)
+        case .moveTab(let value):
+            return moveTab(app, target: target, move: value)
 
-        case ActionKind.moveTabToNewWindow:
+        case .moveTabToNewWindow:
             return moveTabToNewWindow(app, target: target)
 
-        case ActionKind.gotoTab:
-            return gotoTab(app, target: target, tab: action.action.goto_tab)
+        case .gotoTab(let value):
+            return gotoTab(app, target: target, tab: value)
 
-        case ActionKind.gotoSplit:
-            return gotoSplit(app, target: target, direction: action.action.goto_split)
+        case .gotoSplit(let value):
+            return gotoSplit(app, target: target, direction: value)
 
-        case ActionKind.gotoWindow:
-            return gotoWindow(app, target: target, direction: action.action.goto_window)
+        case .gotoWindow(let value):
+            return gotoWindow(app, target: target, direction: value)
 
-        case ActionKind.resizeSplit:
-            return resizeSplit(app, target: target, resize: action.action.resize_split)
+        case .resizeSplit(let direction, let amount):
+            return resizeSplit(app, target: target, direction: direction, amount: amount)
 
-        case ActionKind.equalizeSplits:
+        case .equalizeSplits:
             equalizeSplits(app, target: target)
 
-        case ActionKind.toggleSplitZoom:
+        case .toggleSplitZoom:
             return toggleSplitZoom(app, target: target)
 
-        case ActionKind.desktopNotification:
-            showDesktopNotification(app, target: target, n: action.action.desktop_notification)
+        case .setTitle(let title):
+            guard let context = target.context else { return false }
+            context.storeTitle(title.utf8)
+            context.view?.setTitle(title)
 
-        case ActionKind.setTitle:
-            setTitle(app, target: target, v: action.action.set_title)
+        case .setTabTitle(let title), .setWindowTitle(let title):
+            // Each native macOS tab is a window with its own controller.
+            return setTabTitle(target: target, title: title)
 
-        case ActionKind.setTabTitle:
-            return setTabTitle(app, target: target, v: action.action.set_tab_title)
+        case .promptTitle(let value):
+            return promptTitle(app, target: target, v: value)
 
-        case ActionKind.promptTitle:
-            return promptTitle(app, target: target, v: action.action.prompt_title)
-
-        case ActionKind.pwd:
-            pwdChanged(app, target: target, v: action.action.pwd)
-
-        case ActionKind.openConfig:
+        case .openConfig:
             app.openConfig()
 
-        case ActionKind.floatWindow:
-            toggleFloatWindow(app, target: target, mode: action.action.float_window)
+        case .floatWindow(let value):
+            toggleFloatWindow(app, target: target, mode: value)
 
-        case ActionKind.secureInput:
-            toggleSecureInput(app, target: target, mode: action.action.secure_input)
+        case .secureInput(let value):
+            toggleSecureInput(app, target: target, mode: value)
 
-        case ActionKind.resetWindowSize:
+        case .resetWindowSize:
             resetWindowSize(app, target: target)
 
-        case ActionKind.rendererHealth:
-            rendererHealth(app, target: target, v: action.action.renderer_health)
+        case .rendererHealth(let value):
+            rendererHealth(app, target: target, v: value)
 
-        case ActionKind.toggleCommandPalette:
+        case .toggleCommandPalette:
             toggleCommandPalette(app, target: target)
 
-        case ActionKind.toggleMaximize:
+        case .toggleMaximize:
             toggleMaximize(app, target: target)
 
-        case ActionKind.toggleQuickTerminal:
+        case .toggleQuickTerminal:
             toggleQuickTerminal(app, target: target)
 
-        case ActionKind.toggleVisibility:
+        case .toggleVisibility:
             toggleVisibility(app, target: target)
 
-        case ActionKind.toggleBackgroundOpacity:
+        case .toggleBackgroundOpacity:
             toggleBackgroundOpacity(app, target: target)
 
-        case ActionKind.progressReport:
-            progressReport(app, target: target, v: action.action.progress_report)
-
-        case ActionKind.colorChange:
-            colorChange(app, target: target, change: action.action.color_change)
-
-        case ActionKind.ringBell:
-            ringBell(app, target: target)
-
-        case ActionKind.checkForUpdates:
+        case .checkForUpdates:
             checkForUpdates(app)
 
-        case ActionKind.undo:
+        case .undo:
             return undo(app, target: target)
 
-        case ActionKind.redo:
+        case .redo:
             return redo(app, target: target)
 
-        case ActionKind.scrollbar:
-            scrollbar(app, target: target, v: action.action.scrollbar)
-
-        case ActionKind.closeAllWindows:
+        case .closeAllWindows:
             closeAllWindows(app, target: target)
 
-        case ActionKind.commandFinished:
-            commandFinished(app, target: target, v: action.action.command_finished)
-
-        case ActionKind.presentTerminal:
+        case .presentTerminal:
             return presentTerminal(app, target: target)
 
-        case ActionKind.copyTitleToClipboard:
+        case .copyTitleToClipboard:
             return copyTitleToClipboard(app, target: target)
 
-        default:
-            TerminalRuntime.logger.warning("unknown action action=\(action.tag.rawValue, privacy: .public)")
-            return false
         }
 
-        // If we reached here then we assume performed since all unknown actions
-        // are captured in the switch and return false.
         return true
     }
 
@@ -251,13 +218,12 @@ extension TerminalRuntime.App {
     static func showDesktopNotification(
         _ app: TerminalRuntime.App,
         target: ApplicationActionTarget,
-        n: ActionDesktopNotification) {
-        guard let titleBytes = n.title, let bodyBytes = n.body,
-              app.notificationLimiter.admit(title: .init(start: titleBytes, count: strlen(titleBytes)),
-                                             body: .init(start: bodyBytes, count: strlen(bodyBytes))),
-              let surfaceView = self.surfaceView(for: target),
-              let title = String(cString: titleBytes, encoding: .utf8),
-              let body = String(cString: bodyBytes, encoding: .utf8) else { return }
+        titleBytes: [UInt8], bodyBytes: [UInt8]) {
+        guard let surfaceView = self.surfaceView(for: target),
+              let title = String(bytes: titleBytes, encoding: .utf8),
+              let body = String(bytes: bodyBytes, encoding: .utf8),
+              titleBytes.withUnsafeBytes({ t in bodyBytes.withUnsafeBytes { app.notificationLimiter.admit(title: t, body: $0) } })
+        else { return }
         showDesktopNotification(surfaceView, title: title, body: body)
     }
 
@@ -288,7 +254,7 @@ extension TerminalRuntime.App {
     static func commandFinished(
         _ app: TerminalRuntime.App,
         target: ApplicationActionTarget,
-        v: ActionCommandFinished
+        exitCode: Int16, duration: Duration
     ) {
         guard let surfaceView = self.surfaceView(for: target) else { return }
 
@@ -306,8 +272,7 @@ extension TerminalRuntime.App {
         }
 
         // Determine if the command was slow enough
-        let duration = Duration.nanoseconds(v.duration)
-        guard Duration.nanoseconds(v.duration) >= config.notifyOnCommandFinishAfter else { return }
+        guard duration >= config.notifyOnCommandFinishAfter else { return }
 
         let actions = config.notifyOnCommandFinishAction
 
@@ -317,9 +282,9 @@ extension TerminalRuntime.App {
 
         if actions.contains(.notify) {
             let title: String
-            if v.exit_code < 0 {
+            if exitCode < 0 {
                 title = "Command Finished"
-            } else if v.exit_code == 0 {
+            } else if exitCode == 0 {
                 title = "Command Succeeded"
             } else {
                 title = "Command Failed"
@@ -333,10 +298,10 @@ extension TerminalRuntime.App {
                     fractionalPart: .hide
                 )
             )
-            if v.exit_code < 0 {
+            if exitCode < 0 {
                 body = "Command took \(formattedDuration)."
             } else {
-                body = "Command took \(formattedDuration) and exited with code \(v.exit_code)."
+                body = "Command took \(formattedDuration) and exited with code \(exitCode)."
             }
 
             showDesktopNotification(

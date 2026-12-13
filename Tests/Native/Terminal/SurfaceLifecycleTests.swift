@@ -190,11 +190,7 @@ import Testing
         context?.surface?.requestClose()
         #expect(!TerminalRuntime.App.paste(try #require(context), location: Clipboard.standard))
         let target = ApplicationActionTarget(context)
-        "late title".withCString { title in
-            _ = TerminalRuntime.App.action(app, target: target,
-                                   action: .init(tag: ActionKind.setTitle,
-                                                 action: .init(set_title: .init(title: title))))
-        }
+        _ = TerminalRuntime.App.action(app, target: target, action: .setTitle("late title"))
         #expect(context?.titleStorage == Data("late title".utf8))
         core = nil
         await drainMainQueue()
@@ -219,7 +215,7 @@ import Testing
         let start = ContinuousClock.now
         handle = nil
         #expect(start.duration(to: .now) < .seconds(2))
-        #expect(core.workers == nil && core.host.pointee.io == nil)
+        #expect(core.workers == nil && core.sessionGrid == nil)
     }
 
     @Test func closingReleasesAnIOResizeBlockedOnTheRenderMailbox() async throws {
@@ -250,7 +246,7 @@ import Testing
         let start = ContinuousClock.now
         core = nil
         #expect(start.duration(to: .now) < .seconds(2))
-        #expect(context.host.pointee.io == nil && mailbox.waiting == 0)
+        #expect(context.sessionGrid == nil && mailbox.waiting == 0)
     }
 
     @Test func releaseIsIdempotentAndCannotReattach() throws {
@@ -289,15 +285,15 @@ import Testing
         app.onPreparedSessionForTesting = nil
         #expect(rejected.surfaceModel == nil)
         let context = try #require(failed)
-        #expect(context.host.pointee.io == nil && context.fontPlan == nil && context.host.pointee.font == nil)
-        #expect(context.host.pointee.io == nil)
+        #expect(context.sessionGrid == nil && context.fontPlan == nil && context.fontGrid == nil)
+        #expect(context.sessionGrid == nil)
         #expect(io == nil && renderer == nil)
-        let resolved = app.withSession(context.status.pointee.session_id) { _ in
+        let resolved = app.withSession(context.status.session_id) { _ in
             Issue.record("Failed session remained registered")
         }
         #expect(!resolved)
         let retry = view(app)
-        #expect(retry.surfaceModel?.callbackContext.status.pointee.initial_session == true)
+        #expect(retry.surfaceModel?.callbackContext.status.initial_session == true)
     }
 
     @Test func inheritedFontFailureLeavesWindowMetricsAndFirstSessionAvailable() async throws {
@@ -314,13 +310,13 @@ import Testing
         #expect(rejected.surfaceModel == nil && rejected.initialSize == nil)
         #expect(rejected.cellSize == .zero && app.initialWindowContentSize == nil)
         let context = try #require(failed)
-        #expect(!context.status.pointee.core_started && context.host.pointee.io == nil)
+        #expect(!context.status.core_started && context.sessionGrid == nil)
 
         let retry = view(app, fontSize: 22)
         let active = try #require(retry.surfaceModel?.callbackContext)
         await drainMainQueue()
-        #expect(active.status.pointee.initial_session && active.status.pointee.core_started)
-        let layout = active.status.pointee.layout
+        #expect(active.status.initial_session && active.status.core_started)
+        let layout = active.status.layout
         let cell = layout.geometry.cell
         #expect(retry.cellSize == retry.convertFromBacking(NSSize(width: Double(cell.width), height: Double(cell.height))))
         let actual = try #require(layout.initialWindowSize)
@@ -333,7 +329,7 @@ import Testing
         var failed: TerminalRuntime.SurfaceCallbackContext?
         app.onTerminalEngineForTesting = { context in
             failed = context
-            #expect(context.host.pointee.io != nil)
+            #expect(context.sessionGrid != nil)
             #expect(context.presentation.drawing == nil)
             // A queue is single-use. Occupying it makes the real allocation step reject this engine.
             #expect(context.workers?.io.prepareMailbox() == true)
@@ -341,11 +337,11 @@ import Testing
         let rejected = view(app)
         #expect(rejected.surfaceModel == nil)
         let context = try #require(failed)
-        #expect(context.workers == nil && context.host.pointee.io == nil && context.fontPlan == nil && context.host.pointee.font == nil)
-        #expect(context.host.pointee.io == nil && context.keys.bindings == nil)
+        #expect(context.workers == nil && context.sessionGrid == nil && context.fontPlan == nil && context.fontGrid == nil)
+        #expect(context.sessionGrid == nil && context.keys.bindings == nil)
         app.onTerminalEngineForTesting = nil
         let retry = view(app)
-        #expect(retry.surfaceModel?.callbackContext.status.pointee.core_started == true)
+        #expect(retry.surfaceModel?.callbackContext.status.core_started == true)
     }
 
     @Test func nativeWorkersReleaseIfPreparationFailsBeforeCoreAdoption() throws {
@@ -375,19 +371,19 @@ import Testing
         let mailbox = try #require(worker.mailbox)
         try #require(context.prepareWorkers(io: worker))
         defer { context.closeResources() }
-        "secret".withCString { context.storeTitle($0, count: 6) }
-        context.status.pointee.policy.title_report = false
+        context.storeTitle("secret".utf8)
+        context.status.policy.title_report = false
         context.reportTitle()
         #expect(mailbox.pending == 0)
-        context.status.pointee.policy.title_report = true
-        context.status.pointee.read_only = true
+        context.status.policy.title_report = true
+        context.status.read_only = true
         context.reportTitle()
         #expect(mailbox.pending == 0)
-        context.status.pointee.read_only = false
+        context.status.read_only = false
         context.reportTitle()
         #expect(mailbox.pending == 1)
         let command = try #require(mailbox.withBatch(limit: 1) { $0.first })
-        #expect(command.kind == SessionIOOperation.writeSmall)
+        guard case .writeSmall = command else { Issue.record("Expected inline reply"); return }
     }
 
     @Test func initializedGridCanRollBackBeforeBindingParserAndIO() throws {
@@ -401,25 +397,25 @@ import Testing
         #expect(rejected.surfaceModel == nil && gridStorage == nil)
         app.onTerminalGridForTesting = nil
         let retry = view(app)
-        #expect(retry.surfaceModel?.callbackContext.host.pointee.io != nil)
+        #expect(retry.surfaceModel?.callbackContext.sessionGrid != nil)
     }
 
     @Test func lastBackgroundOwnerClosesActiveSearchAndReleasesCoreOnMain() async throws {
         let app = TerminalRuntime.App(configPath: "/dev/null")
         let view = view(app)
         let context = try #require(view.surfaceModel?.callbackContext)
-        let id = context.status.pointee.session_id
+        let id = context.status.session_id
         let retained = try #require(view.surfaceModel.map(Unmanaged.passRetained))
         #expect(retained.takeUnretainedValue().search("active"))
         #expect(context.search != nil)
         view.releaseSession()
-        #expect(context.host.pointee.io != nil)
+        #expect(context.sessionGrid != nil)
         await Task.detached { retained.release() }.value
         try await NativeTestWait.until("background session teardown", timeout: .seconds(5), polling: .milliseconds(5), diagnostics: {
-            "session=\(id) core=\(String(describing: context.host.pointee.io))"
-        }, { context.host.pointee.io == nil })
+            "session=\(id) core=\(String(describing: context.sessionGrid))"
+        }, { context.sessionGrid == nil })
         #expect(context.keys.bindings == nil)
-        #expect(context.host.pointee.io == nil && context.fontPlan == nil && context.host.pointee.font == nil)
+        #expect(context.sessionGrid == nil && context.fontPlan == nil && context.fontGrid == nil)
         let resolved = app.withSession(id) { _ in Issue.record("Released session was still registered") }
         #expect(!resolved)
         context.closeResources()
@@ -531,26 +527,27 @@ import Testing
         defer { pane.releaseSession() }
         let surface = try #require(pane.surfaceModel)
         let context = surface.callbackContext
-        let key = context.host.pointee.font
-        let points = context.status.pointee.layout.font.points
+        let key = context.fontGrid
+        let points = context.status.layout.font.points
         let boundaries = context.inputPolicy.wordCharacters
         let count = app.fontRegistry.count
         let config = try TemporaryConfig("title = New Title\nfont-size = 21\ndesktop-notifications = false\nselection-word-chars = abc")
         let replacement = TerminalRuntime.Config(at: config.temporaryFile.path)
         context.refuseFontChangeForTesting = true
         #expect(!surface.updateConfig(replacement))
-        #expect(context.host.pointee.font === key)
-        #expect(context.status.pointee.layout.font.points == points)
+        #expect(context.fontGrid === key)
+        #expect(context.status.layout.font.points == points)
         #expect(context.inputPolicy.wordCharacters == boundaries)
         #expect(!context.inputPolicy.hasTitle && context.inputPolicy.desktopNotifications)
         #expect(app.fontRegistry.count == count)
 
         context.refuseFontChangeForTesting = false
         #expect(surface.updateConfig(replacement))
-        #expect(context.status.pointee.layout.font.points == 21)
+        #expect(context.status.layout.font.points == 21)
         #expect(context.inputPolicy.hasTitle && !context.inputPolicy.desktopNotifications)
         #expect(context.inputPolicy.wordCharacters.contains(97))
-        #expect(context.wordCharacters.length == context.inputPolicy.wordCharacters.count * MemoryLayout<UInt32>.stride)
+        let grid = try #require(context.sessionGrid?.grid)
+        #expect(context.inputSource(in: grid).wordCharacters == context.inputPolicy.wordCharacters)
     }
 
     @Test func closedRenderMailboxReturnsTheUnadoptedFontLease() throws {
@@ -562,10 +559,10 @@ import Testing
         let mailbox = try #require(context.sessionGrid?.mailbox)
         context.workers?.renderer.stopAndJoin()
         mailbox.close()
-        let key = context.host.pointee.font
+        let key = context.fontGrid
         let count = app.fontRegistry.count
         #expect(!surface.changeFontSize(by: 4))
-        #expect(context.host.pointee.font === key)
+        #expect(context.fontGrid === key)
         #expect(app.fontRegistry.count == count)
     }
 
@@ -575,14 +572,14 @@ import Testing
         let surface = try #require(view.surfaceModel)
         let config = try TemporaryConfig("font-size = 21\nwindow-padding-x = 2\nwindow-padding-y = 3")
         let generation = TerminalRuntime.Config(at: config.temporaryFile.path)
-        let original = surface.callbackContext.status.pointee.layout.font.points
+        let original = surface.callbackContext.status.layout.font.points
         #expect(surface.changeFontSize(by: 4))
         #expect(surface.updateConfig(generation))
-        #expect(surface.callbackContext.status.pointee.layout.font.points == original + 4)
+        #expect(surface.callbackContext.status.layout.font.points == original + 4)
         #expect(surface.perform(.resetFontSize))
-        #expect(surface.callbackContext.status.pointee.layout.font.points == 21)
+        #expect(surface.callbackContext.status.layout.font.points == 21)
         surface.setContentScale(x: 1.5, y: 2)
-        let layout = surface.callbackContext.status.pointee.layout
+        let layout = surface.callbackContext.status.layout
         #expect(layout.font.xdpi == 108 && layout.font.ydpi == 144)
         #expect(layout.font.points == 21)
         #expect(!surface.changeFontSize(by: .nan))

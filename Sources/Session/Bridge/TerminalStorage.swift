@@ -24,7 +24,7 @@ extension TerminalRuntime {
         let channel: SessionGrid
         var renderMailbox: PaneMailbox { channel.mailbox }
         private var gridOpen = false
-        private var ioConfigured = false
+        private(set) var ioConfigured = false
 
         private var decoder: UnsafeMutablePointer<SessionDecoder> { parser.address.assumingMemoryBound(to: SessionDecoder.self) }
 
@@ -35,13 +35,12 @@ extension TerminalRuntime {
             let offset = (nativeParser.stride + scalar.alignment - 1) & ~(scalar.alignment - 1)
             let workspace = TerminalAllocation(bytes: offset + terminalReadChunk * scalar.stride,
                                                          alignment: max(nativeParser.alignment, scalar.alignment))
-            guard let grid = TerminalGrid(), let parser = Allocation(workspace),
-                  let channel = SessionGrid(grid) else { return nil }
+            guard let grid = TerminalGrid(), let parser = Allocation(workspace) else { return nil }
             self.grid = grid
             self.parser = parser
             scalars = (parser.address + offset).bindMemory(to: UInt32.self, capacity: terminalReadChunk)
             scalars.initialize(repeating: 0, count: terminalReadChunk)
-            self.channel = channel
+            self.channel = SessionGrid(grid)
             let state = parser.address.bindMemory(to: SessionDecoder.self, capacity: 1)
             state.initialize(to: .init())
         }
@@ -58,10 +57,9 @@ extension TerminalRuntime {
             return true
         }
 
-        func configureIO(host: UnsafeMutablePointer<SessionHost>) -> Bool {
+        func configureIO(geometry: PaneGeometry) -> Bool {
             guard gridOpen, !ioConfigured else { return false }
-            channel.window.pointee = host.pointee.status.pointee.layout.geometry
-            host.pointee.io = channel.address
+            channel.window = geometry
             ioConfigured = true
             return true
         }
@@ -144,8 +142,8 @@ private nonisolated final class TerminalOutput: SessionOutput, @unchecked Sendab
         stream.consume(bytes, publication: publication)
         // Handlers may have dropped the grid lock while a full mailbox drained.
         // Publish the revision and wake observers only after the final byte.
-        let wakeIO = finishTerminalOutput(revision: publication.revision, pending: decoder.pointer(to: \.pending)!)
-        trace?.parsed(publication.revision.pointee)
+        let wakeIO = finishTerminalOutput(revision: &publication.revision, pending: &decoder.pointee.pending)
+        trace?.parsed(publication.revision)
         renderer.notify()
         if wakeIO { worker.notify() }
     }
@@ -179,12 +177,11 @@ private nonisolated struct TerminalControls: SessionGridControls, @unchecked Sen
         renderer.notify()
     }
 
-    func apply(_ command: SessionIOCommand) {
-        let kind = command.kind
-        if kind == SessionIOOperation.clearScreen {
+    func apply(_ command: SessionWorker.Navigation) {
+        if case .clearHistory = command {
             var atPrompt = false
             channel.withOutput {
-                atPrompt = grid.clearScreen(history: command.flags != 0)
+                atPrompt = grid.clearScreen(history: true)
                 return true
             }
             if atPrompt {
@@ -194,27 +191,18 @@ private nonisolated struct TerminalControls: SessionGridControls, @unchecked Sen
             renderer.notify()
             return
         }
-        guard kind == SessionIOOperation.scrollViewport || kind == SessionIOOperation.jumpToPrompt else {
-            assertionFailure("Unexpected grid command")
-            return
-        }
         channel.withOutput {
-            let offset = command.payload.offset
             let navigation = grid.navigation
-            if command.kind == SessionIOOperation.jumpToPrompt {
-                navigation.move(offset < 0 ? .previousPrompt : .nextPrompt, offset.magnitude)
-            } else {
-                switch command.flags {
-                case 0: navigation.move(.top, 0)
-                case 1: navigation.move(.active, 0)
-                case 2: navigation.move(offset < 0 ? .up : .down, offset.magnitude)
-                case 3: navigation.move(.absolute, UInt(bitPattern: offset))
-                default: return false
-                }
+            switch command {
+            case .clearHistory: return false
+            case .top: navigation.move(.top, 0)
+            case .bottom: navigation.move(.active, 0)
+            case .lines(let delta): navigation.move(delta < 0 ? .up : .down, delta.magnitude)
+            case .prompt(let delta): navigation.move(delta < 0 ? .previousPrompt : .nextPrompt, delta.magnitude)
             }
             return true
         }
-        if kind == SessionIOOperation.jumpToPrompt { renderer.notify() }
+        if case .prompt = command { renderer.notify() }
     }
 
     func reload(_ configuration: SessionIOConfiguration) {
@@ -235,7 +223,7 @@ private nonisolated struct TerminalControls: SessionGridControls, @unchecked Sen
     func reportState() -> SessionReportState {
         channel.read {
             let modes = grid.modes.pointee
-            return .init(geometry: channel.window.pointee, focusEvents: modes.enabled(.focusEvent),
+            return .init(geometry: channel.window, focusEvents: modes.enabled(.focusEvent),
                          colorReports: modes.enabled(.reportColorScheme), visibilityReports: modes.enabled(.reportVisibility),
                          dark: settings.current.dark)
         }
@@ -252,7 +240,7 @@ private nonisolated extension TerminalControls {
         let writer: SessionWriter?
         var result = SessionPTY.ResizeResult.invalid
 
-        mutating func run(_ committed: UnsafeMutablePointer<PaneGeometry>) -> Bool {
+        mutating func run(_ committed: inout PaneGeometry) -> Bool {
             let response = grid.resizeSession(request)
             switch TerminalGridResize.Status(rawValue: response.status)! {
             case .outOfMemory:
@@ -265,7 +253,7 @@ private nonisolated extension TerminalControls {
             case .resized: grid.state.pointee.flags |= TerminalGridFlags.clear
             case .unchanged: break
             }
-            committed.pointee = target
+            committed = target
             result = .committed
             if response.report {
                 withUnsafeTemporaryAllocation(of: UInt8.self, capacity: 64) { bytes in
@@ -282,7 +270,7 @@ private nonisolated extension TerminalControls {
         let request = GridSizeRequest(cols: dimensions.ws_col, rows: dimensions.ws_row, cell_width: size.cell.width,
                                       cell_height: size.cell.height, has_pixels: true)
         var change = Reflow(grid: grid, target: size, request: request, writer: worker.runtime?.writer)
-        channel.withOutput { change.run(channel.window) }
+        channel.withOutput { change.run(&channel.window) }
         // The renderer can need this same grid lock to free a mailbox slot.
         if change.result == .committed {
             _ = channel.mailbox.push(.resize(size))

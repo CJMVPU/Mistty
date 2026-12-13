@@ -12,7 +12,7 @@ import Foundation
 
     func pasteEvent(_ names: [String], primary: Bool) -> Bool {
         let context = callbackContext
-        guard !context.status.pointee.read_only, wantsPasteEvent, let password = context.clipboardGrants.pastePassword() else { return false }
+        guard !context.status.read_only, wantsPasteEvent, let password = context.clipboardGrants.pastePassword() else { return false }
         let reply = KittyClipboard.readReply(id: "", bell: false, primary: primary, contents: [],
                                               listing: Array(names.prefix(16)), password: password)
         if context.sendClipboardReply(reply) { return true }
@@ -24,8 +24,8 @@ import Foundation
     /// before framing the original bytes, including after an alternate screen switch.
     func pasteClipboard(_ data: Data, confirmed: Bool = false) -> Bool {
         let context = callbackContext
-        guard !data.isEmpty, let view = context.view, let worker = context.workers?.io, !context.status.pointee.read_only else { return false }
-        let policy = context.status.pointee.policy
+        guard !data.isEmpty, let view = context.view, let worker = context.workers?.io, !context.status.read_only else { return false }
+        let policy = context.status.policy
         let generation = context.clipboardGrants.check(Data(), writing: false, listingOnly: true)
         var bracketed = false, prompt = false, ready = false
         data.withUnsafeBytes { raw in

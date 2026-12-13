@@ -128,17 +128,13 @@ extension TerminalRuntime {
         @discardableResult
         func sendKeyEvent(_ event: Input.KeyEvent) -> Bool {
             guard isReady, let bindings = config.keyBindings else { return false }
-            return event.withInputKey { value in
-                bindings.dispatch(value, focused: isFocused, perform: dispatchBinding)
-            }
+            return bindings.dispatch(event.terminalKey, focused: isFocused, perform: dispatchBinding)
         }
 
         func dispatchBinding(_ binding: ConfigurationKeyBindings.Action) {
             switch binding {
             case .ignore: break
-            case let .application(tag):
-                var action = ApplicationAction()
-                action.tag = tag
+            case let .application(action):
                 _ = Self.action(self, target: .init(), action: action)
             case let .surface(operand):
                 visitSessions { $0.perform(binding: operand) }
@@ -162,31 +158,31 @@ extension TerminalRuntime {
                     policy: config.snapshot.inheritance).workingDirectory
             }
             let status = context.status
-            status.pointee.session_id = Self.nextSessionID
+            status.session_id = Self.nextSessionID
             Self.nextSessionID &+= 1
             if Self.nextSessionID == 0 { Self.nextSessionID = 1 }
-            status.pointee.initial_session = !hasStartedSession && !sessions.contains { $0.status.pointee.core_started }
+            status.initial_session = !hasStartedSession && !sessions.contains { $0.status.core_started }
             startingSessions += 1
             defer {
-                if status.pointee.core_started { hasStartedSession = true }
+                if status.core_started { hasStartedSession = true }
                 startingSessions -= 1
                 if startingSessions == 0 { requestTick() }
             }
             sessions.append(context)
-            context.status.pointee.dark = darkAppearance
+            context.status.dark = darkAppearance
             let effective = config.applyingAppearance(dark: darkAppearance)
             context.keys.bindings = effective.keyBindings
             context.selectionPolicy = effective.selectionPolicy
             context.exitThreshold = effective.abnormalCommandExitRuntime
             let surface: Surface? = effective.withSessionSource { style, defaults, title, plan in
-                status.pointee.layout.open(scale: Double(view.layer?.contentsScale ?? 1), defaults: defaults.layout)
-                return configuration.withLaunch(initialSession: status.pointee.initial_session, dark: status.pointee.dark,
-                                                defaults: defaults, id: status.pointee.session_id) { launch, io, command in
+                status.layout.open(scale: Double(view.layer?.contentsScale ?? 1), defaults: defaults.layout)
+                return configuration.withLaunch(initialSession: status.initial_session, dark: status.dark,
+                                                defaults: defaults, id: status.session_id) { launch, io, command in
                     guard context.prepareWorkers(io: io) else { return nil }
                     if let title {
-                        title.withCString { context.storeTitle($0, count: strlen($0)) }
+                        context.storeTitle(title.utf8)
                     } else if case let .direct(words) = command, let first = words.first {
-                        first.withUnsafeBytes { if let bytes = $0.baseAddress { context.storeTitle(bytes, count: $0.count) } }
+                        context.storeTitle(first)
                     }
                     return context.open(app: self, mailbox: mailbox, style: style, font: (plan, configuration.fontSize ?? 0),
                                         launch: &launch, traceDirectory: defaults.trace_directory)
@@ -198,7 +194,7 @@ extension TerminalRuntime {
 
         @discardableResult
         func withSession(_ id: UInt64, _ visit: (Surface) -> Void) -> Bool {
-            guard let session = sessions.first(where: { $0.status.pointee.session_id == id })?.surface else { return false }
+            guard let session = sessions.first(where: { $0.status.session_id == id })?.surface else { return false }
             withExtendedLifetime(session) { visit(session) }
             return true
         }
@@ -225,36 +221,27 @@ extension TerminalRuntime {
         // MARK: App Operations
 
         private func deliverEvent(_ event: AppEvent) -> Bool {
-            switch event.kind {
-            case AppEventKind.openConfig:
-                openConfig()
-            case AppEventKind.newWindow:
-                if !withSession(event.session_id, { _ = TerminalController.newWindow(self, withBaseConfig: $0.windowConfiguration) }) {
+            func visit(_ body: (ApplicationActionTarget, TerminalRuntime.SurfaceCallbackContext) -> Void) {
+                _ = withSession(event.sessionID) {
+                    body(ApplicationActionTarget($0.callbackContext), $0.callbackContext)
+                }
+            }
+            switch event.content {
+            case .openConfig: openConfig()
+            case .newWindow:
+                if !withSession(event.sessionID, { _ = TerminalController.newWindow(self, withBaseConfig: $0.windowConfiguration) }) {
                     _ = TerminalController.newWindow(self)
                 }
-            case AppEventKind.close:
-                withSession(event.session_id) { $0.requestClose() }
-            case AppEventKind.quit:
+            case .close: withSession(event.sessionID) { $0.requestClose() }
+            case .quit:
                 Self.quit(self)
                 return false
-            case AppEventKind.titleReport:
-                withSession(event.session_id) { $0.callbackContext.reportTitle() }
-            case AppEventKind.bell, AppEventKind.mouseShape, AppEventKind.progress, AppEventKind.notice, AppEventKind.color:
-                withSession(event.session_id) { surface in
-                    let target = ApplicationActionTarget(surface.callbackContext)
-                    switch event.kind {
-                    case AppEventKind.color: Self.colorChange(self, target: target, change: event.detail.color)
-                    case AppEventKind.notice:
-                        let notice = event.detail.notice!
-                        deliver(notice.content, target: target, context: surface.callbackContext)
-                    case AppEventKind.bell: Self.ringBell(self, target: target)
-                    case AppEventKind.progress: Self.progressReport(self, target: target, v: event.detail.progress)
-                    default: Self.setMouseShape(self, target: target, shape: event.detail.shape)
-                    }
-                }
-            default:
-                assertionFailure("Unknown App event")
-                return false
+            case .titleReport: withSession(event.sessionID) { $0.callbackContext.reportTitle() }
+            case .color(let change): visit { target, _ in Self.colorChange(self, target: target, change: change) }
+            case .notice(let notice): visit { deliver(notice.content, target: $0, context: $1) }
+            case .bell: visit { target, _ in Self.ringBell(self, target: target) }
+            case .progress(let report): visit { target, _ in Self.progressReport(self, target: target, v: report) }
+            case .mouseShape(let shape): visit { target, _ in Self.setMouseShape(self, target: target, shape: shape) }
             }
             return true
         }
@@ -272,21 +259,15 @@ extension TerminalRuntime {
                 guard let start = context.commandStart else { return }
                 context.commandStart = nil
                 let duration = clock_gettime_nsec_np(CLOCK_UPTIME_RAW) - start
-                Self.commandFinished(self, target: target, v: .init(exit_code: Int16(status), duration: duration))
+                Self.commandFinished(self, target: target, exitCode: Int16(status), duration: .nanoseconds(duration))
             case .title(let title):
                 guard !context.inputPolicy.hasTitle else { return }
-                title.withUnsafeBytes { Self.setTitle(self, target: target, v: .init(title: $0.baseAddress!.assumingMemoryBound(to: CChar.self))) }
+                Self.setTitle(target: target, bytes: title)
             case .directory(let directory):
-                directory.withUnsafeBytes { Self.pwdChanged(self, target: target, v: .init(pwd: $0.baseAddress!.assumingMemoryBound(to: CChar.self))) }
+                if let path = String(bytes: directory, encoding: .utf8) { context.view?.pwd = path }
             case .notification(let title, let body):
                 guard context.inputPolicy.desktopNotifications else { return }
-                title.withUnsafeBytes { first in
-                    body.withUnsafeBytes { second in
-                        let value = ActionDesktopNotification(title: first.baseAddress!.assumingMemoryBound(to: CChar.self),
-                                                                         body: second.baseAddress!.assumingMemoryBound(to: CChar.self))
-                        Self.showDesktopNotification(self, target: target, n: value)
-                    }
-                }
+                Self.showDesktopNotification(self, target: target, titleBytes: title, bodyBytes: body)
             }
         }
 
@@ -302,7 +283,7 @@ extension TerminalRuntime {
                     let feedback = context.presentation.flushFeedback()
                     if let healthy = feedback.healthy { context.view?.updateRendererHealth(healthy) }
                     if let bar = feedback.scrollbar {
-                        context.view?.updateScrollbar(.init(c: .init(total: bar.total, offset: bar.offset, len: bar.length)))
+                        context.view?.updateScrollbar(.init(total: bar.total, offset: bar.offset, len: bar.length))
                     }
                     if let failure = notices?.failure { surface.showFault(failure) }
                     if let value = notices?.passwordInput { surface.setPasswordInput(value) }

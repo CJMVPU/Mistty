@@ -119,7 +119,7 @@ nonisolated struct TerminalWriteFrame {
         case let .command(command):
             writer.applyCommand(command, batch: batch.pointee)
             return 0
-        case let .query(kind, number, reply):
+        case .query(let respond):
             let native = batch.pointee.native.pointee
             var state = QueryState()
             state.gui = true
@@ -129,7 +129,8 @@ nonisolated struct TerminalWriteFrame {
             state.keyboard = native.keyboard.pointee.current
             state.clipboard = native.clipboard
             state.visible = native.visible
-            return SessionVTDispatch.prepareReply(kind, number: number, state: state, reply: &reply.pointee)
+            respond(state)
+            return 0
         case let .items(items, count):
             for item in UnsafeBufferPointer(start: items, count: count) {
                 writer.applyBatchItem(item, batch: batch.pointee)

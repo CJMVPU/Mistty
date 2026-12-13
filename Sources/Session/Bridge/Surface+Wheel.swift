@@ -46,7 +46,7 @@ nonisolated struct SurfaceGridInput: TerminalWheel.Target {
         return true
     }
     func publish(marked: TerminalPreedit?, hasText: Bool) {
-        replaceTerminalPreedit(source.preedit, marked, hasText,
+        replaceTerminalPreedit(source.frame, marked, hasText,
                               policy.clearOnTyping) { clearSelection() }
         grid.state.pointee.flags |= TerminalGridFlags.preedit
     }
@@ -100,14 +100,14 @@ extension TerminalRuntime.Surface {
         if wheel { callbackContext.showPointer() }
         let output = wheel ? WheelOutput() : nil
         callbackContext.withGrid { grid in
-            let layout = callbackContext.status.pointee.layout
+            let layout = callbackContext.status.layout
             let size = layout.geometry
             let width = max(0, Int(size.screen.width) - Int(size.padding.left) - Int(size.padding.right))
-            let source = callbackContext.inputSource
+            let source = callbackContext.inputSource(in: grid)
             let view = grid.textView(layout: layout, input: source)
             let input = SurfaceGridInput(view: view, source: source, grid: grid, policy: callbackContext.inputPolicy,
                                          modifiers: callbackContext.pointer.mods, width: UInt32(width),
-                                         wheel: output, pointerY: callbackContext.status.pointee.pointer_y)
+                                         wheel: output, pointerY: callbackContext.status.pointer_y)
             let wasSelected = input.selected
             let redraw = action(input)
             if wasSelected && !input.selected { callbackContext.view?.selectionDidChange() }
@@ -127,8 +127,7 @@ nonisolated extension TerminalGrid {
         view.top = layout.geometry.padding.top
         view.scale_x = layout.scale_x
         view.scale_y = layout.scale_y
-        view.word_chars = input.word_chars
-        view.word_count = input.word_count
+        view.wordCharacters = input.wordCharacters
         return view
     }
 }

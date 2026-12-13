@@ -192,7 +192,7 @@ nonisolated enum PhysicalKey: String, Sendable {
     case paste
 
     // Terminal input IDs are contiguous from 1. Zero denotes an unidentified key.
-    // The bridge check verifies this order against every named C enumerator.
+    // The compatibility check protects the published order from accidental renumbering.
     private static let protocolKeys: [Self] = [
         .backquote, .backslash, .bracketLeft, .bracketRight, .comma, .digit0, .digit1, .digit2, .digit3,
         .digit4, .digit5, .digit6, .digit7, .digit8, .digit9, .equal, .intlBackslash, .intlRo, .intlYen, .a,

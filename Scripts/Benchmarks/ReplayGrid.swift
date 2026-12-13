@@ -20,7 +20,6 @@ final class ReplayGrid {
     private let stream: SessionVTStream
     private let decoder: UnsafeMutablePointer<SessionDecoder>
     private let scalars: UnsafeMutablePointer<UInt32>
-    private let cancelled: UnsafeMutablePointer<Bool>
 
     init(columns: UInt16, rows: UInt16, budget: Int? = nil, images: Bool = false) throws {
         var defaults = SessionDefaults()
@@ -34,33 +33,32 @@ final class ReplayGrid {
         defaults.grid.scrollback_bytes = budget ?? 0
         defaults.grid.image_budget = images ? 320_000_000 : 0
         let cell = SessionCellSize(width: images ? 10 : 0, height: images ? 20 : 0)
-        guard let grid = TerminalGrid(), let channel = SessionGrid(grid),
+        guard let grid = TerminalGrid(),
               grid.open(size: (columns, rows), cell: cell, defaults: defaults.grid) else {
             throw ReplayError("Unable to allocate terminal \(columns)x\(rows)")
         }
         // Disable file, temporary-file and shared-memory access, including on the alternate screen.
         grid.primaryStorage.record.pointee.kitty_images.image_limits = .init()
         self.grid = grid
+        let channel = SessionGrid(grid)
         self.channel = channel
         let decoder = UnsafeMutablePointer<SessionDecoder>.allocate(capacity: 1)
         decoder.initialize(to: .init())
         self.decoder = decoder
         scalars = .allocate(capacity: terminalReadChunk)
         scalars.initialize(repeating: 0, count: terminalReadChunk)
-        cancelled = .allocate(capacity: 1)
-        cancelled.initialize(to: true)
         worker = SessionWorker()
         #if MISTTY_TEST_NATIVE
-        let events = SessionEvents(destination: AppEventMailbox(), sessionID: 0, cancellation: UnsafePointer(cancelled),
+        let events = SessionEvents(destination: AppEventMailbox(), sessionID: 0, cancellation: MailboxCancellation(cancelled: true),
                                    clipboardGrants: capture.grants, wake: {}, capture: capture)
         #else
-        let events = SessionEvents(destination: AppEventMailbox(), sessionID: 0, cancellation: UnsafePointer(cancelled), wake: {})
+        let events = SessionEvents(destination: AppEventMailbox(), sessionID: 0, cancellation: MailboxCancellation(cancelled: true), wake: {})
         #endif
         let dispatch = SessionVTDispatch(decoder: decoder, grid: grid, settings: .init(.init(defaults, dark: false)),
                                          worker: worker, events: events, strings: .init())
         stream = SessionVTStream(dispatch: dispatch, scalars: scalars)
-        channel.window.pointee.cell = .init(width: 1, height: 1)
-        channel.window.pointee.screen = .init(width: UInt32(columns), height: UInt32(rows))
+        channel.window.cell = .init(width: 1, height: 1)
+        channel.window.screen = .init(width: UInt32(columns), height: UInt32(rows))
     }
 
     deinit {
@@ -69,8 +67,6 @@ final class ReplayGrid {
         decoder.deallocate()
         scalars.deinitialize(count: terminalReadChunk)
         scalars.deallocate()
-        cancelled.deinitialize(count: 1)
-        cancelled.deallocate()
         grid.close()
     }
 

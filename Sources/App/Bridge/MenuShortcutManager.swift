@@ -115,7 +115,7 @@ private extension TerminalRuntime.MenuShortcutManager {
         else { return false }
 
         let isPhysical = trigger.tag == InputTriggerTag.physical
-        let physicalKeyCode = isPhysical ? TerminalRuntime.Input.Key(cKey: trigger.key.physical)?.keyCode : nil
+        let physicalKeyCode = isPhysical ? trigger.key.physical.flatMap { TerminalRuntime.Input.Key.allCases.contains($0) ? $0.keyCode : nil } : nil
         // Build a direct lookup for key-equivalent dispatch so we don't need to
         // linearly walk the full menu hierarchy at event time.
         guard let key = MenuShortcutKey(shortcut, physicalKeyCode: physicalKeyCode) else {

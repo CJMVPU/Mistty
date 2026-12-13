@@ -3,15 +3,9 @@ extension TerminalRuntime {
         case previous, next, last
         case index(Int)
 
-        init?(coreValue: ActionGotoTab) {
-            switch coreValue {
-            case ActionGotoTab.previous: self = .previous
-            case ActionGotoTab.next: self = .next
-            case ActionGotoTab.last: self = .last
-            default:
-                guard coreValue.rawValue > 0 else { return nil }
-                self = .index(Int(coreValue.rawValue))
-            }
+        /// Clamp the offset without negating Int.min.
+        static func movedIndex(from index: Int, by offset: Int, count: Int) -> Int {
+            index + min(count - 1 - index, max(-index, offset))
         }
     }
 }

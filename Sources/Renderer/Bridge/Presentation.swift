@@ -32,17 +32,16 @@ nonisolated final class PaneStyleUpdate {
     let updates: PaneUpdateCycle
     let trace: TerminalFrameTrace?
 
-    init?(presentation: TerminalPresentation, host: UnsafeMutablePointer<SessionHost>, channel: SessionGrid, style: PaneStyleUpdate,
+    init?(presentation: TerminalPresentation, grid: RenderFontGrid, geometry: PaneGeometry, channel: SessionGrid, style: PaneStyleUpdate,
           worker: TerminalRenderWorker, compression: Bool, traceDirectory: [UInt8]?) {
-        guard let device = MTLCreateSystemDefaultDevice(), device.hasUnifiedMemory,
-              let grid = host.pointee.font else { return nil }
+        guard let device = MTLCreateSystemDefaultDevice(), device.hasUnifiedMemory else { return nil }
         presentation.publishFont(grid)
         gpu = PaneGPU(device: device, channel: channel)
         channel.images.wallpaper.configure(style.wallpaper)
         trace = traceDirectory?.withUnsafeBufferPointer { TerminalFrameTrace.open(directory: $0) }
         scene = TerminalPaneScene(gpu: gpu, presentation: presentation, trace: trace, style: style, grid: grid,
-                                  geometry: host.pointee.status?.pointee.layout.geometry ?? .init())
-        updates = PaneUpdateCycle(host: host, scene: scene, channel: channel, worker: worker, trace: trace,
+                                  geometry: geometry)
+        updates = PaneUpdateCycle(grid: grid, geometry: geometry, scene: scene, channel: channel, worker: worker, trace: trace,
                                   compression: compression, presentation: presentation)
     }
 
@@ -56,9 +55,9 @@ nonisolated final class PaneStyleUpdate {
 }
 
 @MainActor extension TerminalPresentation {
-    func attachRenderer(host: UnsafeMutablePointer<SessionHost>, channel: SessionGrid, style: PaneStyleUpdate,
+    func attachRenderer(grid: RenderFontGrid, channel: SessionGrid, style: PaneStyleUpdate,
                         worker: TerminalRenderWorker, compression: Bool, traceDirectory: [UInt8]?) -> PaneUpdateCycle? {
-        guard drawing == nil, let pane = PaneDrawing(presentation: self, host: host, channel: channel, style: style, worker: worker,
+        guard drawing == nil, let pane = PaneDrawing(presentation: self, grid: grid, geometry: channel.window, channel: channel, style: style, worker: worker,
                                                      compression: compression, traceDirectory: traceDirectory) else { return nil }
         trace.withLock { $0 = pane.trace }
         drawing = pane

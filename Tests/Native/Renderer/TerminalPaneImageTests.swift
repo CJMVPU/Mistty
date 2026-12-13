@@ -76,7 +76,7 @@ struct TerminalPaneImageTests {
             try await NativeTestWait.until(marker, timeout: .seconds(5), polling: .milliseconds(5),
                 diagnostics: { NativeTestWait.surfaceState(surface) }, {
                     drawing.updates.channel.read {
-                        let size = drawing.updates.channel.window.pointee.screen
+                        let size = drawing.updates.channel.window.screen
                         return size.width == 640 && size.height == 320
                     } && surface.readContents(viewport: false).contains(marker) &&
                     surface.callbackContext.presentation.current.width == 640 && drawing.updates.channel.mailbox.pending == 0
@@ -216,7 +216,7 @@ struct TerminalPaneImageTests {
             try await NativeTestWait.until(marker, timeout: .seconds(5), polling: .milliseconds(5),
                 diagnostics: { NativeTestWait.surfaceState(surface) }, {
                     drawing.updates.channel.read {
-                        let size = drawing.updates.channel.window.pointee.screen
+                        let size = drawing.updates.channel.window.screen
                         return size.width == 640 && size.height == 320
                     } && surface.readContents(viewport: false).contains(marker) && channel.mailbox.pending == 0 &&
                     surface.callbackContext.presentation.current.width == 640
@@ -228,7 +228,7 @@ struct TerminalPaneImageTests {
             #expect(surface.sendKeyEvent(.init(key: .enter, text: "\r")))
             try await wait(marker)
             channel.read(demand: true) {
-                let cell = channel.window.pointee.cell
+                let cell = channel.window.cell
                 let size = KittyExtent(width: cell.width, height: cell.height)
                 // Replay a consumer that already cleared the dirty flag.
                 // The viewport identity alone must detect moved placeholders.

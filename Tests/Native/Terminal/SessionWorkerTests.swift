@@ -4,11 +4,31 @@ import Testing
 @testable import Mistty
 
 struct SessionWorkerTests {
+    @Test func writeCommandsKeepTheirBytesOnBothSidesOfTheInlineLimit() throws {
+        for count in [1, 37, 38, 39, 64, 65, 4096] {
+            let expected = (0..<count).map { UInt8(truncatingIfNeeded: $0) }
+            let command = try #require(SessionIOCommand.write(count: count) { buffer in
+                expected.withUnsafeBufferPointer { buffer.initialize(from: $0.baseAddress!, count: count) }
+            })
+            #expect(command.byteCost == UInt(count))
+            switch command {
+            case .writeSmall(let bytes, let length):
+                #expect(count <= 38)
+                #expect(withUnsafeBytes(of: bytes) { Array($0.prefix(Int(length))) } == expected)
+            case .writeBuffer(let buffer):
+                #expect(count > 38)
+                #expect(Array(UnsafeBufferPointer(start: buffer.bytes, count: buffer.count)) == expected)
+            default: Issue.record("Expected an owned write")
+            }
+        }
+        #expect(SessionIOCommand.resize(.init()).byteCost == 0)
+    }
+
     @Test func firstFaultOutlivesDeliveryAndClosesAFullMailbox() throws {
         let worker = SessionWorker()
         try #require(worker.prepareMailbox())
         let mailbox = try #require(worker.mailbox)
-        for _ in 0..<MailboxLimits.capacity { #expect(mailbox.push(.init(), wait: false)) }
+        for _ in 0..<MailboxLimits.capacity { #expect(mailbox.push(.report(.appearance(force: false)), wait: false)) }
         worker.publishFailure(.init(errorCode: "PtyReadFailed"))
         #expect(mailbox.isClosed && worker.failed)
         let first = worker.takeNotices().failure

@@ -1,4 +1,14 @@
 import Darwin
+import Synchronization
+
+/// Each producer owns one cancellation token. Wake blocked writers while
+/// holding the queue mutex to avoid losing a wake between check and wait.
+nonisolated final class MailboxCancellation: Sendable {
+    private let cancelled: Atomic<Bool>
+    init(cancelled: Bool = false) { self.cancelled = Atomic(cancelled) }
+    var isCancelled: Bool { cancelled.load(ordering: .relaxed) }
+    func markCancelled() { cancelled.store(true, ordering: .relaxed) }
+}
 
 nonisolated enum MailboxLimits {
     static let capacity = 64
@@ -42,19 +52,19 @@ nonisolated final class SessionMailbox<Message>: @unchecked Sendable {
         pushCount(message, cost: cost, timeout: wait ? .max : 0, cancellation: nil) > 0
     }
 
-    func cancel(_ flag: UnsafeMutablePointer<Bool>) {
+    func cancel(_ flag: MailboxCancellation) {
         pthread_mutex_lock(mutex)
-        flag.pointee = true
+        flag.markCancelled()
         pthread_cond_broadcast(space)
         pthread_mutex_unlock(mutex)
     }
 
     func pushCount(_ message: Message, cost: UInt, timeout: UInt64,
-                   cancellation: UnsafePointer<Bool>?) -> Int {
+                   cancellation: MailboxCancellation?) -> Int {
         let start = timeout > 0 && timeout < .max ? clock_gettime_nsec_np(CLOCK_UPTIME_RAW) : 0
         pthread_mutex_lock(mutex)
         defer { pthread_mutex_unlock(mutex) }
-        while count == MailboxLimits.capacity && !closed && cancellation?.pointee != true {
+        while count == MailboxLimits.capacity && !closed && cancellation?.isCancelled != true {
             guard timeout > 0 else { return 0 }
             waiters += 1
             defer { waiters -= 1 }
@@ -68,7 +78,7 @@ nonisolated final class SessionMailbox<Message>: @unchecked Sendable {
                 if pthread_cond_timedwait_relative_np(space, mutex, &interval) != 0 { return 0 }
             }
         }
-        guard !closed && cancellation?.pointee != true else { return 0 }
+        guard !closed && cancellation?.isCancelled != true else { return 0 }
         let tail = (head + count) % MailboxLimits.capacity
         costs[tail] = cost
         (storage + tail).initialize(to: message)

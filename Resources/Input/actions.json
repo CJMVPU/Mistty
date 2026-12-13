@@ -229,7 +229,7 @@
   },
   {
     "name": "show_on_screen_keyboard",
-    "help": "Show the on-screen keyboard if one is present.\n\nOnly implemented on Linux (GTK). On GNOME, the \"Screen Keyboard\"\naccessibility feature must be turned on, which can be found under\nSettings > Accessibility > Typing. Other platforms are as of now\nuntested."
+    "help": "Legacy GTK binding. Accepted for configuration compatibility and inactive on macOS."
   },
   {
     "name": "open_config",

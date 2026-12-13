@@ -78,7 +78,7 @@ import QuartzCore
                 defer { measuring = false }
                 phaseID += 1
                 let before = worker.statistics
-                target.traceCompositor(stage: 13, sequence: phaseID, time: CACurrentMediaTime(), prediction: 1)
+                target.traceCompositor(stage: .experimentPhase, sequence: phaseID, time: CACurrentMediaTime(), prediction: 1)
                 let cpuStart = clock_gettime_nsec_np(CLOCK_PROCESS_CPUTIME_ID)
                 let start = CACurrentMediaTime()
                 var inputCount = 0
@@ -95,10 +95,10 @@ import QuartzCore
                         if name == "echo-idle" { try await wait("idle input") { worker.isIdle } }
                         probeID += 1
                         let marker = "probe-\(probeID)-end"
-                        target.traceCompositor(stage: 6, sequence: probeID, time: CACurrentMediaTime())
+                        target.traceCompositor(stage: .inputProbe, sequence: probeID, time: CACurrentMediaTime())
                         guard target.sendKeyEvent(.init(keyCode: 0, action: .press, text: "\r\n\(marker) ")) else { throw Failure.resource }
                         try await wait("echo") { target.readContents(viewport: false).contains(marker) }
-                        target.traceCompositor(stage: 7, sequence: probeID, time: 0)
+                        target.traceCompositor(stage: .inputReady, sequence: probeID, time: 0)
                         inputCount += 1
                         if name != "echo-idle" { try await Task.sleep(for: .milliseconds(16)) } // Defined input cadence.
                     }
@@ -125,7 +125,7 @@ import QuartzCore
                 }
                 try await wait("final presentation", timeout: 30) { worker.isIdle }
                 try foreground(window)
-                target.traceCompositor(stage: 13, sequence: phaseID, time: CACurrentMediaTime(), prediction: 0)
+                target.traceCompositor(stage: .experimentPhase, sequence: phaseID, time: CACurrentMediaTime(), prediction: 0)
                 guard !focusLost else { throw Failure.foreground }
                 measuring = false
                 let end = CACurrentMediaTime()

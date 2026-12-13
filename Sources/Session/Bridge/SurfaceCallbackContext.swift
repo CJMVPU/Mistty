@@ -1,15 +1,7 @@
-nonisolated struct SessionHost {
-    var mailbox: AppEventMailbox?
-    var font: RenderFontGrid?
-    var io: UnsafeMutablePointer<SessionIO>!
-    var status: UnsafeMutablePointer<SessionStatus>!
-    var mailbox_cancel = false
-}
-
 import Foundation
 
 extension TerminalRuntime {
-    /// Core userdata outlives its view when a pending operation retains Surface.
+    /// Pending operations can retain a Surface after its view closes.
     /// The handle owns this context through core teardown; neither back
     /// reference owns the view or handle.
     @MainActor final class SurfaceCallbackContext {
@@ -18,7 +10,6 @@ extension TerminalRuntime {
         var selectionPolicy = SessionSelectionPolicy() {
             didSet {
                 inputPolicy = selectionPolicy.input
-                wordCharacters = inputPolicy.wordCharacters.withUnsafeBytes { NSData(bytes: $0.baseAddress, length: $0.count) }
                 pointer.links.invalidate()
                 if !inputPolicy.hide { showPointer() }
             }
@@ -44,13 +35,13 @@ extension TerminalRuntime {
         weak var view: SurfaceView?
         weak var surface: Surface?
 
-        // Kept alive until all core workers have joined, including deferred frees.
-        let host = UnsafeMutablePointer<SessionHost>.allocate(capacity: 1)
+        private var eventMailbox: AppEventMailbox?
+        private let cancellation = MailboxCancellation()
+        var fontGrid: RenderFontGrid?
+        let status = SessionStatus()
         private(set) var titleStorage: Data?
-        let status = UnsafeMutablePointer<SessionStatus>.allocate(capacity: 1)
         private(set) var fontRegistry: FontGridRegistry?
         var fontPlan: FontGridPlan?
-        private(set) var wordCharacters = NSData()
         #if MISTTY_TESTING
         var refuseFontChangeForTesting = false
         #endif
@@ -64,12 +55,10 @@ extension TerminalRuntime {
         nonisolated let presentation = TerminalPresentation()
 
         init(view: SurfaceView, pty: SessionPTY) {
-            host.initialize(to: .init())
-            status.initialize(to: .init())
-            status.pointee.pointer_x = -1
-            status.pointee.pointer_y = -1
-            status.pointee.focused = true
-            status.pointee.visible = true
+            status.pointer_x = -1
+            status.pointer_y = -1
+            status.focused = true
+            status.visible = true
             self.pty = pty
             self.view = view
         }
@@ -86,7 +75,7 @@ extension TerminalRuntime {
         /// Pointer motion, drag state and timer ticks all run on the main actor.
         /// Never enqueue catch-up ticks if the window is busy or closing.
         func updateSelectionScroll() {
-            guard status.pointee.selection_scroll_active else {
+            guard status.selection_scroll_active else {
                 selectionTimer?.cancel()
                 selectionTimer = nil
                 return
@@ -96,10 +85,10 @@ extension TerminalRuntime {
                 while true {
                     do { try await Task.sleep(for: .milliseconds(15)) } catch { return }
                     guard !Task.isCancelled, let self else { return }
-                    guard self.status.pointee.selection_scroll_active,
+                    guard self.status.selection_scroll_active,
                           self.advanceGesture(.tick),
-                          self.status.pointee.selection_scroll_active else {
-                        self.status.pointee.selection_scroll_active = false
+                          self.status.selection_scroll_active else {
+                        self.status.selection_scroll_active = false
                         self.selectionTimer = nil
                         return
                     }
@@ -110,7 +99,7 @@ extension TerminalRuntime {
         /// Take every lease before closing anything. Closing a worker can synchronously
         /// publish a last event; a second close must see an empty session.
         func closeResources() {
-            status.pointee.selection_scroll_active = false
+            status.selection_scroll_active = false
             updateSelectionScroll()
             clipboardGrants.reset()
             let workers = self.workers
@@ -119,10 +108,10 @@ extension TerminalRuntime {
             self.workers = nil
             self.storage = nil
             defer {
-                host.pointee.font = nil
+                fontGrid = nil
                 fontRegistry = nil
                 fontPlan = nil
-                status.pointee.policy = .init()
+                status.policy = .init()
                 if let storage { stopGesture(in: storage.channel.grid) }
                 keys.bindings = nil
                 keys.stack.removeAll()
@@ -130,13 +119,12 @@ extension TerminalRuntime {
                 keys.pending.removeAll()
                 keys.consumed = nil
                 commandStart = nil
-                host.pointee.io = nil
                 storage?.closeGrid()
                 withExtendedLifetime(workers) {}
             }
-            guard host.pointee.io != nil else { return }
+            guard storage?.ioConfigured == true else { return }
             presentation.reader.withLock { $0 = nil }
-            host.pointee.mailbox?.cancel(&host.pointee.mailbox_cancel)
+            eventMailbox?.cancel(cancellation)
             // A PTY resize can be waiting for space after the render consumer stops.
             storage?.renderMailbox.close()
             search?.stop()
@@ -171,8 +159,8 @@ extension TerminalRuntime {
             workers?.renderer.notify()
         }
 
-        func storeTitle(_ bytes: UnsafeRawPointer, count: Int) {
-            titleStorage = Data(bytes: bytes, count: count)
+        func storeTitle(_ bytes: some Sequence<UInt8>) {
+            titleStorage = Data(bytes)
         }
 
         func replySelection(_ data: Data, destination: Clipboard) {
@@ -185,12 +173,12 @@ extension TerminalRuntime {
         }
 
         @discardableResult func sendClipboardReply(_ reply: Data) -> Bool {
-            guard let worker = workers?.io, !status.pointee.read_only else { return false }
+            guard let worker = workers?.io, !status.read_only else { return false }
             return worker.enqueueWrite(count: reply.count) { reply.copyBytes(to: $0, count: reply.count) }
         }
 
         func reportTitle() {
-            guard status.pointee.policy.title_report, !status.pointee.read_only, let worker = workers?.io else { return }
+            guard status.policy.title_report, !status.read_only, let worker = workers?.io else { return }
             (titleStorage ?? Data()).withUnsafeBytes { bytes in
                 let title = bytes.bindMemory(to: UInt8.self)
                 let count = VTQuery.titleReply(title, into: .init(start: nil, count: 0))
@@ -201,34 +189,33 @@ extension TerminalRuntime {
         func open(app: TerminalRuntime.App, mailbox: AppEventMailbox,
                   style: PaneStyleUpdate, font: (plan: FontGridPlan, size: Float), launch: inout SessionLaunch,
                   traceDirectory: [UInt8]?) -> TerminalRuntime.Surface? {
-            host.pointee.mailbox = mailbox
-            host.pointee.status = status
+            eventMailbox = mailbox
             guard let workers else { return nil }
             waitAfterCommand = launch.waitAfterCommand
-            status.pointee.policy = launch.policy
+            status.policy = launch.policy
             fontPlan = font.plan
             presentation.notifyApp.withLock { $0 = { [weak app] in app?.requestTick() } }
-            guard let lease = app.fontRegistry.acquire(font.plan, size: status.pointee.layout.font) else {
+            guard let lease = app.fontRegistry.acquire(font.plan, size: status.layout.font) else {
                 closeResources()
                 return nil
             }
             fontRegistry = app.fontRegistry
-            host.pointee.font = lease
-            status.pointee.layout.geometry.cell = lease.cell
-            status.pointee.layout.layoutPadding()
+            fontGrid = lease
+            status.layout.geometry.cell = lease.cell
+            status.layout.layoutPadding()
             guard let storage = TerminalStorage(settings: launch.settings) else {
                 closeResources()
                 return nil
             }
             self.storage = storage
-            guard storage.openGrid(layout: status.pointee.layout, launch: &launch) else {
+            guard storage.openGrid(layout: status.layout, launch: &launch) else {
                 closeResources()
                 return nil
             }
             #if MISTTY_TESTING
             app.onTerminalGridForTesting?(storage)
             #endif
-            guard storage.configureIO(host: host) else {
+            guard storage.configureIO(geometry: status.layout.geometry) else {
                 closeResources()
                 return nil
             }
@@ -236,7 +223,7 @@ extension TerminalRuntime {
             app.onTerminalEngineForTesting?(self)
             #endif
             guard workers.io.prepareCommands(grid: storage.controls(renderer: workers.renderer, worker: workers.io, pty: pty)),
-                  let drawing = presentation.attachRenderer(host: host, channel: storage.channel, style: style, worker: workers.renderer, compression: launch.grid.scrollback_compression,
+                  let drawing = presentation.attachRenderer(grid: lease, channel: storage.channel, style: style, worker: workers.renderer, compression: launch.grid.scrollback_compression,
                                                              traceDirectory: traceDirectory) else {
                 closeResources()
                 return nil
@@ -246,13 +233,13 @@ extension TerminalRuntime {
             #endif
             // Both workers must see the initial terminal and pixel sizes on their first drain.
             guard publishGeometry() else { closeResources(); return nil }
-            let geometry = status.pointee.layout.geometry
-            let grid = status.pointee.layout.grid
+            let geometry = status.layout.geometry
+            let grid = status.layout.grid
             let size = winsize(ws_row: grid.rows, ws_col: grid.columns,
                                ws_xpixel: UInt16(clamping: UInt64(grid.columns) * UInt64(geometry.cell.width)),
                                ws_ypixel: UInt16(clamping: UInt64(grid.rows) * UInt64(geometry.cell.height)))
             let events = SessionEvents(destination: mailbox,
-                                       sessionID: status.pointee.session_id, cancellation: UnsafePointer(host.pointer(to: \.mailbox_cancel)!),
+                                       sessionID: status.session_id, cancellation: cancellation,
                                        clipboardGrants: clipboardGrants, wake: { [weak app] in app?.requestTick() })
             let output = storage.output(worker: workers.io, renderer: workers.renderer, events: events, trace: drawing.trace)
             let startup = SessionWorker.Startup(pty: pty, size: size, output: output, wakeApplication: { [weak app] in app?.requestTick() })
@@ -261,7 +248,7 @@ extension TerminalRuntime {
                 closeResources()
                 return nil
             }
-            let layout = status.pointee.layout
+            let layout = status.layout
             let fontSize = font.size
             if fontSize != 0 {
                 var font = layout.font
@@ -271,18 +258,11 @@ extension TerminalRuntime {
                     return nil
                 }
             }
-            status.pointee.core_started = true
+            status.core_started = true
             let surface = TerminalRuntime.Surface(app: app, callbackContext: self)
             surface.publishMetrics(defaultWindowSize: layout.initialWindowSize)
             if let titleStorage, let title = String(data: titleStorage, encoding: .utf8) { view?.setTitle(title) }
             return surface
-        }
-
-        isolated deinit {
-            host.deinitialize(count: 1)
-            host.deallocate()
-            status.deinitialize(count: 1)
-            status.deallocate()
         }
     }
 }

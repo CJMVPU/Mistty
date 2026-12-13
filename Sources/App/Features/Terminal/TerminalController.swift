@@ -1142,11 +1142,11 @@ class TerminalController: BaseTerminalController, TabGroupCloseCoordinator.Contr
 
     // MARK: - Window commands
 
-    func moveTab(from target: TerminalRuntime.SurfaceView, action: TerminalRuntime.Action.MoveTab) {
+    func moveTab(from target: TerminalRuntime.SurfaceView, by amount: Int) {
         guard target == self.focusedSurface else { return }
         guard let window = self.window else { return }
 
-        guard action.amount != 0 else { return }
+        guard amount != 0 else { return }
 
         // Determine our current selected index
         guard let windowController = window.windowController else { return }
@@ -1156,14 +1156,8 @@ class TerminalController: BaseTerminalController, TabGroupCloseCoordinator.Contr
         guard tabbedWindows.count > 0 else { return }
         guard let selectedIndex = tabbedWindows.firstIndex(where: { $0 == selectedWindow }) else { return }
 
-        // Determine the final index we want to insert our tab
-        let finalIndex: Int
-        if action.amount < 0 {
-            finalIndex = selectedIndex - min(selectedIndex, -action.amount)
-        } else {
-            let remaining: Int = tabbedWindows.count - 1 - selectedIndex
-            finalIndex = selectedIndex + min(remaining, action.amount)
-        }
+        let finalIndex = TerminalRuntime.TabDestination.movedIndex(
+            from: selectedIndex, by: amount, count: tabbedWindows.count)
 
         // If our index is the same we do nothing
         guard finalIndex != selectedIndex else { return }

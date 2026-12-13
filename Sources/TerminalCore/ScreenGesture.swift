@@ -40,7 +40,7 @@ nonisolated struct ScreenGesture: GestureProvider {
             return .init(start: span.start, end: span.end, rectangle: false)
         }
         switch kind {
-        case .word, .between: return select(kind.rawValue, view.word_chars, view.word_count)
+        case .word, .between: return view.wordCharacters.withUnsafeBufferPointer { select(kind.rawValue, $0.baseAddress, $0.count) }
         case .line:
             let whitespace: [UInt32] = [0, 32, 9]
             return whitespace.withUnsafeBufferPointer { select(2, $0.baseAddress, $0.count, semantic: true) }

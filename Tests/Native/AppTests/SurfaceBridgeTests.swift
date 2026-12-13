@@ -886,14 +886,14 @@ import Testing
         surface.sendMouseButton(.init(action: .press, button: .left))
         surface.sendMousePos(.init(x: 24, y: 0))
         let status = surface.callbackContext.status
-        try #require(status.pointee.selection_scroll_active)
+        try #require(status.selection_scroll_active)
         let before = surface.readContents(viewport: true)
         try await NativeTestWait.until("selection drag scroll", timeout: .seconds(3), polling: .milliseconds(10),
             diagnostics: { NativeTestWait.surfaceState(surface, expectedText: "drag-ready") }, {
                 surface.readContents(viewport: true) != before
             })
         surface.sendMouseButton(.init(action: .release, button: .left))
-        #expect(!status.pointee.selection_scroll_active)
+        #expect(!status.selection_scroll_active)
         let stopped = surface.readContents(viewport: true)
         try await Task.sleep(for: .milliseconds(75))
         #expect(surface.readContents(viewport: true) == stopped)
@@ -1167,40 +1167,38 @@ import Testing
             let code = try #require(key.keyCode)
             #expect(TerminalRuntime.Input.Key(keyCode: code) == key)
             let event = TerminalRuntime.Input.KeyEvent(keyCode: UInt32(code), action: .press)
-            event.withInputKey { value in
-                #expect(value.physical_key == (key.terminalBindingKey?.cKey ?? PhysicalKeyCode.unidentified))
-            }
+            #expect(event.terminalKey.physicalKey == key.terminalBindingKey)
         }
-        // JIS Yen can produce layout text but has no legacy physical binding.
-        TerminalRuntime.Input.KeyEvent(keyCode: 0x5d, action: .press, text: "¥").withInputKey {
-            #expect($0.physical_key == PhysicalKeyCode.unidentified)
-            #expect(String(cString: $0.text) == "¥")
-        }
-        // A code that cannot fit a macOS virtual key must never alias key A.
-        TerminalRuntime.Input.KeyEvent(keyCode: 0x10000, action: .press).withInputKey {
-            #expect($0.physical_key == PhysicalKeyCode.unidentified)
-        }
+        let yen = TerminalRuntime.Input.KeyEvent(keyCode: 0x5d, action: .press, text: "¥").terminalKey
+        #expect(yen.physicalKey == nil)
+        #expect(yen.text == "¥")
+        #expect(TerminalRuntime.Input.KeyEvent(keyCode: 0x10000, action: .press).terminalKey.physicalKey == nil)
     }
 
     @Test func unknownHardwareCodesAndCommittedTextSurviveMarshalling() {
         let event = TerminalRuntime.Input.KeyEvent(
             keyCode: 65535, action: .repeat, text: "中文🙂", composing: true,
             mods: [.alt, .shiftRight], consumedMods: [.alt], unshiftedCodepoint: 0x4E2D)
-        event.withInputKey { value in
-            #expect(event.keyCode == 65535)
-            #expect(value.physical_key == PhysicalKeyCode.unidentified)
-            #expect(value.action == InputAction.repeat)
-            #expect(value.composing)
-            #expect(String(cString: value.text) == "中文🙂")
-            #expect(value.mods == event.mods.cMods)
-            #expect(value.consumed_mods == event.consumedMods.cMods)
-            #expect(value.unshifted_codepoint == 0x4E2D)
-        }
-        TerminalRuntime.Input.KeyEvent(keyCode: 0, action: .press, text: "提交").withInputKey {
-            #expect($0.physical_key == PhysicalKeyCode.a)
-            #expect(!$0.composing)
-            #expect(String(cString: $0.text) == "提交")
-        }
+        let value = event.terminalKey
+        #expect(event.keyCode == 65535)
+        #expect(value.physicalKey == nil)
+        #expect(value.action == .repeat)
+        #expect(value.composing)
+        #expect(value.text == "中文🙂")
+        #expect(value.mods == event.mods)
+        #expect(value.consumed_mods == event.consumedMods)
+        #expect(value.unshifted_codepoint == 0x4E2D)
+        let commit = TerminalRuntime.Input.KeyEvent(keyCode: 0, action: .press, text: "提交").terminalKey
+        #expect(commit.physicalKey == .a)
+        #expect(!commit.composing)
+        #expect(commit.text == "提交")
+    }
+
+    @Test func keyTextRetainsEmbeddedZeroAndWholeUTF8Scalars() {
+        let text = "A\0中🙂"
+        let value = TerminalRuntime.Input.KeyEvent(keyCode: 0, action: .press, text: text).terminalKey
+        #expect(value.withText { Array($0) } == Array(text.utf8))
+        #expect(value.protocolID == 20)
     }
 
     @Test func selectionSnapshotOutlivesCoreMutationAndView() async throws {
@@ -1921,12 +1919,12 @@ import Testing
             polling: .milliseconds(10), diagnostics: { captured().debugDescription }, {
             captured().hasPrefix("BOUNDDYNAMIC") && captured().contains("\u{1b}[97;1:3u")
         })
-        #expect(!surface.callbackContext.status.pointee.has_pressed_key)
+        #expect(!surface.callbackContext.status.has_pressed_key)
         surface.sendMousePos(.init(x: 0, y: 0))
         _ = surface.sendMouseButton(.init(action: .press, button: .eleven))
-        #expect(surface.callbackContext.status.pointee.pressed_buttons == 1 << 11)
+        #expect(surface.callbackContext.status.pressed_buttons == 1 << 11)
         _ = surface.sendMouseButton(.init(action: .release, button: .eleven))
-        #expect(surface.callbackContext.status.pointee.pressed_buttons == 0)
+        #expect(surface.callbackContext.status.pressed_buttons == 0)
     }
 
     @Test func pointerStyleAndVisibilityFollowModifiersAndLivePolicy() async throws {
@@ -1963,7 +1961,7 @@ import Testing
             defer { view.releaseSession() }
             let surface = try #require(view.surfaceModel)
             try await waitForText("label", in: surface)
-            let layout = surface.callbackContext.status.pointee.layout
+            let layout = surface.callbackContext.status.layout
             let padding = layout.geometry.padding, cell = surface.size.cellPixels
             @MainActor func position(_ column: CGFloat, _ mods: TerminalRuntime.Input.Mods) {
                 surface.sendMousePos(.init(x: (CGFloat(padding.left) + column * cell.width) / CGFloat(layout.scale_x),
@@ -2016,7 +2014,7 @@ import Testing
         let surface = try #require(view.surfaceModel)
         try await waitForText("capture-ready", in: surface)
         let cell = surface.size.cellPixels
-        let layout = surface.callbackContext.status.pointee.layout, padding = layout.geometry.padding
+        let layout = surface.callbackContext.status.layout, padding = layout.geometry.padding
         surface.sendMousePos(.init(x: (CGFloat(padding.left) + 2.5 * cell.width) / CGFloat(layout.scale_x),
                                    y: (CGFloat(padding.top) + cell.height / 2) / CGFloat(layout.scale_y)))
         for action in [TerminalRuntime.Input.MouseState.press, .release] {
@@ -2077,7 +2075,7 @@ import Testing
             let surface = try #require(view.surfaceModel)
             try await waitForText("charlie", in: surface)
             @MainActor func position(_ column: CGFloat) {
-                let layout = surface.callbackContext.status.pointee.layout
+                let layout = surface.callbackContext.status.layout
                 let padding = layout.geometry.padding
                 let cell = surface.size.cellPixels
                 surface.sendMousePos(.init(x: (CGFloat(padding.left) + column * cell.width) / CGFloat(layout.scale_x),
@@ -2124,7 +2122,7 @@ import Testing
         let surface = try #require(view.surfaceModel)
         try await waitForText("hello", in: surface)
         let cell = surface.size.cellPixels
-        let layout = surface.callbackContext.status.pointee.layout
+        let layout = surface.callbackContext.status.layout
         let padding = layout.geometry.padding
         surface.sendMousePos(.init(x: (CGFloat(padding.left) + cell.width * 3.5) / CGFloat(layout.scale_x),
                                    y: (CGFloat(padding.top) + cell.height / 2) / CGFloat(layout.scale_y)))
@@ -2193,7 +2191,7 @@ import Testing
         try await NativeTestWait.until("history viewport committed", timeout: .seconds(5), polling: .milliseconds(5),
             diagnostics: { NativeTestWait.surfaceState(surface) }, {
                 channel.read {
-                    let size = channel.window.pointee.screen
+                    let size = channel.window.screen
                     return size.width == 400 && size.height == 180
                 }
             })
@@ -2313,7 +2311,7 @@ import Testing
                 #expect(pending.contents.contains("approved snapshot"))
                 pasteboard.clearContents()
                 pasteboard.setString("later contents", forType: .string)
-                if mode == "revoke" { surface.callbackContext.status.pointee.policy.clipboard_read = SelectionAccess.deny.rawValue }
+                if mode == "revoke" { surface.callbackContext.status.policy.clipboard_read = SelectionAccess.deny.rawValue }
                 if mode == "cancel" { pending.cancel() } else { pending.complete() }
                 try await waitForText("selection-done", in: surface)
                 #expect(try Data(contentsOf: file) == expected)
@@ -2337,10 +2335,10 @@ import Testing
         let pending = try #require(view.pendingClipboardConfirmation)
         #expect(pending.contents.contains("ab"))
         let context = surface.callbackContext
-        context.status.pointee.policy.clipboard_write = SelectionAccess.deny.rawValue
+        context.status.policy.clipboard_write = SelectionAccess.deny.rawValue
         pending.complete()
         #expect(isolated.string(forType: .string) == nil)
-        context.status.pointee.policy.clipboard_write = SelectionAccess.allow.rawValue
+        context.status.policy.clipboard_write = SelectionAccess.allow.rawValue
         TerminalRuntime.App.writeSelection(Array("YWI".utf8), to: Clipboard.selection, context: context)
         #expect(isolated.string(forType: .string) == "ab")
         for invalid in ["Y WJj", "YQ==abcd", "YQ!"] {
@@ -2397,9 +2395,6 @@ import Testing
         let other = TerminalRuntime.SurfaceView(app, baseConfig: config)
         let core = try #require(view.surfaceModel)
         let target = ApplicationActionTarget(core.callbackContext)
-        func deliver(_ tag: ActionKind, _ value: ActionPayload) {
-            #expect(TerminalRuntime.App.action(app, target: target, action: .init(tag: tag, action: value)))
-        }
         func drainQueue() async {
             await withCheckedContinuation { continuation in
                 DispatchQueue.main.async { continuation.resume() }
@@ -2409,7 +2404,7 @@ import Testing
         #expect(core.perform(action: "toggle_readonly"))
         #expect(view.readonly)
         #expect(!other.readonly)
-        deliver(ActionKind.rendererHealth, .init(renderer_health: ActionRendererHealth.unhealthy))
+        #expect(TerminalRuntime.App.action(app, target: target, action: .rendererHealth(.unhealthy)))
         #expect(view.healthy) // Presentation changes remain deferred.
 
         let keys = try TemporaryConfig("""

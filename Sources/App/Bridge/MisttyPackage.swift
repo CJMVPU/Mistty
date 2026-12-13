@@ -1,7 +1,7 @@
 import os
 import SwiftUI
 
-// MARK: C Extensions
+// MARK: Notifications
 
 extension TerminalRuntime {
     // The user notification category identifier
@@ -33,103 +33,13 @@ extension TerminalRuntime {
     }
 }
 
-// MARK: Swift Types for C Types
-
 extension TerminalRuntime {
-    enum SetFloatWIndow {
-        case on
-        case off
-        case toggle
+    enum SetFloatWindow { case on, off, toggle }
+    enum SetSecureInput { case on, off, toggle }
 
-        static func from(_ c: ActionFloatWindow) -> Self? {
-            switch c {
-            case ActionFloatWindow.on:
-                return .on
-
-            case ActionFloatWindow.off:
-                return .off
-
-            case ActionFloatWindow.toggle:
-                return .toggle
-
-            default:
-                return nil
-            }
-        }
-    }
-
-    enum SetSecureInput {
-        case on
-        case off
-        case toggle
-
-        static func from(_ c: ActionSecureInput) -> Self? {
-            switch c {
-            case ActionSecureInput.on:
-                return .on
-
-            case ActionSecureInput.off:
-                return .off
-
-            case ActionSecureInput.toggle:
-                return .toggle
-
-            default:
-                return nil
-            }
-        }
-    }
-
-    /// An enum that is used for the directions that a split focus event can change.
-    enum SplitFocusDirection {
-        case previous, next, up, down, left, right
-
-        /// Initialize from a Mistty API enum.
-        static func from(direction: ActionGotoSplit) -> Self? {
-            switch direction {
-            case ActionGotoSplit.previous:
-                return .previous
-
-            case ActionGotoSplit.next:
-                return .next
-
-            case ActionGotoSplit.up:
-                return .up
-
-            case ActionGotoSplit.down:
-                return .down
-
-            case ActionGotoSplit.left:
-                return .left
-
-            case ActionGotoSplit.right:
-                return .right
-
-            default:
-                return nil
-            }
-        }
-    }
-
-    /// Enum used for resizing splits. This is the direction the split divider will move.
-    enum SplitResizeDirection {
-        case up, down, left, right
-
-        static func from(direction: ActionResizeSplitDirection) -> Self? {
-            switch direction {
-            case ActionResizeSplitDirection.up:
-                return .up
-            case ActionResizeSplitDirection.down:
-                return .down
-            case ActionResizeSplitDirection.left:
-                return .left
-            case ActionResizeSplitDirection.right:
-                return .right
-            default:
-                return nil
-            }
-        }
-    }
+    /// Order matches the goto_split choices in BindingCommandParser.
+    enum SplitFocusDirection: Int { case previous, next, up, left, down, right }
+    typealias SplitResizeDirection = SplitTree<SurfaceView>.Spatial.Direction
 }
 
 // MARK: SplitFocusDirection Extensions

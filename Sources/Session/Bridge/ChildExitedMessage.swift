@@ -30,9 +30,9 @@ extension TerminalRuntime {
 extension TerminalRuntime.Surface {
     @MainActor func childExited(_ exit: SessionWorker.Exit, command: SessionBytes?) {
         let context = callbackContext
-        context.status.pointee.child_exited = true
+        context.status.child_exited = true
         // The application delivers worker faults before presenting the exit.
-        guard !context.status.pointee.faulted else { return }
+        guard !context.status.faulted else { return }
         let plan = sessionExitPlan(exit.milliseconds, context.exitThreshold, context.waitAfterCommand)
         if let view = context.view, view.window != nil, exit.milliseconds > 0 {
             view.setChildExitedMessage(.init(exit, abnormal: plan.abnormal))

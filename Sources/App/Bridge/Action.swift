@@ -32,14 +32,6 @@ extension TerminalRuntime.Action {
         }
     }
 
-    struct MoveTab {
-        let amount: Int
-
-        init(c: ActionMoveTab) {
-            self.amount = c.amount
-        }
-    }
-
     struct ProgressReport {
         enum State {
             case remove
@@ -74,12 +66,6 @@ extension TerminalRuntime.Action {
         let total: UInt64
         let offset: UInt64
         let len: UInt64
-
-        init(c: ActionScrollbar) {
-            total = c.total
-            offset = c.offset
-            len = c.len
-        }
     }
 
     struct StartSearch {
@@ -89,15 +75,6 @@ extension TerminalRuntime.Action {
     enum PromptTitle {
         case surface
         case tab
-
-        init(_ c: ActionPromptTitle) {
-            switch c {
-            case ActionPromptTitle.tab:
-                self = .tab
-            default:
-                self = .surface
-            }
-        }
     }
 
     enum KeyTable {

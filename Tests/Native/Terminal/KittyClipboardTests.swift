@@ -123,12 +123,14 @@ struct KittyClipboardTests {
                     return SessionIOCommand.write(count: frame.count, fill: frame.write)
                 }
                 let item = try #require(value)
-                if item.kind == SessionIOOperation.writeSmall {
+                switch item {
+                case .writeSmall(let bytes, let count):
                     #expect(length == 1)
-                    #expect(withUnsafeBytes(of: item.payload.small) { Array($0.prefix(Int(item.flags))) } == expected)
-                } else {
-                    #expect(length == 4096 && item.kind == SessionIOOperation.writeAlloc)
-                    #expect(Array(UnsafeBufferPointer(start: item.payload.buffer.bytes, count: item.payload.buffer.count)) == expected)
+                    #expect(withUnsafeBytes(of: bytes) { Array($0.prefix(Int(count))) } == expected)
+                case .writeBuffer(let buffer):
+                    #expect(length == 4096)
+                    #expect(Array(UnsafeBufferPointer(start: buffer.bytes, count: buffer.count)) == expected)
+                default: Issue.record("Expected a write command")
                 }
             }
         }

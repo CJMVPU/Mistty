@@ -14,7 +14,7 @@ nonisolated final class TerminalFrameCapture {
         let grid = channel.grid
         let held = grid.modes.pointee.enabled(.synchronizedOutput)
         guard !held || pending else { return nil }
-        let cell = channel.window.pointee.cell
+        let cell = channel.window.cell
         let extent = KittyExtent(width: cell.width, height: cell.height)
         if pending {
             channel.images.update(grid, cell: extent, captured: true, now: now, playback: &playback)
@@ -36,6 +36,6 @@ nonisolated final class TerminalFrameCapture {
             channel.notifySearch()
         }
         return TerminalViewportFrame(grid: channel.grid, read: read, identity: identity,
-                                     mouse: channel.address.pointee.input.pointer.pointee, previous: current)
+                                     mouse: channel.grid.frameInput.pointer, previous: current)
     }
 }

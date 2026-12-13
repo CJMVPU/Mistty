@@ -11,7 +11,7 @@ import Foundation
     func link(_ target: PointerTarget, policy: SessionInputPolicy, matchText: Bool = false) -> ScreenLink? {
         guard let pin = target.pin else { return nil }
         if !matchText {
-            guard target.source.pointer.pointee.mods == 8 else { return nil }
+            guard target.source.frame.pointer.mods == 8 else { return nil }
             if policy.osc8, let link = ScreenLink.explicit(at: pin, in: target.host.view) { return link }
         }
         guard policy.urls else { return nil }

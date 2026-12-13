@@ -168,8 +168,6 @@ extension TerminalRuntime {
                   description: "Start a search for the current text selection."),
             .init("select_all", title: "Select All",
                   description: "Select all text on the screen."),
-            .init("show_on_screen_keyboard", title: "Show On-Screen Keyboard",
-                  description: "Show the on-screen keyboard if present."),
             .init("new_split:down", title: "Split Down",
                   description: "Split the terminal down."),
             .init("new_split:left", title: "Split Left",

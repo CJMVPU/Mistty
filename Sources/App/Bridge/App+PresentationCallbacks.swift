@@ -4,44 +4,23 @@ import UserNotifications
 import AppKit
 
 extension TerminalRuntime.App {
-    static func setTitle(
-        _ app: TerminalRuntime.App,
-        target: ApplicationActionTarget,
-        v: ActionSetTitle) {
-        guard target.tag == TargetTag.surface, let context = target.context, let bytes = v.title else { return }
-        context.storeTitle(bytes, count: strlen(bytes))
-        if let title = String(cString: bytes, encoding: .utf8) { context.view?.setTitle(title) }
+    static func setTitle(target: ApplicationActionTarget, bytes: [UInt8]) {
+        guard let context = target.context else { return }
+        context.storeTitle(bytes)
+        if let title = String(bytes: bytes, encoding: .utf8) { context.view?.setTitle(title) }
     }
 
-    static func setTabTitle(
-        _ app: TerminalRuntime.App,
-        target: ApplicationActionTarget,
-        v: ActionSetTitle
-    ) -> Bool {
-        switch target.tag {
-        case TargetTag.app:
-            TerminalRuntime.logger.warning("set tab title does nothing with an app target")
-            return false
-
-        case TargetTag.surface:
-            guard let title = String(cString: v.title!, encoding: .utf8) else { return false }
-            let titleOverride = title.isEmpty ? nil : title
-            guard let surfaceView = target.context?.view else { return false }
-            guard let controller = surfaceView.windowRegistry.owner(of: surfaceView) else { return false }
-            controller.titleOverride = titleOverride
-            return true
-
-        default:
-            assertionFailure()
-            return false
-        }
+    static func setTabTitle(target: ApplicationActionTarget, title: String) -> Bool {
+        guard let view = target.context?.view, let controller = view.windowRegistry.owner(of: view) else { return false }
+        controller.titleOverride = title.isEmpty ? nil : title
+        return true
     }
 
     static func copyTitleToClipboard(
         _ app: TerminalRuntime.App,
         target: ApplicationActionTarget) -> Bool {
-        switch target.tag {
-        case TargetTag.surface:
+        switch target.scope {
+        case .surface:
             guard let surfaceView = target.context?.view else { return false }
             let title = surfaceView.title
             if title.isEmpty { return false }
@@ -50,7 +29,7 @@ extension TerminalRuntime.App {
             pasteboard.setString(title, forType: .string)
             return true
 
-        default:
+        case .app:
             return false
         }
     }
@@ -58,28 +37,23 @@ extension TerminalRuntime.App {
     static func promptTitle(
         _ app: TerminalRuntime.App,
         target: ApplicationActionTarget,
-        v: ActionPromptTitle) -> Bool {
-        let promptTitle = TerminalRuntime.Action.PromptTitle(v)
+        v promptTitle: TerminalRuntime.Action.PromptTitle) -> Bool {
         switch promptTitle {
         case .surface:
-            switch target.tag {
-            case TargetTag.app:
+            switch target.scope {
+            case .app:
                 TerminalRuntime.logger.warning("set title prompt does nothing with an app target")
                 return false
 
-            case TargetTag.surface:
+            case .surface:
                 guard let surfaceView = target.context?.view else { return false }
                 surfaceView.promptTitle()
                 return true
-
-            default:
-                assertionFailure()
-                return false
             }
 
         case .tab:
-            switch target.tag {
-            case TargetTag.app:
+            switch target.scope {
+            case .app:
                 let registry = app.windowRegistry
                 guard let controller = registry.windowControllers.first(where: { $0.window?.isMainWindow == true })
                         ?? registry.windowControllers.first(where: { $0.window?.isKeyWindow == true })
@@ -87,26 +61,13 @@ extension TerminalRuntime.App {
                 controller.promptTabTitle()
                 return true
 
-            case TargetTag.surface:
+            case .surface:
                 guard let surfaceView = target.context?.view else { return false }
                 guard let controller = surfaceView.windowRegistry.owner(of: surfaceView) else { return false }
                 controller.promptTabTitle()
                 return true
-
-            default:
-                assertionFailure()
-                return false
             }
         }
-    }
-
-    static func pwdChanged(
-        _ app: TerminalRuntime.App,
-        target: ApplicationActionTarget,
-        v: ActionPwd) {
-        guard let surfaceView = self.surfaceView(for: target) else { return }
-        guard let pwd = String(cString: v.pwd!, encoding: .utf8) else { return }
-        surfaceView.pwd = pwd
     }
 
     static func setMouseShape(
@@ -157,31 +118,18 @@ extension TerminalRuntime.App {
         }
     }
 
-    static func scrollbar(
-        _ app: TerminalRuntime.App,
-        target: ApplicationActionTarget,
-        v: ActionScrollbar) {
-        guard let surfaceView = self.surfaceView(for: target) else { return }
-
-        let scrollbar = TerminalRuntime.Action.Scrollbar(c: v)
-        surfaceView.updateScrollbar(scrollbar)
-    }
-
     static func colorChange(
         _ app: TerminalRuntime.App,
         target: ApplicationActionTarget,
         change: ActionColorChange) {
-            switch target.tag {
-            case TargetTag.app:
+            switch target.scope {
+            case .app:
                 TerminalRuntime.logger.warning("color change does nothing with an app target")
                 return
 
-            case TargetTag.surface:
+            case .surface:
                 guard let surfaceView = target.context?.view else { return }
                 surfaceView.acceptColorChange(TerminalRuntime.Action.ColorChange(c: change))
-
-            default:
-                assertionFailure()
             }
     }
 }

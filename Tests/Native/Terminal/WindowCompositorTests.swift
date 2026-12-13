@@ -610,10 +610,10 @@ import Synchronization
         for index in 1...200 {
             if !animated { try await wait("probe idle before input", worker: owner.worker, { owner.worker.isIdle }) }
             let marker = "probe-\(index)-end "
-            surface?.traceCompositor(stage: 6, sequence: UInt64(index), time: CACurrentMediaTime())
+            surface?.traceCompositor(stage: .inputProbe, sequence: UInt64(index), time: CACurrentMediaTime())
             #expect(surface?.sendKeyEvent(.init(keyCode: 0, action: .press, text: marker)) == true)
             try await wait("probe input echo", worker: owner.worker, diagnostics: { NativeTestWait.surfaceState(surface, view: view, expectedText: marker) }, { surface?.readContents(viewport: false).contains(marker) == true })
-            surface?.traceCompositor(stage: 7, sequence: UInt64(index), time: 0)
+            surface?.traceCompositor(stage: .inputReady, sequence: UInt64(index), time: 0)
         }
         try await wait("probe final idle", worker: owner.worker, { owner.worker.isIdle })
         window.close()

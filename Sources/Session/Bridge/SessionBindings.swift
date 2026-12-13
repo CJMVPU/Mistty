@@ -12,10 +12,10 @@
         case .newWindow:
             if !app.containsSession(context) {
                 app.dispatchBinding(.init(command))
-            } else { _ = deliverBinding(ActionKind.newWindow) }
+            } else { _ = deliverBinding(.newWindow) }
             return true
-        case .undo: return deliverBinding(ActionKind.undo)
-        case .redo: return deliverBinding(ActionKind.redo)
+        case .undo: return deliverBinding(.undo)
+        case .redo: return deliverBinding(.redo)
         case .csi, .esc, .text, .cursorKey:
             var bytes = command.text
             context.withGrid(demand: true) { grid in
@@ -27,7 +27,7 @@
             return true
         case .selectAll: return perform(.selectAll)
         case .copyUrlToClipboard: return context.copyPointerLink()
-        case .copyTitleToClipboard: return deliverBinding(ActionKind.copyTitleToClipboard)
+        case .copyTitleToClipboard: return deliverBinding(.copyTitleToClipboard)
         case .toggleMouseReporting:
             context.inputPolicy.reporting.toggle()
             return true
@@ -69,49 +69,64 @@
         case .setFontSize:
             return context.zoom(command: .absolute, amount: command.amount)
         case .promptSurfaceTitle, .promptTabTitle:
-            let target = command.kind == .promptTabTitle ? ActionPromptTitle.tab : ActionPromptTitle.surface
-            return deliverBinding(ActionKind.promptTitle, .init(prompt_title: target))
-        case .setSurfaceTitle, .setTabTitle, .setWindowTitle:
-            let tag = command.kind == .setSurfaceTitle ? ActionKind.setTitle :
-                (command.kind == .setTabTitle ? ActionKind.setTabTitle : ActionKind.setWindowTitle)
-            return command.string.withCString { deliverBinding(tag, .init(set_title: .init(title: $0))) }
-        case .newTab: return deliverBinding(ActionKind.newTab)
-        case .closeTab: return deliverBinding(ActionKind.closeTab, .init(close_tab_mode: .init(rawValue: UInt32(value))))
-        case .previousTab, .nextTab, .lastTab, .gotoTab:
-            let tab: ActionGotoTab
-            switch command.kind {
-            case .previousTab: tab = ActionGotoTab.previous
-            case .nextTab: tab = ActionGotoTab.next
-            case .lastTab: tab = ActionGotoTab.last
-            default:
-                guard let index = Int32(exactly: value), index >= 0 else { return false }
-                tab = .init(rawValue: index)
-            }
-            return deliverBinding(ActionKind.gotoTab, .init(goto_tab: tab))
-        case .moveTab: return deliverBinding(ActionKind.moveTab, .init(move_tab: .init(amount: value)))
-        case .moveTabToNewWindow: return deliverBinding(ActionKind.moveTabToNewWindow)
+            return deliverBinding(.promptTitle(command.kind == .promptTabTitle ? .tab : .surface))
+        case .setSurfaceTitle: return deliverBinding(.setTitle(command.string))
+        case .setTabTitle: return deliverBinding(.setTabTitle(command.string))
+        case .setWindowTitle: return deliverBinding(.setWindowTitle(command.string))
+        case .newTab: return deliverBinding(.newTab)
+        case .closeTab:
+            guard let mode = ActionCloseTabMode(rawValue: value) else { return false }
+            return deliverBinding(.closeTab(mode))
+        case .previousTab: return deliverBinding(.gotoTab(.previous))
+        case .nextTab: return deliverBinding(.gotoTab(.next))
+        case .lastTab: return deliverBinding(.gotoTab(.last))
+        case .gotoTab:
+            guard value > 0, Int32(exactly: value) != nil else { return false }
+            return deliverBinding(.gotoTab(.index(value)))
+        case .moveTab: return deliverBinding(.moveTab(value))
+        case .moveTabToNewWindow: return deliverBinding(.moveTabToNewWindow)
         case .newSplit:
-            let screen = context.status.pointee.layout.geometry.screen
-            let direction = value == 4 ? (screen.width > screen.height ? ActionSplitDirection.right : ActionSplitDirection.down) :
-                ActionSplitDirection(rawValue: UInt32(value))
-            return deliverBinding(ActionKind.newSplit, .init(new_split: direction))
-        case .gotoSplit: return deliverBinding(ActionKind.gotoSplit, .init(goto_split: .init(rawValue: UInt32(value))))
-        case .gotoWindow: return deliverBinding(ActionKind.gotoWindow, .init(goto_window: .init(rawValue: UInt32(value))))
+            let direction: SplitTree<TerminalRuntime.SurfaceView>.NewDirection
+            switch value {
+            case 0: direction = .right
+            case 1: direction = .down
+            case 2: direction = .left
+            case 3: direction = .up
+            case 4:
+                let screen = context.status.layout.geometry.screen
+                direction = screen.width > screen.height ? .right : .down
+            default: return false
+            }
+            return deliverBinding(.newSplit(direction))
+        case .gotoSplit:
+            guard let direction = TerminalRuntime.SplitFocusDirection(rawValue: value) else { return false }
+            return deliverBinding(.gotoSplit(direction))
+        case .gotoWindow:
+            guard let direction = ActionGotoWindow(rawValue: value) else { return false }
+            return deliverBinding(.gotoWindow(direction))
         case .resizeSplit:
-            let resize = ActionResizeSplit(amount: UInt16(value), direction: .init(rawValue: UInt32(command.option)))
-            return deliverBinding(ActionKind.resizeSplit, .init(resize_split: resize))
-        case .equalizeSplits: return deliverBinding(ActionKind.equalizeSplits)
-        case .toggleSplitZoom: return deliverBinding(ActionKind.toggleSplitZoom)
-        case .resetWindowSize: return deliverBinding(ActionKind.resetWindowSize)
-        case .toggleMaximize: return deliverBinding(ActionKind.toggleMaximize)
+            guard let amount = UInt16(exactly: value) else { return false }
+            let direction: TerminalRuntime.SplitResizeDirection
+            switch command.option {
+            case 0: direction = .up
+            case 1: direction = .down
+            case 2: direction = .left
+            case 3: direction = .right
+            default: return false
+            }
+            return deliverBinding(.resizeSplit(direction, amount: amount))
+        case .equalizeSplits: return deliverBinding(.equalizeSplits)
+        case .toggleSplitZoom: return deliverBinding(.toggleSplitZoom)
+        case .resetWindowSize: return deliverBinding(.resetWindowSize)
+        case .toggleMaximize: return deliverBinding(.toggleMaximize)
         case .toggleFullscreen: return perform(.toggleFullscreen)
-        case .toggleWindowFloatOnTop: return deliverBinding(ActionKind.floatWindow, .init(float_window: ActionFloatWindow.toggle))
-        case .toggleSecureInput: return deliverBinding(ActionKind.secureInput, .init(secure_input: ActionSecureInput.toggle))
-        case .toggleCommandPalette: return deliverBinding(ActionKind.toggleCommandPalette)
-        case .toggleBackgroundOpacity: return deliverBinding(ActionKind.toggleBackgroundOpacity)
-        case .showOnScreenKeyboard: return deliverBinding(ActionKind.showOnScreenKeyboard)
+        case .toggleWindowFloatOnTop: return deliverBinding(.floatWindow(.toggle))
+        case .toggleSecureInput: return deliverBinding(.secureInput(.toggle))
+        case .toggleCommandPalette: return deliverBinding(.toggleCommandPalette)
+        case .toggleBackgroundOpacity: return deliverBinding(.toggleBackgroundOpacity)
+        case .showOnScreenKeyboard: return false // Legacy GTK binding, unavailable on macOS.
         case .closeSurface: requestClose(); return true
-        case .closeWindow: return deliverBinding(ActionKind.closeWindow)
+        case .closeWindow: return deliverBinding(.closeWindow)
         case .activateKeyTable, .activateKeyTableOnce: return activateTable(command.text, once: command.kind == .activateKeyTableOnce)
         case .deactivateKeyTable: return deactivateTables(all: false)
         case .deactivateAllKeyTables: return deactivateTables(all: true)
@@ -128,8 +143,8 @@
         }
     }
 
-    private func deliverBinding(_ tag: ActionKind, _ value: ActionPayload = .init()) -> Bool {
+    private func deliverBinding(_ action: ApplicationAction) -> Bool {
         let target = ApplicationActionTarget(callbackContext)
-        return TerminalRuntime.App.action(app, target: target, action: .init(tag: tag, action: value))
+        return TerminalRuntime.App.action(app, target: target, action: action)
     }
 }

@@ -129,7 +129,7 @@ struct PaneUpdateCycleTests {
         let channel = drawing.updates.channel
         try await NativeTestWait.until("offscreen viewport committed", timeout: .seconds(5), polling: .milliseconds(5),
             diagnostics: { NativeTestWait.surfaceState(surface) }, {
-                channel.read { channel.window.pointee.screen.width == 640 && channel.window.pointee.screen.height == 320 }
+                channel.read { channel.window.screen.width == 640 && channel.window.screen.height == 320 }
             })
         // A PTY read can end between the search term and the trailing emoji.
         // Capture the baseline only after the complete echo has reached the grid.
@@ -194,26 +194,23 @@ struct PaneUpdateCycleTests {
         let app = TerminalRuntime.App(configPath: "/dev/null")
         var checked = false
         app.onTerminalGridForTesting = { storage in
-            var host = SessionHost()
-            withUnsafeMutablePointer(to: &host) { host in
-                let channel = storage.channel
-                let cycle = PaneUpdateCycle(host: host, scene: nil, channel: channel,
-                    worker: TerminalRenderWorker(), trace: nil, compression: true)
-                #expect(cycle.compressionDelay(step: false, scheduled: true) == 250)
+            let channel = storage.channel
+            let cycle = PaneUpdateCycle(grid: nil, geometry: .init(), scene: nil, channel: channel,
+                worker: TerminalRenderWorker(), trace: nil, compression: true)
+            #expect(cycle.compressionDelay(step: false, scheduled: true) == 250)
+            #expect(cycle.compressionDelay(step: false, scheduled: true) == 0)
+            channel.read {
+                #expect(cycle.compressionDelay(step: true, scheduled: true) == 250)
                 #expect(cycle.compressionDelay(step: false, scheduled: true) == 0)
-                channel.read {
-                    #expect(cycle.compressionDelay(step: true, scheduled: true) == 250)
-                    #expect(cycle.compressionDelay(step: false, scheduled: true) == 0)
-                    #expect(cycle.compressionDelay(step: false, scheduled: false) == 250)
-                }
-                // An incremental pass always schedules one final verification.
-                #expect(cycle.compressionDelay(step: true, scheduled: true) == 1)
-                #expect(cycle.compressionDelay(step: true, scheduled: true) == 0)
-                cycle.setCompression(false)
-                cycle.setCompression(true)
                 #expect(cycle.compressionDelay(step: false, scheduled: false) == 250)
-                checked = true
             }
+            // An incremental pass always schedules one final verification.
+            #expect(cycle.compressionDelay(step: true, scheduled: true) == 1)
+            #expect(cycle.compressionDelay(step: true, scheduled: true) == 0)
+            cycle.setCompression(false)
+            cycle.setCompression(true)
+            #expect(cycle.compressionDelay(step: false, scheduled: false) == 250)
+            checked = true
         }
         var config = TerminalRuntime.SurfaceConfiguration()
         config.command = "/bin/cat"

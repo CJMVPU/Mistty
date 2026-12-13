@@ -131,10 +131,10 @@ nonisolated final class TerminalPaneScene: @unchecked Sendable {
         var mouse = FramePointer()
         let snapshot = channel.read(demand: true) { () -> TerminalViewportFrame? in
             if let trace { trace.emit("terminal_lock", clock_gettime_nsec_np(CLOCK_UPTIME_RAW) - start, 0, 0) }
-            let input = channel.address.pointee.input
-            mouse = input.pointer.pointee
-            preedit = input.preedit.pointee
-            if !channel.grid.modes.pointee.enabled(.synchronizedOutput) { frame.output_revision = channel.revision.pointee }
+            let input = channel.grid.frameInput
+            mouse = input.pointer
+            preedit = input.preedit
+            if !channel.grid.modes.pointee.enabled(.synchronizedOutput) { frame.output_revision = channel.revision }
             return lock.withLock {
                 channel.text.take(channel, scroll: style.compiled.scroll_output, now: frame.now_ns, playback: &frame.playback)
             }

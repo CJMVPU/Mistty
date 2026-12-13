@@ -31,42 +31,40 @@ struct AppConcurrencyTests {
 
     @Test func nativeEventsCanPrecedeTheFirstSurfacePayload() throws {
         let grid = try #require(TerminalGrid())
-        let channel = try #require(SessionGrid(grid))
+        let channel = SessionGrid(grid)
         let box = AppEventMailbox()
-        var cancellation = false
-        withUnsafePointer(to: &cancellation) { flag in
-            let events = SessionEvents(destination: box, sessionID: 42, cancellation: flag, wake: {})
-            channel.read {
-                events.send(AppEventKind.bell, publication: channel)
-                events.send(AppEventKind.mouseShape, shape: ActionMouseShape.default, publication: channel)
-                events.send(AppEventKind.progress, publication: channel)
-            }
+        let events = SessionEvents(destination: box, sessionID: 42, cancellation: MailboxCancellation(), wake: {})
+        channel.read {
+            events.send(.bell, publication: channel)
+            events.send(.mouseShape(.default), publication: channel)
+            events.progress(.remove, percent: -1, publication: channel)
         }
-        let message = AppEvent(session_id: 42, kind: AppEventKind.close, detail: .init())
+        let message = AppEvent(sessionID: 42, content: .close)
         #expect(box.push(message, timeout: 0, cancellation: nil) == 4)
-        var seen: [AppEventKind] = []
+        var seen: [String] = []
         let remaining = box.drain { event in
-            seen.append(event.kind)
-            #expect(event.session_id == 42)
-            switch event.kind {
-            case AppEventKind.mouseShape: #expect(event.detail.shape == ActionMouseShape.default)
-            case AppEventKind.progress: #expect(event.detail.progress.state == ActionProgressReportState.remove)
-            default: break
+            #expect(event.sessionID == 42)
+            switch event.content {
+            case .mouseShape(let shape) where shape == .default: seen.append("shape")
+            case .progress(let report) where report.state == .remove: seen.append("progress")
+            case .bell: seen.append("bell")
+            case .close: seen.append("close")
+            default: Issue.record("Unexpected event")
             }
             return true
         }
         #expect(!remaining)
-        #expect(seen == [AppEventKind.bell, AppEventKind.mouseShape, AppEventKind.progress, AppEventKind.close])
+        #expect(seen == ["bell", "shape", "progress", "close"])
     }
 
     @Test func appMailboxHonorsCancellationBudgetAndQuitBarrier() {
         let box = AppEventMailbox()
-        var cancelled = false
-        box.cancel(&cancelled)
-        var message = AppEvent(session_id: 0, kind: AppEventKind.quit, detail: .init())
-        #expect(box.push(message, timeout: 0, cancellation: &cancelled) == 0)
+        let cancelled = MailboxCancellation()
+        box.cancel(cancelled)
+        var message = AppEvent(sessionID: 0, content: .quit)
+        #expect(box.push(message, timeout: 0, cancellation: cancelled) == 0)
         #expect(box.push(message, timeout: 0, cancellation: nil) == 1)
-        message.kind = AppEventKind.newWindow
+        message = AppEvent(sessionID: 0, content: .newWindow)
         for index in 1..<64 {
             #expect(box.push(message, timeout: 0, cancellation: nil) == index + 1)
         }
@@ -75,7 +73,8 @@ struct AppConcurrencyTests {
         func drain() -> Bool {
             box.drain { event in
                 dispatched += 1
-                return event.kind != AppEventKind.quit
+                if case .quit = event.content { return false }
+                return true
             }
         }
         #expect(drain())
@@ -103,7 +102,7 @@ struct AppConcurrencyTests {
         weak var accepted: SessionNotice?
         weak var rejected: SessionNotice?
         func message(_ notice: SessionNotice) -> AppEvent {
-            .init(session_id: 42, kind: AppEventKind.notice, detail: .init(notice: notice))
+            .init(sessionID: 42, content: .notice(notice))
         }
         do {
             let first = SessionNotice(.commandStarted)
@@ -111,9 +110,9 @@ struct AppConcurrencyTests {
             #expect(box?.push(message(first), timeout: 0, cancellation: nil) == 1)
             let second = SessionNotice(.commandEnded(0))
             rejected = second
-            var cancelled = true
+            let cancelled = MailboxCancellation(cancelled: true)
             let event = message(second)
-            #expect(box?.push(event, timeout: 0, cancellation: &cancelled) == 0)
+            #expect(box?.push(event, timeout: 0, cancellation: cancelled) == 0)
         }
         #expect(accepted != nil && rejected == nil)
         box = nil

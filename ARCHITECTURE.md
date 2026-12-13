@@ -424,8 +424,10 @@ In-flight frames retain the Metal resources needed until completion.
 | GPU | Each in-flight frame owns resources until completion permits reuse. |
 
 The Swift session host owns the workers, child launch plan and initial layout.
-It retains the input policy and a shared font grid, then allocates separate stable
-addresses for the terminal grid, VT parser and I/O state. It initializes the
+The main actor owns the input policy, font lease and `SessionStatus`.
+The renderer receives a font grid and initial geometry before its worker
+starts. The terminal grid and VT parser retain stable backing storage.
+The session initializes the
 grid from the effective terminal settings before binding the PTY stream.
 Session resizes the PTY before reflow. The parser, reflow, UI reads, search
 and rendering share a single SessionGrid lock. A full mailbox releases the
@@ -446,7 +448,7 @@ and a normal close use the same main-actor cleanup. Cleanup takes the recorded
 resources once, cancels queued delivery and closes the render queue to unblock
 a pending resize. It stops search, joins both workers and detaches the scene.
 Swift discards queued font and style transfers and releases search snapshots.
-SessionGrid releases its preedit reference and held frames. The session releases input gestures while their grid pins are valid
+The grid releases its marked text and held frames. The session releases input gestures while their grid pins are valid
 and closes the grid last.
 
 Closing a native presentation cancels pending clipboard requests. Final view
@@ -456,6 +458,26 @@ until the main actor finishes teardown. A late clipboard request sees the
 missing view and is denied. The native Metal setup receives the NSView separately.
 
 ## Configuration and events
+
+Bindings use `ApplicationAction` in the App module. Its associated values
+carry window arguments and title strings. A native tab owns one window
+controller, so setting either title override updates that controller.
+An empty override restores its normal title. OSC titles, directories and
+notifications travel in length-delimited byte arrays. The app validates
+UTF-8 for display and retains the original title bytes for replies.
+
+Physical keys use the stable protocol order in `PhysicalKey.swift`.
+The event retains its Swift string until binding lookup or encoding
+borrows UTF-8. A release record deliberately omits text. Hardware code
+zero, unknown codes and the App Intents key subset have distinct rules.
+
+`SessionNotices.swift` routes typed events to the main actor. A producer
+holds a cancellation token. Cancellation marks the token and wakes
+blocked producers under the same mailbox mutex used during enqueue.
+`SessionIOCommands.swift` carries navigation, reports, configuration and
+writes as associated values. The first 38 bytes fit inline for short
+writes. Larger writes share a single immutable allocation. A VT query
+creates an owned reply before enqueue can yield the grid lock.
 
 Swift initializes process limits and locale. The App tracks launch readiness
 on the main actor. Each Session starts and joins its own I/O and render workers.
@@ -678,13 +700,15 @@ waits for outstanding slots before releasing the frame pool and pipelines. This 
 startup failure before the render worker starts.
 
 Failed startup uses the same session cleanup as a normal close.
-`SessionGrid` retains the Swift terminal and the shared channel address
-through worker shutdown. It owns the pointer, marked text and synchronized
-frame capture. Swift input and search borrow the grid under the same lock.
-Swift `SessionWorker` serializes start and stop, and `SessionRuntime` owns the
-PTY, reader and writer. The worker captures configured startup input in one
-borrow while the configuration is live. Literal bytes and path names belong
-to the session; preparation opens files before fork and the writer reads them
+`SessionGrid` protects the terminal, window geometry, output revision and
+frame input with one lock. The main actor owns the session status and
+takes selection delimiters from the current Swift input policy. Word
+queries borrow their contiguous scalar buffer only during the scan.
+`SessionWorker` serializes start and stop. `SessionRuntime` owns the PTY,
+reader and writer. Configured literal bytes and path names are Swift
+arrays. Explicit startup input replaces the configured sources and retains
+embedded zero bytes. Preparation rejects zero bytes in paths before
+calling open. The writer retains literals across partial writes and reads files
 in bounded chunks. Swift removes up to 32 messages from the mailbox per
 delivery and yields after 256 KiB of input. One oversized paste stays intact.
 Focus, visibility, appearance, geometry reports and queued viewport moves

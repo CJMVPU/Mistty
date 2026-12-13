@@ -6,17 +6,13 @@ import AppKit
 extension TerminalRuntime.App {
     static func undo(_ app: TerminalRuntime.App, target: ApplicationActionTarget) -> Bool {
         let undoManager: UndoManager?
-        switch target.tag {
-        case TargetTag.app:
+        switch target.scope {
+        case .app:
             undoManager = app.undoManager
 
-        case TargetTag.surface:
+        case .surface:
             guard let surfaceView = target.context?.view else { return false }
             undoManager = surfaceView.windowRegistry.owner(of: surfaceView)?.undoManager
-
-        default:
-            assertionFailure()
-            return false
         }
 
         guard let undoManager, undoManager.canUndo else { return false }
@@ -26,17 +22,13 @@ extension TerminalRuntime.App {
 
     static func redo(_ app: TerminalRuntime.App, target: ApplicationActionTarget) -> Bool {
         let undoManager: UndoManager?
-        switch target.tag {
-        case TargetTag.app:
+        switch target.scope {
+        case .app:
             undoManager = app.undoManager
 
-        case TargetTag.surface:
+        case .surface:
             guard let surfaceView = target.context?.view else { return false }
             undoManager = surfaceView.windowRegistry.owner(of: surfaceView)?.undoManager
-
-        default:
-            assertionFailure()
-            return false
         }
 
         guard let undoManager, undoManager.canRedo else { return false }
@@ -45,58 +37,42 @@ extension TerminalRuntime.App {
     }
 
     static func newWindow(_ app: TerminalRuntime.App, target: ApplicationActionTarget) {
-        switch target.tag {
-        case TargetTag.app:
+        switch target.scope {
+        case .app:
             _ = TerminalController.newWindow(app)
-        case TargetTag.surface:
+        case .surface:
             guard let surface = target.context?.surface else { return }
             let config = TerminalRuntime.SurfaceConfiguration(inheriting: surface, context: SurfaceContext.window,
                                                       policy: app.config.snapshot.inheritance)
             _ = TerminalController.newWindow(app, withBaseConfig: config)
-        default:
-            assertionFailure()
         }
     }
 
     static func newTab(_ app: TerminalRuntime.App, target: ApplicationActionTarget) {
-        switch target.tag {
-        case TargetTag.app:
+        switch target.scope {
+        case .app:
             return
 
-        case TargetTag.surface:
+        case .surface:
             guard let surfaceView = target.context?.view else { return }
             surfaceView.windowRegistry.owner(of: surfaceView)?.requestNewTab(from: surfaceView)
-
-        default:
-            assertionFailure()
         }
     }
 
     static func newSplit(
         _ app: TerminalRuntime.App,
         target: ApplicationActionTarget,
-        direction: ActionSplitDirection) {
-        switch target.tag {
-        case TargetTag.app:
+        direction: SplitTree<TerminalRuntime.SurfaceView>.NewDirection) {
+        switch target.scope {
+        case .app:
             // New split does nothing with an app target
             TerminalRuntime.logger.warning("new split does nothing with an app target")
             return
 
-        case TargetTag.surface:
+        case .surface:
             guard let surfaceView = target.context?.view else { return }
 
-            let splitDirection: SplitTree<TerminalRuntime.SurfaceView>.NewDirection
-            switch direction {
-            case ActionSplitDirection.right: splitDirection = .right
-            case ActionSplitDirection.left: splitDirection = .left
-            case ActionSplitDirection.down: splitDirection = .down
-            case ActionSplitDirection.up: splitDirection = .up
-            default: return
-            }
-            surfaceView.split(splitDirection)
-
-        default:
-            assertionFailure()
+            surfaceView.split(direction)
         }
     }
 
@@ -104,20 +80,16 @@ extension TerminalRuntime.App {
         _ app: TerminalRuntime.App,
         target: ApplicationActionTarget
     ) -> Bool {
-        switch target.tag {
-        case TargetTag.app:
+        switch target.scope {
+        case .app:
             return false
 
-        case TargetTag.surface:
+        case .surface:
             guard let surfaceView = target.context?.view else { return false }
 
             guard let controller = surfaceView.windowRegistry.owner(of: surfaceView) else { return false }
             controller.presentTerminal(surfaceView)
             return true
-
-        default:
-            assertionFailure()
-            return false
         }
     }
 
@@ -135,10 +107,6 @@ extension TerminalRuntime.App {
 
         case ActionCloseTabMode.right:
             (surfaceView.windowRegistry.owner(of: surfaceView) as? TerminalController)?.closeTabsOnTheRight(surfaceView)
-            return
-
-        default:
-            assertionFailure()
         }
     }
 
@@ -178,43 +146,37 @@ extension TerminalRuntime.App {
     static func ringBell(
         _ app: TerminalRuntime.App,
         target: ApplicationActionTarget) {
-        switch target.tag {
-        case TargetTag.app:
+        switch target.scope {
+        case .app:
             // Technically we could still request app attention here but there
             // are no known cases where the bell is rang with an app target so
             // I think its better to warn.
             TerminalRuntime.logger.warning("ring bell does nothing with an app target")
             return
 
-        case TargetTag.surface:
+        case .surface:
             guard let context = target.context, context.admitBell() else { return }
             context.view?.ringBell()
-
-        default:
-            assertionFailure()
         }
     }
 
     static func moveTab(
         _ app: TerminalRuntime.App,
         target: ApplicationActionTarget,
-        move: ActionMoveTab) -> Bool {
-            switch target.tag {
-            case TargetTag.app:
+        move: Int) -> Bool {
+            switch target.scope {
+            case .app:
                 TerminalRuntime.logger.warning("move tab does nothing with an app target")
                 return false
 
-            case TargetTag.surface:
+            case .surface:
                 guard let surfaceView = target.context?.view else { return false }
 
                 // See gotoTab for notes on this check.
                 guard (surfaceView.window?.tabGroup?.windows.count ?? 0) > 1 else { return false }
 
                 guard let controller = surfaceView.windowRegistry.owner(of: surfaceView) as? TerminalController else { return false }
-                controller.moveTab(from: surfaceView, action: TerminalRuntime.Action.MoveTab(c: move))
-
-            default:
-                assertionFailure()
+                controller.moveTab(from: surfaceView, by: move)
             }
 
             return true
@@ -223,12 +185,12 @@ extension TerminalRuntime.App {
     static func moveTabToNewWindow(
         _ app: TerminalRuntime.App,
         target: ApplicationActionTarget) -> Bool {
-            switch target.tag {
-            case TargetTag.app:
+            switch target.scope {
+            case .app:
                 TerminalRuntime.logger.warning("move tab to new window does nothing with an app target")
                 return false
 
-            case TargetTag.surface:
+            case .surface:
                 guard let surfaceView = target.context?.view else { return false }
 
                 // See gotoTab for notes on this check. A lone tab is already
@@ -236,9 +198,6 @@ extension TerminalRuntime.App {
                 guard (surfaceView.window?.tabGroup?.windows.count ?? 0) > 1 else { return false }
 
                 surfaceView.window?.moveTabToNewWindow(nil)
-
-            default:
-                assertionFailure()
             }
 
             return true
@@ -247,13 +206,13 @@ extension TerminalRuntime.App {
     static func gotoTab(
         _ app: TerminalRuntime.App,
         target: ApplicationActionTarget,
-        tab: ActionGotoTab) -> Bool {
-            switch target.tag {
-            case TargetTag.app:
+        tab: TerminalRuntime.TabDestination) -> Bool {
+            switch target.scope {
+            case .app:
                 TerminalRuntime.logger.warning("goto tab does nothing with an app target")
                 return false
 
-            case TargetTag.surface:
+            case .surface:
                 guard let surfaceView = target.context?.view else { return false }
 
                 // Similar to goto_split (see comment there) about our performability,
@@ -261,12 +220,7 @@ extension TerminalRuntime.App {
                 guard (surfaceView.window?.tabGroup?.windows.count ?? 0) > 1 else { return false }
 
                 guard let controller = surfaceView.windowRegistry.owner(of: surfaceView) as? TerminalController else { return false }
-                if let destination = TerminalRuntime.TabDestination(coreValue: tab) {
-                    controller.gotoTab(from: surfaceView, tab: destination)
-                }
-
-            default:
-                assertionFailure()
+                controller.gotoTab(from: surfaceView, tab: tab)
             }
 
             return true
@@ -275,21 +229,18 @@ extension TerminalRuntime.App {
     static func gotoSplit(
         _ app: TerminalRuntime.App,
         target: ApplicationActionTarget,
-        direction: ActionGotoSplit) -> Bool {
-            switch target.tag {
-            case TargetTag.app:
+        direction splitDirection: TerminalRuntime.SplitFocusDirection) -> Bool {
+            switch target.scope {
+            case .app:
                 TerminalRuntime.logger.warning("goto split does nothing with an app target")
                 return false
 
-            case TargetTag.surface:
+            case .surface:
                 guard let surfaceView = target.context?.view else { return false }
                 guard let controller = surfaceView.windowRegistry.owner(of: surfaceView) else { return false }
 
                 // If the window has no splits, the action is not performable
                 guard controller.surfaceTree.isSplit else { return false }
-
-                // Convert the C API direction to our Swift type
-                guard let splitDirection = TerminalRuntime.SplitFocusDirection.from(direction: direction) else { return false }
 
                 // Find the current node in the tree
                 guard let targetNode = controller.surfaceTree.root?.node(view: surfaceView) else { return false }
@@ -306,10 +257,6 @@ extension TerminalRuntime.App {
                 controller.focusSplit(from: surfaceView, direction: splitDirection)
 
                 return true
-
-            default:
-                assertionFailure()
-                return false
             }
     }
 
@@ -345,8 +292,6 @@ extension TerminalRuntime.App {
             step = 1
         case ActionGotoWindow.previous:
             step = -1
-        default:
-            return false
         }
 
         // Iterate with wrap-around until we find a valid window or return to start
@@ -373,26 +318,21 @@ extension TerminalRuntime.App {
     static func resizeSplit(
         _ app: TerminalRuntime.App,
         target: ApplicationActionTarget,
-        resize: ActionResizeSplit) -> Bool {
-            switch target.tag {
-            case TargetTag.app:
+        direction: TerminalRuntime.SplitResizeDirection, amount: UInt16) -> Bool {
+            switch target.scope {
+            case .app:
                 TerminalRuntime.logger.warning("resize split does nothing with an app target")
                 return false
 
-            case TargetTag.surface:
+            case .surface:
                 guard let surfaceView = target.context?.view else { return false }
                 guard let controller = surfaceView.windowRegistry.owner(of: surfaceView) else { return false }
 
                 // If the window has no splits, the action is not performable
                 guard controller.surfaceTree.isSplit else { return false }
 
-                guard let resizeDirection = TerminalRuntime.SplitResizeDirection.from(direction: resize.direction) else { return false }
-                controller.resizeSplit(from: surfaceView, direction: resizeDirection, amount: resize.amount)
+                controller.resizeSplit(from: surfaceView, direction: direction, amount: amount)
                 return true
-
-            default:
-                assertionFailure()
-                return false
             }
     }
 
@@ -419,10 +359,8 @@ extension TerminalRuntime.App {
     static func toggleFloatWindow(
         _ app: TerminalRuntime.App,
         target: ApplicationActionTarget,
-        mode mode_raw: ActionFloatWindow
+        mode: TerminalRuntime.SetFloatWindow
     ) {
-        guard let mode = TerminalRuntime.SetFloatWIndow.from(mode_raw) else { return }
-
         guard let surfaceView = self.surfaceView(for: target) else { return }
         guard let window = surfaceView.window as? TerminalWindow else { return }
 
@@ -446,35 +384,30 @@ extension TerminalRuntime.App {
         _ app: TerminalRuntime.App,
         target: ApplicationActionTarget
     ) {
-        switch target.tag {
-        case TargetTag.app:
+        switch target.scope {
+        case .app:
             TerminalRuntime.logger.warning("toggle background opacity does nothing with an app target")
             return
 
-        case TargetTag.surface:
+        case .surface:
             guard let surfaceView = target.context?.view,
                 let controller = surfaceView.windowRegistry.owner(of: surfaceView) else { return }
 
             controller.toggleBackgroundOpacity()
-
-        default:
-            assertionFailure()
         }
     }
 
     static func toggleSecureInput(
         _ app: TerminalRuntime.App,
         target: ApplicationActionTarget,
-        mode mode_raw: ActionSecureInput
+        mode: TerminalRuntime.SetSecureInput
     ) {
-        guard let mode = TerminalRuntime.SetSecureInput.from(mode_raw) else { return }
-
-        switch target.tag {
-        case TargetTag.app:
+        switch target.scope {
+        case .app:
             guard let appDelegate = app.delegate as? AppDelegate else { return }
             appDelegate.setSecureInput(mode)
 
-        case TargetTag.surface:
+        case .surface:
             guard let surfaceView = target.context?.view else { return }
             guard app.config.autoSecureInput else { return }
 
@@ -488,9 +421,6 @@ extension TerminalRuntime.App {
             case .toggle:
                 surfaceView.passwordInput = !surfaceView.passwordInput
             }
-
-        default:
-            assertionFailure()
         }
     }
 

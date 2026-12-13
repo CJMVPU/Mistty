@@ -106,21 +106,11 @@ extension BaseTerminalController {
         // The target must be within our tree
         guard let targetNode = surfaceTree.root?.node(view: target) else { return }
 
-        // Convert TerminalRuntime.SplitResizeDirection to SplitTree.Spatial.Direction
-        let spatialDirection: SplitTree<TerminalRuntime.SurfaceView>.Spatial.Direction
-        switch direction {
-        case .up: spatialDirection = .up
-        case .down: spatialDirection = .down
-        case .left: spatialDirection = .left
-        case .right: spatialDirection = .right
-        }
-
-        // Use viewBounds for the spatial calculation bounds
         let bounds = CGRect(origin: .zero, size: surfaceTree.viewBounds())
 
         // Perform the resize using the new SplitTree resize method
         do {
-            surfaceTree = try surfaceTree.resizing(node: targetNode, by: amount, in: spatialDirection, with: bounds)
+            surfaceTree = try surfaceTree.resizing(node: targetNode, by: amount, in: direction, with: bounds)
         } catch {
             TerminalRuntime.logger.warning("failed to resize split: \(error, privacy: .public)")
         }

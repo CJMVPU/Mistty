@@ -18,20 +18,19 @@ final class SessionCapture {
     var effects: [Effect] = []
 
     func receive(_ event: AppEvent) {
-        switch event.kind {
-        case AppEventKind.bell: bells += 1
-        case AppEventKind.progress: progress.append(event.detail.progress.progress)
-        case AppEventKind.notice:
-            let notice = event.detail.notice!
+        switch event.content {
+        case .bell: bells += 1
+        case .progress(let value): progress.append(value.progress)
+        case .notice(let notice):
             switch notice.content {
             case .readSelection(let destination): reads.append(destination)
             case .writeSelection(let destination, let bytes): writes.append((destination, bytes))
             case .kittyClipboard(let request): requests.append(request)
             case .title(let bytes):
                 titles.append(bytes)
-                effects.append(.title(String(decoding: bytes.dropLast(), as: UTF8.self)))
+                effects.append(.title(String(decoding: bytes, as: UTF8.self)))
             case .directory(let bytes):
-                effects.append(.directory(String(decoding: bytes.dropLast(), as: UTF8.self)))
+                effects.append(.directory(String(decoding: bytes, as: UTF8.self)))
             case .notification(_, let body): notifications.append(body)
             default: break
             }
@@ -40,15 +39,15 @@ final class SessionCapture {
     }
 
     func receive(_ command: SessionIOCommand) {
-        switch command.kind {
-        case SessionIOOperation.colorSchemeReport: effects.append(.color)
-        case SessionIOOperation.sizeReport: effects.append(.size)
-        case SessionIOOperation.visibilityReport: effects.append(.visibility)
-        case SessionIOOperation.writeSmall:
-            replies.append(withUnsafeBytes(of: command.payload.small) { Data($0.prefix(Int(command.flags))) })
+        switch command {
+        case .report(.appearance): effects.append(.color)
+        case .report(.size): effects.append(.size)
+        case .report(.visibility): effects.append(.visibility)
+        case .writeSmall(let bytes, let count):
+            replies.append(withUnsafeBytes(of: bytes) { Data($0.prefix(Int(count))) })
             effects.append(.bytes(replies.last!))
-        case SessionIOOperation.writeAlloc:
-            replies.append(Data(bytes: command.payload.buffer.bytes, count: command.payload.buffer.count))
+        case .writeBuffer(let buffer):
+            replies.append(Data(bytes: buffer.bytes, count: buffer.count))
             effects.append(.bytes(replies.last!))
         default: break
         }
@@ -71,8 +70,8 @@ enum SessionEffectsRegression {
             let snapshot = SurfaceTextRead(view: replay.grid.textView()).snapshot(.screen)
             let seen = replay.capture
             try check(snapshot?.text == "A\n 中文😄�X", "screen at split \(cut) \(String(describing: snapshot?.text))")
-            try check(seen.bells == 1 && seen.titles == [Array("title".utf8) + [0]], "title or bell at split \(cut)")
-            try check(seen.notifications == [Array("body".utf8) + [0]], "notification at split \(cut)")
+            try check(seen.bells == 1 && seen.titles == [Array("title".utf8)], "title or bell at split \(cut)")
+            try check(seen.notifications == [Array("body".utf8)], "notification at split \(cut)")
             try check(seen.writes.count == 1 && seen.writes[0].0 == Clipboard.standard &&
                       seen.writes[0].1 == Array("aA==".utf8), "OSC 52 at split \(cut)")
             try check(seen.replies == [Data("\(esc)[0n".utf8)], "DSR at split \(cut)")

@@ -43,15 +43,15 @@ import Testing
         let app = TerminalRuntime.App(configPath: "/dev/null")
         let view = makeView(app)
         let surface = try #require(view.surfaceModel)
-        let baseline = surface.callbackContext.status.pointee.layout.geometry.cell
+        let baseline = surface.callbackContext.status.layout.geometry.cell
         #expect(baseline.width > 0 && baseline.height > 0)
         let changes = try TemporaryConfig("adjust-cell-width = 7\nadjust-cell-height = 100%")
         try deliver(changes, to: view)
-        let changed = surface.callbackContext.status.pointee.layout.geometry.cell
+        let changed = surface.callbackContext.status.layout.geometry.cell
         #expect(changed.width == baseline.width + 7)
         #expect(changed.height == baseline.height * 2)
         try deliver(try TemporaryConfig("adjust-cell-width =\nadjust-cell-height ="), to: view)
-        let reset = surface.callbackContext.status.pointee.layout.geometry.cell
+        let reset = surface.callbackContext.status.layout.geometry.cell
         #expect(reset.width == baseline.width && reset.height == baseline.height)
     }
 
@@ -79,15 +79,15 @@ import Testing
         let app = TerminalRuntime.App(configPath: "/dev/null")
         let original = makeView(app)
         weak let live = original.surfaceModel
-        let originalID = try #require(live?.callbackContext.status.pointee.session_id)
+        let originalID = try #require(live?.callbackContext.status.session_id)
         #expect(originalID != 0)
-        #expect(live?.callbackContext.status.pointee.initial_session == true)
+        #expect(live?.callbackContext.status.initial_session == true)
         var replacement: TerminalRuntime.SurfaceView?
         let found = app.withSession(originalID) { borrowed in
             original.releaseSession()
             replacement = makeView(app)
             #expect(borrowed === live)
-            #expect(borrowed.callbackContext.status.pointee.session_id == originalID)
+            #expect(borrowed.callbackContext.status.session_id == originalID)
         }
         #expect(found)
         #expect(live == nil)
@@ -95,8 +95,8 @@ import Testing
         let resolved = app.withSession(originalID) { _ in staleDeliveries += 1 }
         #expect(!resolved && staleDeliveries == 0)
         let next = try #require(replacement?.surfaceModel)
-        #expect(next.callbackContext.status.pointee.session_id != originalID)
-        #expect(!next.callbackContext.status.pointee.initial_session)
+        #expect(next.callbackContext.status.session_id != originalID)
+        #expect(!next.callbackContext.status.initial_session)
         withExtendedLifetime(replacement) {}
     }
 

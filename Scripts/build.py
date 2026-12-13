@@ -125,8 +125,8 @@ def build_terminal_tool(prefix, sanitize, suites=None):
     inputs = sorted((sources / 'TerminalCore').rglob('*.swift'))
     inputs.extend(sorted(session.glob('Session*.swift')))
     inputs.extend(session / f'Bridge/{name}.swift' for name in (
-        'SessionNotices', 'SessionLayout', 'SessionGrid', 'VTDispatch', 'OSCDispatch',
-        'ControlStrings', 'TerminalWriteFrame', 'SessionVTStream', 'IOCommands', 'PointerPattern'))
+        'SessionLayout', 'VTDispatch', 'OSCDispatch',
+        'ControlStrings', 'TerminalWriteFrame', 'SessionVTStream', 'PointerPattern'))
     inputs.extend(sources / 'Renderer' / f'{name}.swift' for name in (
         'Bridge/Viewport', 'TerminalViewportFrame', 'TerminalViewportRow', 'TerminalViewportLinks',
         'TerminalImageTexture', 'TerminalImageCapture', 'TerminalImagePlacements', 'TerminalImagePlane', 'TerminalSearchHighlights',

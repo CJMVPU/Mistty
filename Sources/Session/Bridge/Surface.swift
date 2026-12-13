@@ -36,7 +36,7 @@ extension TerminalRuntime {
 
         @MainActor func publishMetrics(defaultWindowSize: SessionCellSize? = nil) {
             guard let view = callbackContext.view else { return }
-            let layout = callbackContext.status.pointee.layout
+            let layout = callbackContext.status.layout
             if let pixels = layout.initialWindowSize {
                 view.initialSize = NSSize(width: Double(pixels.width), height: Double(pixels.height))
                 if app.initialWindowContentSize == nil {
@@ -113,7 +113,7 @@ extension TerminalRuntime {
             }
         }
 
-        nonisolated func traceCompositor(stage: UInt32, sequence: UInt64, time: Double, prediction: Double = 0) {
+        nonisolated func traceCompositor(stage: TerminalFrameTrace.WindowStage, sequence: UInt64, time: Double, prediction: Double = 0) {
             frameTrace?.window(stage: stage, sequence: sequence, time: time, prediction: prediction)
         }
 
@@ -127,17 +127,17 @@ extension TerminalRuntime {
 
         @MainActor @discardableResult
         func updateConfig(_ source: TerminalRuntime.Config) -> Bool {
-            let effective = source.applyingAppearance(dark: callbackContext.status.pointee.dark).frozen()
+            let effective = source.applyingAppearance(dark: callbackContext.status.dark).frozen()
             let context = callbackContext
             return effective.withSessionSource { style, defaults, _, plan in
                 guard let channel = context.sessionGrid else { return false }
-                let configuration = SessionIOConfiguration(defaults, dark: context.status.pointee.dark)
+                let configuration = SessionIOConfiguration(defaults, dark: context.status.dark)
                 guard context.zoom(command: .reload, amount: 0, defaults: defaults.layout, plan: plan),
                       channel.mailbox.push(.style(style)) else { return false }
                 context.wakeRenderer()
                 guard context.workers?.io.enqueueConfiguration(configuration) == true else { return false }
                 context.selectionPolicy = effective.selectionPolicy
-                context.status.pointee.policy = defaults.policy
+                context.status.policy = defaults.policy
                 context.keys.bindings = effective.keyBindings
                 endSequence(flush: false)
                 _ = deactivateTables(all: true)
@@ -145,7 +145,7 @@ extension TerminalRuntime {
                 context.waitAfterCommand = defaults.wait_after_command
                 let snapshot = effective.snapshot
                 if let title = snapshot.title {
-                    title.withCString { context.storeTitle($0, count: strlen($0)) }
+                    context.storeTitle(title.utf8)
                     context.view?.setTitle(title)
                 }
                 context.view?.acceptConfiguration(.init(snapshot))
@@ -193,8 +193,8 @@ extension TerminalRuntime {
                     return true
                 }
             case .toggleReadonly:
-                callbackContext.status.pointee.read_only.toggle()
-                callbackContext.view?.setReadonly(callbackContext.status.pointee.read_only)
+                callbackContext.status.read_only.toggle()
+                callbackContext.view?.setReadonly(callbackContext.status.read_only)
             case .resetFontSize:
                 return callbackContext.zoom(command: .reset, amount: 0)
             }
@@ -245,8 +245,8 @@ extension TerminalRuntime {
         @MainActor func setFocus(_ focused: Bool) {
             if focused { app.lastFocusedSurface = self }
             let status = callbackContext.status
-            guard status.pointee.focused != focused else { return }
-            status.pointee.focused = focused
+            guard status.focused != focused else { return }
+            status.focused = focused
             callbackContext.postRenderer(.focus(focused))
             if !focused { releasePressedKeys() }
             callbackContext.wakeRenderer()
@@ -260,8 +260,8 @@ extension TerminalRuntime {
 
         @MainActor func setVisible(_ visible: Bool) {
             let status = callbackContext.status
-            guard status.pointee.visible != visible else { return }
-            status.pointee.visible = visible
+            guard status.visible != visible else { return }
+            status.visible = visible
             callbackContext.searchSignal?.setVisible(visible)
             var report = false
             withInput { input in
@@ -282,7 +282,7 @@ extension TerminalRuntime {
             let cellPixels: CGSize
         }
         @MainActor var size: Size {
-            let layout = callbackContext.status.pointee.layout
+            let layout = callbackContext.status.layout
             let geometry = layout.geometry
             let grid = layout.grid
             return Size(columns: grid.columns, rows: grid.rows,
@@ -293,8 +293,8 @@ extension TerminalRuntime {
             callbackContext.scale(x: x, y: y)
         }
         @MainActor func setColorScheme(dark: Bool) {
-            guard callbackContext.status.pointee.dark != dark else { return }
-            callbackContext.status.pointee.dark = dark
+            guard callbackContext.status.dark != dark else { return }
+            callbackContext.status.dark = dark
             app.applyTheme(surface: self)
             callbackContext.workers?.io.enqueueReport(.appearance)
         }
@@ -302,7 +302,7 @@ extension TerminalRuntime {
         @MainActor func sendPressure(stage: UInt32, pressure: Double) {
             guard stage <= 2, stage != pressureStage else { return }
             pressureStage = stage
-            if stage == 2 && callbackContext.status.pointee.pressed_buttons & (1 << InputMouseButton.left.rawValue) != 0 {
+            if stage == 2 && callbackContext.status.pressed_buttons & (1 << Input.MouseButton.left.number) != 0 {
                 _ = callbackContext.advanceGesture(.pressure)
                 callbackContext.updateSelectionScroll()
             }
@@ -423,7 +423,7 @@ extension TerminalRuntime {
             textRead(viewport ? .viewport : .screen).snapshot?.text ?? ""
         }
         @MainActor var font: CTFont? {
-            callbackContext.presentation.font(scale: CGFloat(callbackContext.status.pointee.layout.scale_y))
+            callbackContext.presentation.font(scale: CGFloat(callbackContext.status.layout.scale_y))
         }
 
         enum SearchDirection {
@@ -451,7 +451,7 @@ extension TerminalRuntime {
 
         @MainActor
         var needsQuitConfirmation: Bool {
-            let status = callbackContext.status.pointee
+            let status = callbackContext.status
             return sessionShouldConfirm(status.read_only, status.child_exited || status.faulted,
                                         status.policy.confirm_always, status.policy.confirm_away_from_prompt) {
                 callbackContext.cursorAtPrompt
@@ -459,7 +459,7 @@ extension TerminalRuntime {
         }
 
         @MainActor
-        var processExited: Bool { callbackContext.status.pointee.child_exited }
+        var processExited: Bool { callbackContext.status.child_exited }
 
         /// Send text to the terminal using paste semantics. This doesn't send key events, so keyboard
         /// shortcuts and other encodings do not take effect. Bracketed paste framing is applied when
@@ -473,7 +473,7 @@ extension TerminalRuntime {
                 input.scrollToBottom()
                 return true
             }
-            guard !callbackContext.status.pointee.read_only, let worker = callbackContext.workers?.io else { return }
+            guard !callbackContext.status.read_only, let worker = callbackContext.workers?.io else { return }
             var contents = text
             contents.withUTF8 { bytes in
                 let frame = TerminalPasteFrame(bytes: bytes, bracketed: bracketed)
@@ -491,7 +491,7 @@ extension TerminalRuntime {
         func keyTranslationMods(_ mods: Input.Mods) -> Input.Mods {
             guard mods.contains(.alt) else { return mods }
             let useAlt: Bool
-            switch callbackContext.status.pointee.policy.option_as_alt {
+            switch callbackContext.status.policy.option_as_alt {
             case 0: useAlt = false
             case 1: useAlt = true
             case 2: useAlt = !mods.contains(.altRight)
@@ -510,46 +510,48 @@ extension TerminalRuntime {
         /// - Parameter event: The key event to send to the terminal
         @MainActor @discardableResult
         func sendKeyEvent(_ event: Input.KeyEvent) -> Bool {
-            event.withInputKey { keyEvent($0, probe: false) > 0 }
+            dispatchKey(event.terminalKey)
         }
 
         @MainActor
         func keyIsBinding(_ event: Input.KeyEvent) -> Input.BindingFlags? {
-            event.withInputKey { value in
-                guard value.action != InputAction.release else { return nil }
-                let flags = keyEvent(value, probe: true)
-                return flags < 0 ? nil : Input.BindingFlags(cFlags: BindingOptions(rawValue: UInt32(flags)))
-            }
+            guard event.action != .release else { return nil }
+            return callbackContext.keys.match(mappedKey(event.terminalKey))?.entry.flags
         }
 
         @MainActor
-        private func keyEvent(_ value: InputKey, probe: Bool) -> Int32 {
+        private func mappedKey(_ value: InputKey) -> InputKey {
             var key = value
-            let mods = callbackContext.status.pointee.policy.mappedModifiers(UInt16(truncatingIfNeeded: key.mods.rawValue))
+            let mods = callbackContext.status.policy.mappedModifiers(UInt16(truncatingIfNeeded: key.mods.rawValue))
             key.mods = KeyModifiers(rawValue: UInt32(mods))
-            if probe { return callbackContext.keys.match(key).map { Int32($0.entry.flags.rawValue) } ?? -1 }
-            return (dispatchBindingKey(key) ?? dispatchTerminalKey(key)) ? 1 : 0
+            return key
+        }
+
+        @MainActor
+        private func dispatchKey(_ value: InputKey) -> Bool {
+            let key = mappedKey(value)
+            return dispatchBindingKey(key) ?? dispatchTerminalKey(key)
         }
 
         @MainActor
         private func releasePressedKeys() {
             let status = callbackContext.status
-            guard status.pointee.has_pressed_key else { return }
-            var key = status.pointee.pressed_key
-            status.pointee.has_pressed_key = false
+            guard status.has_pressed_key else { return }
+            var key = status.pressed_key
+            status.has_pressed_key = false
             key.action = InputAction.release
-            let original = key.physical_key
-            if original != PhysicalKeyCode.unidentified { _ = keyEvent(key, probe: false) }
-            func release(_ modifier: KeyModifiers, _ right: PhysicalKeyCode, _ left: PhysicalKeyCode) {
+            let original = key.physicalKey
+            if original != nil { _ = dispatchKey(key) }
+            func release(_ modifier: KeyModifiers, _ right: PhysicalKey, _ left: PhysicalKey) {
                 guard key.mods.rawValue & modifier.rawValue != 0 else { return }
                 key.mods = KeyModifiers(rawValue: key.mods.rawValue & ~modifier.rawValue)
-                if original != right { key.physical_key = right; _ = keyEvent(key, probe: false) }
-                if original != left { key.physical_key = left; _ = keyEvent(key, probe: false) }
+                if original != right { key.physicalKey = right; _ = dispatchKey(key) }
+                if original != left { key.physicalKey = left; _ = dispatchKey(key) }
             }
-            release(KeyModifiers.shift, PhysicalKeyCode.shiftRight, PhysicalKeyCode.shiftLeft)
-            release(KeyModifiers.ctrl, PhysicalKeyCode.controlRight, PhysicalKeyCode.controlLeft)
-            release(KeyModifiers.alt, PhysicalKeyCode.altRight, PhysicalKeyCode.altLeft)
-            release(KeyModifiers.super, PhysicalKeyCode.metaRight, PhysicalKeyCode.metaLeft)
+            release(KeyModifiers.shift, PhysicalKey.shiftRight, PhysicalKey.shiftLeft)
+            release(KeyModifiers.ctrl, PhysicalKey.controlRight, PhysicalKey.controlLeft)
+            release(KeyModifiers.alt, PhysicalKey.altRight, PhysicalKey.altLeft)
+            release(KeyModifiers.super, PhysicalKey.metaRight, PhysicalKey.metaLeft)
         }
 
         /// Whether the terminal has captured mouse input.
@@ -576,10 +578,11 @@ extension TerminalRuntime {
         /// - Parameter event: The mouse button event to send to the terminal
         @MainActor @discardableResult
         func sendMouseButton(_ event: Input.MouseButtonEvent) -> Bool {
-            let button = UInt8(event.button.cMouseButton.rawValue), phase = UInt8(event.action.cMouseState.rawValue)
+            let button = event.button.number
+            let pressed = event.action == .press
             let mask: UInt16 = 1 << button
-            if phase == 0 { callbackContext.status.pointee.pressed_buttons &= ~mask } else { callbackContext.status.pointee.pressed_buttons |= mask }
-            return callbackContext.routePointer(.button(button, pressed: phase != 0), mods: UInt16(truncatingIfNeeded: event.mods.rawValue))
+            if !pressed { callbackContext.status.pressed_buttons &= ~mask } else { callbackContext.status.pressed_buttons |= mask }
+            return callbackContext.routePointer(.button(button, pressed: pressed), mods: UInt16(truncatingIfNeeded: event.mods.rawValue))
         }
 
         /// Send a mouse position event to the terminal.
@@ -592,11 +595,11 @@ extension TerminalRuntime {
         @MainActor
         func sendMousePos(_ event: Input.MousePosEvent) {
             let status = callbackContext.status
-            let x = Float(event.x) * status.pointee.layout.scale_x, y = Float(event.y) * status.pointee.layout.scale_y
+            let x = Float(event.x) * status.layout.scale_x, y = Float(event.y) * status.layout.scale_y
             // Repeated AppKit motion at the same backing pixel must not unhide the pointer.
-            if abs(status.pointee.pointer_x - x) < 1 && abs(status.pointee.pointer_y - y) < 1 { return }
-            status.pointee.pointer_x = x
-            status.pointee.pointer_y = y
+            if abs(status.pointer_x - x) < 1 && abs(status.pointer_y - y) < 1 { return }
+            status.pointer_x = x
+            status.pointer_y = y
             _ = callbackContext.routePointer(.motion, mods: UInt16(truncatingIfNeeded: event.mods.rawValue))
         }
 

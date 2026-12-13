@@ -6,14 +6,14 @@ import AppKit
 extension TerminalRuntime.App {
     static func paste(_ context: TerminalRuntime.SurfaceCallbackContext, location: Clipboard) -> Bool {
         guard context.view != nil, let surface = context.surface,
-              !context.status.pointee.read_only, let board = NSPasteboard.mistty(location) else { return false }
+              !context.status.read_only, let board = NSPasteboard.mistty(location) else { return false }
         if surface.wantsPasteEvent { return surface.pasteEvent(board.misttyAvailableMimes(), primary: location != Clipboard.standard) }
         guard let data = board.misttyData(forMime: "text/plain") else { return false }
         return surface.pasteClipboard(data)
     }
 
     private static func access(_ request: KittyClipboard, in context: TerminalRuntime.SurfaceCallbackContext) -> SelectionAccess {
-        let policy = context.status.pointee.policy
+        let policy = context.status.policy
         return SelectionAccess(rawValue: request.writing ? policy.clipboard_write : policy.clipboard_read) ?? .deny
     }
 
@@ -27,7 +27,7 @@ extension TerminalRuntime.App {
         let listing: [String]?
         switch request.operation {
         case .read(let types, let list):
-            guard !context.status.pointee.read_only else { return }
+            guard !context.status.read_only else { return }
             var cache: [String: Data] = [:]
             items = types.compactMap { type in
                 let canonical = KittyClipboard.Item.canonical(type)
@@ -129,7 +129,7 @@ extension TerminalRuntime.App {
     // OSC 52 reads use the standard pasteboard. The requested selector is
     // echoed back even when macOS has no corresponding selection.
     static func readSelection(_ destination: Clipboard, context: TerminalRuntime.SurfaceCallbackContext) {
-        let status = context.status.pointee
+        let status = context.status
         guard !status.read_only, let policy = SelectionAccess(rawValue: status.policy.clipboard_read),
               policy != .deny, let view = context.view, let data = NSPasteboard.terminalClipboard.misttyData(forMime: "text/plain") else { return }
         if policy == .allow {
@@ -143,18 +143,18 @@ extension TerminalRuntime.App {
             guard let context, context.view === view else { return }
             // Only the bytes that were previewed can be sent. A replacement,
             // cancellation or policy revocation must not reveal their contents.
-            let access = SelectionAccess(rawValue: context.status.pointee.policy.clipboard_read) ?? .deny
+            let access = SelectionAccess(rawValue: context.status.policy.clipboard_read) ?? .deny
             context.replySelection(confirmed && access != .deny ? data : Data(), destination: destination)
         }
     }
 
     static func writeSelection(_ encoded: [UInt8], to destination: Clipboard, context: TerminalRuntime.SurfaceCallbackContext) {
-        guard let policy = SelectionAccess(rawValue: context.status.pointee.policy.clipboard_write), policy != .deny,
+        guard let policy = SelectionAccess(rawValue: context.status.policy.clipboard_write), policy != .deny,
               let view = context.view, let pasteboard = NSPasteboard.mistty(destination),
               let data = SelectionTransfer.decode(encoded) else { return }
         applyClipboard([.init(mime: "text/plain", data: data)], in: view, pasteboard: pasteboard, confirm: policy == .ask) { [weak context, weak view] in
             guard let context, let view, context.view === view else { return false }
-            return (SelectionAccess(rawValue: context.status.pointee.policy.clipboard_write) ?? .deny) != .deny
+            return (SelectionAccess(rawValue: context.status.policy.clipboard_write) ?? .deny) != .deny
         }
     }
 }

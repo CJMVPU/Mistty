@@ -92,17 +92,17 @@ struct SessionMailboxTests {
         for value in 0..<MailboxLimits.capacity {
             #expect(box.push(value, wait: false))
         }
-        let scope = MailboxCancelScope()
+        let scope = MailboxCancellation()
         let accepted = Mutex<[Int: Int]>([:])
         for index in 0..<2 {
             DispatchQueue.global().async {
-                let result = box.pushCount(index, cost: 0, timeout: .max, cancellation: index == 0 ? scope.flag : nil)
+                let result = box.pushCount(index, cost: 0, timeout: .max, cancellation: index == 0 ? scope : nil)
                 accepted.withLock { $0[index] = result }
             }
         }
         try await NativeTestWait.until("both scoped producers blocked", timeout: .seconds(3), polling: .milliseconds(2),
                                        diagnostics: { "waiting=\(box.waiting)" }, { box.waiting == 2 })
-        box.cancel(scope.flag)
+        box.cancel(scope)
         try await NativeTestWait.until("only cancelled producer returns", timeout: .seconds(3), polling: .milliseconds(2),
                                        diagnostics: { "waiting=\(box.waiting)" }, { accepted.withLock { $0[0] == 0 } && box.waiting == 1 })
         let first = box.withBatch(limit: 1) { $0.first }
@@ -135,15 +135,8 @@ struct SessionMailboxTests {
     }
 }
 
-/// Only the queue reads or writes this flag while a producer is running.
-private nonisolated final class MailboxCancelScope: @unchecked Sendable {
-    let flag = UnsafeMutablePointer<Bool>.allocate(capacity: 1)
-    init() { flag.initialize(to: false) }
-    deinit { flag.deinitialize(count: 1); flag.deallocate() }
-}
-
 private nonisolated final class CommandGrid: SessionGridControls, Sendable {
-    func apply(_ command: SessionIOCommand) {}
+    func apply(_ command: SessionWorker.Navigation) {}
     func resize(_ size: PaneGeometry, retry: Bool) -> Bool { true }
     func resetSynchronizedOutput() {}
     func reportState() -> SessionReportState { .init() }

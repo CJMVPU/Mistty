@@ -139,31 +139,42 @@ nonisolated final class TerminalFrameTrace: @unchecked Sendable {
         }
     }
 
-    func window(stage: UInt32, sequence: UInt64, time: Double, prediction: Double) {
+    enum WindowStage: Sendable {
+        case tick, callback, submitted, displayed, prepare, windowLock, inputProbe, inputReady
+        case clockCallback, clockState, clockTarget, experimentPhase, wake, gpuFirst, gpuLast, enqueue
+        case skipped(SkipReason)
+    }
+
+    /// Stable IDs in the trace CSV. A displayed timestamp of zero is
+    /// reported separately because submission did occur in that case.
+    enum SkipReason: UInt64, Sendable {
+        case slotBusy = 1, occluded, layerResize, staleDrawable, incompletePane, unavailable
+    }
+
+    func window(stage: WindowStage, sequence: UInt64, time: Double, prediction: Double) {
         let time = Self.nanoseconds(time)
         switch stage {
-        case 0:
+        case .tick:
             enqueue(1) {
                 record("metal_tick", time: clock_gettime_nsec_np(CLOCK_UPTIME_RAW), time, Self.nanoseconds(prediction), sequence)
                 lastTick = sequence
             }
-        case 1: emit("metal_callback", time, sequence, 0)
-        case 2: enqueue { record("present_submit", time: clock_gettime_nsec_np(CLOCK_UPTIME_RAW), time, sequence, 0) }
-        case 3: enqueue { record("displayed", time: clock_gettime_nsec_np(CLOCK_UPTIME_RAW), time, sequence, 0) }
-        case 4: emit("window_prepare", time, Self.nanoseconds(prediction), sequence)
-        case 5: emit("window_lock", time, sequence, 0)
-        case 6: enqueue { record("input_probe", time: clock_gettime_nsec_np(CLOCK_UPTIME_RAW), time, sequence, 0) }
-        case 7: enqueue { record("input_ready", time: clock_gettime_nsec_np(CLOCK_UPTIME_RAW), revision.load(ordering: .acquiring), sequence, 0) }
-        case 8: emit("clock_callback", time, sequence, UInt64(prediction))
-        case 9: emit("clock_state", time, sequence, UInt64(prediction))
-        case 11: emit("clock_skip", time, sequence, UInt64(prediction))
-        case 12: emit("clock_target", time, Self.nanoseconds(prediction), sequence)
-        case 13: enqueue { record("experiment_phase", time: clock_gettime_nsec_np(CLOCK_UPTIME_RAW), time, sequence, UInt64(prediction)) }
-        case 15: emit("clock_wake", time, sequence, 0)
-        case 17: emit("window_gpu_first", time, Self.nanoseconds(prediction), sequence)
-        case 18: emit("window_gpu_last", time, Self.nanoseconds(prediction), sequence)
-        case 19: emit("window_enqueue", time, sequence, 0)
-        default: break
+        case .callback: emit("metal_callback", time, sequence, 0)
+        case .submitted: enqueue { record("present_submit", time: clock_gettime_nsec_np(CLOCK_UPTIME_RAW), time, sequence, 0) }
+        case .displayed: enqueue { record("displayed", time: clock_gettime_nsec_np(CLOCK_UPTIME_RAW), time, sequence, 0) }
+        case .prepare: emit("window_prepare", time, Self.nanoseconds(prediction), sequence)
+        case .windowLock: emit("window_lock", time, sequence, 0)
+        case .inputProbe: enqueue { record("input_probe", time: clock_gettime_nsec_np(CLOCK_UPTIME_RAW), time, sequence, 0) }
+        case .inputReady: enqueue { record("input_ready", time: clock_gettime_nsec_np(CLOCK_UPTIME_RAW), revision.load(ordering: .acquiring), sequence, 0) }
+        case .clockCallback: emit("clock_callback", time, sequence, UInt64(prediction))
+        case .clockState: emit("clock_state", time, sequence, UInt64(prediction))
+        case .skipped(let reason): emit("clock_skip", time, sequence, reason.rawValue)
+        case .clockTarget: emit("clock_target", time, Self.nanoseconds(prediction), sequence)
+        case .experimentPhase: enqueue { record("experiment_phase", time: clock_gettime_nsec_np(CLOCK_UPTIME_RAW), time, sequence, UInt64(prediction)) }
+        case .wake: emit("clock_wake", time, sequence, 0)
+        case .gpuFirst: emit("window_gpu_first", time, Self.nanoseconds(prediction), sequence)
+        case .gpuLast: emit("window_gpu_last", time, Self.nanoseconds(prediction), sequence)
+        case .enqueue: emit("window_enqueue", time, sequence, 0)
         }
     }
 }
