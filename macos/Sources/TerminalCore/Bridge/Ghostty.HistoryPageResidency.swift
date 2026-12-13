@@ -1,8 +1,0 @@
-import GhosttyKit
-
-typealias HistoryBlockAllocator = ghostty_history_allocator_s
-typealias HistoryCompressedBlock = ghostty_history_residency_s
-typealias HistoryRawMapping = ghostty_history_mapping_s
-typealias HistoryNodeLayout = ghostty_history_node_layout_s
-typealias HistoryMemoryStats = ghostty_history_memory_stats_s
-typealias HistoryCompression = ghostty_history_compression_s

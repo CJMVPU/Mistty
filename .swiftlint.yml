@@ -1,2 +1,5 @@
-included: macos
+included:
+  - Sources
+  - Tests/Native
+  - Tests/UITests
 child_config: macos/.swiftlint.yml

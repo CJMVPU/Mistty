@@ -1,5 +1,0 @@
-import GhosttyKit
-
-typealias KittyResidentImage = ghostty_kitty_image_s
-typealias KittyImageData = ghostty_kitty_image_data_s
-typealias KittyImageUsage = ghostty_kitty_image_usage_s

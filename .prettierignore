@@ -6,4 +6,4 @@ vendor/
 
 # Xcode and Icon Composer manage these resources
 macos/
-images/Mistty.icon/icon.json
+Resources/Images/Mistty.icon/icon.json

@@ -7,9 +7,9 @@ extend-exclude = [
   "artifacts/*",
   # vendored code
   "vendor/*",
-  "pkg/*",
+  "Dependencies/*",
   # "grey" color names are valid
-  "macos/Sources/TerminalCore/TerminalNamedColors.swift",
+  "Sources/TerminalCore/TerminalNamedColors.swift",
   # Do not self-check
   "typos.toml",
   # Fonts

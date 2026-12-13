@@ -6,7 +6,7 @@ Product and build boundaries are in [SCOPE.md](SCOPE.md).
 
 ## Native module responsibilities
 
-The Xcode application compiles four source groups under `macos/Sources` into the same executable.
+The Xcode application compiles four source groups under `Sources` into the same executable.
 
 | Group | Current production responsibilities |
 | --- | --- |
@@ -285,10 +285,10 @@ buffers, encodes the passes and submits the command buffer. GPU retirement
 releases the frame slot asynchronously.
 The application test streams a fixed VT fixture through a real PTY and
 checks the resulting history after leaving the alternate screen. The CLI
-width comparison and standalone parser benchmarks stay in ghostty-bench.
+width comparison and standalone parser benchmarks stay in mistty-bench.
 The app archive has no benchmark entry point.
 Terminal drawing reads the generated Unicode width table.
-`src/build/GenerateTerminalUnicode.swift` consumes the pinned Unicode
+`Scripts/Build/GenerateTerminalUnicode.swift` consumes the pinned Unicode
 Character Database and emits immutable widths, grapheme transitions and
 emoji presentation ranges. Native regressions check every scalar against recorded property fingerprints. The independent core probe compiles the production
 Swift files with this data and Wuffs using only Xcode tools. It exercises
@@ -305,7 +305,7 @@ use a small Objective-C exception catcher so an NSException can be returned to S
 
 ```mermaid
 flowchart TD
-    Delegate[AppDelegate] --> App[Ghostty.App]
+    Delegate[AppDelegate] --> App[TerminalRuntime.App]
     Delegate --> Quick[Reusable quick-terminal controller]
     Open[TerminalController.openControllers] --> Controller[Loaded terminal controller]
     Controller --> App
@@ -313,7 +313,7 @@ flowchart TD
     Controller --> Tree[Split tree / SurfaceView]
     Quick --> Tree
     Tree --> Lifecycle[TerminalSession]
-    Lifecycle --> Handle[Ghostty.Surface]
+    Lifecycle --> Handle[TerminalRuntime.Surface]
     Handle --> Context[SurfaceCallbackContext]
     Handle --> App
     App --> Mail[App event mailbox and session registry]
@@ -352,10 +352,10 @@ Window lookup and window retention are separate responsibilities. Loaded normal
 controllers are strongly retained by `openControllers` until window close;
 the app delegate separately retains the reusable quick terminal. A weak
 surface-owner index must not replace either lifetime mechanism. Moving strong
-controller retention under `Ghostty.App` would create a cycle through the
+controller retention under `TerminalRuntime.App` would create a cycle through the
 controller and through its surface handles unless explicitly broken.
 
-Each `Ghostty.App` now owns a `WindowRegistry` with weak keys and values. Views
+Each `TerminalRuntime.App` now owns a `WindowRegistry` with weak keys and values. Views
 retain only their creating app's index for lookup, including error views whose
 core handle could not be created. This does not retain App. No window scan or
 native attachment fallback participates in surface-owner lookup. The registry
@@ -384,7 +384,7 @@ application retains it while session workers can run. Standalone commands
 release it at exit. Native PTY children restore the file limit captured at
 process startup. The archive no longer stores or forwards that limit.
 
-The command catalog in `src/cli/commands.json` supplies help, command order
+The command catalog in `Resources/CLI/commands.json` supplies help, command order
 and option types to the Swift build tool and manual generator. The Swift tool
 combines it with the reflected configuration schema to render shell
 completions and editor syntax. Vim file detection, compiler and plugin resources are
@@ -478,12 +478,12 @@ Each action in a broadcast takes a fresh snapshot of the session registry.
 Later actions see new sessions and skip removed ones, even when an earlier
 action changed the configuration. The commands belong to the original chain.
 
-`Ghostty.ConfigSnapshot` is an immutable, Sendable copy of native display and window
+`TerminalRuntime.ConfigSnapshot` is an immutable, Sendable copy of native display and window
 settings, loaded state and diagnostics. Strings, command-palette entries and colors are owned Swift
 values. The private decoder borrows the handle only while constructing the value;
 there is no C pointer or resource owner in the published snapshot.
 
-`Ghostty.Config` remains the observable facade. One stored generation pairs the
+`TerminalRuntime.Config` remains the observable facade. One stored generation pairs the
 handle and snapshot, so replacement publishes both with one state assignment.
 Existing property accessors project this snapshot and do not query C. Native App,
 window, Surface and glass appearance projections consume an explicit snapshot.
@@ -513,22 +513,22 @@ command even if a later include fails. Reapplying captured settings borrows
 the journal for one synchronous parse.
 
 The 91 macOS default shortcut declarations use the regular binding syntax in
-`src/config/default-keybindings.conf`. They are decoded at compile time.
+`Resources/Config/default-keybindings.conf`. They are decoded at compile time.
 Declaration order determines menu shortcuts when actions have multiple bindings.
 
-The standard entry in `src/terminfo/ghostty.terminfo` supplies system tic,
+The standard entry in `Resources/Terminfo/ghostty.terminfo` supplies system tic,
 SSH installation and the terminal capability replies. SSH sends the source
 bytes and uses their hash for its installation cache.
 
 Commands such as clipboard completion require explicit, cancellable delivery.
 Observation may coalesce state changes and is not a command queue.
 
-Native features, helpers, AppDelegate and SurfaceView do not import GhosttyKit,
+Native features, helpers, AppDelegate and SurfaceView do not import PlatformSupport,
 construct C payloads, retain borrowed C pointers or free core allocations. The
-files in the four source groups’ `Bridge/` directories adapt the internal ABI. `scripts/check-bridge.py`, also
+files in the four source groups’ `Bridge/` directories adapt system APIs and manage borrowed values. `Scripts/check-bridge.py`, also
 run by the scope check, enforces this source boundary.
 
-- `Ghostty.Surface` owns its terminal handle and exposes typed fixed commands,
+- `TerminalRuntime.Surface` owns its terminal handle and exposes typed fixed commands,
   font-size changes, scrolling, search, input and display
   updates. Swift executes the fixed commands. The dynamic
   `perform(action:)` entry remains for user-authored keybindings, AppleScript,
@@ -556,7 +556,7 @@ run by the scope check, enforces this source boundary.
   prepares immutable marked text, clips it
   to the grid and calculates the AppKit candidate rectangle. The renderer retains
   the snapshot while producing a frame.
-- `Ghostty.App` owns ticking, focus, configuration and session registration.
+- `TerminalRuntime.App` owns ticking, focus, configuration and session registration.
   Session copies variable-length notices before enqueueing. App checks the live
   session identity and policy on delivery. Queued wakeups weakly capture App.
   Renderer publishes health and scrollbar updates under a separate lock. A tick
@@ -569,7 +569,7 @@ run by the scope check, enforces this source boundary.
   types with a one-time password and does not load clipboard contents.
   A confirmation resolves once and uses the approved snapshot of the
   clipboard. No raw request pointer reaches UI code.
-- `Ghostty.SurfaceConfiguration` owns the native creation values and confines
+- `TerminalRuntime.SurfaceConfiguration` owns the native creation values and confines
   temporary C strings, environment arrays, userdata and view pointers to creation.
   SurfaceView is initialized with App, not a raw app pointer.
 
@@ -697,7 +697,7 @@ every OSC 8 target. No secondary opener runs if a target is denied.
 ## Terminal implementation and regression boundaries
 
 `TerminalGrid` owns the live screens. Native regression suites under
-`src/terminal/tests/native` drive the production parser and inspect the
+`Tests/TerminalCoreTests` drive the production parser and inspect the
 active grid. They share the app's screen layout and allocator. The independent
 memory probe builds all of TerminalCore with AddressSanitizer.
 
@@ -864,8 +864,9 @@ tests and the macOS-only build contract. Avoid bulk renames or directory moves
 solely to distinguish upstream history from locally maintained code.
 
 Native restoration stores value-only layouts and terminal snapshots; creating a
-restored session requires an explicit owning app. Swift imports the internal
-GhosttyKit layout declarations from include/module.modulemap. Xcode links only
+restored session requires an explicit owning app. The app and standalone tests share Swift declarations in
+`Sources/TerminalCore/Values`. PlatformSupport exposes PCRE2, shared memory and
+Metal shader layouts. Xcode links only
 the upstream C objects from PCRE2 and Wuffs in libpcre2-wuffs.a. It embeds
 the two pinned font files and a read-only section containing Unicode properties,
 grapheme transitions, emoji ranges and case folds. The Swift generator produces
@@ -874,10 +875,10 @@ this section from the pinned Unicode database for both app and tests.
 ## Historical cutover and checks for the 87 application interfaces
 
 The baseline is the 87 distinct application API names used by Swift in
-`macos/Sources` and defined as Zig exports. The two deliveries cover all 87.
+`Sources` and defined as Zig exports. The two deliveries cover all 87.
 Three names in this baseline were present in the source and static archive but
 did not appear separately in the ReleaseLocal executable's symbol table.
-The permanent inventory in `scripts/audit-native-migration.py` identifies each
+The permanent inventory in `Scripts/audit-native-migration.py` identifies each
 name, its delivery round and its owner. Run it with `--list` to see the evidence
 for each entry. The audit also reports new Zig functions and exported data
 referenced by Swift. A descriptor that exposes a Zig function pointer still
@@ -924,12 +925,12 @@ before removing the link.
 The configuration service table, terminal engine constructor and renderer
 attachment entry point have been retired alongside the previous four entries.
 The app builds, tests and packages without a Zig compiler, Zig source files
-or a prebuilt core. `scripts/build.py native` serializes input preparation and
-Xcode. `scripts/native_inputs.py` verifies the six archives pinned in
-`src/build/native-dependencies.json` and uses Apple Clang to compile PCRE2
+or a prebuilt core. `Scripts/build.py native` serializes input preparation and
+Xcode. `Scripts/native_inputs.py` verifies the six archives pinned in
+`Dependencies/native-dependencies.json` and uses Apple Clang to compile PCRE2
 and Wuffs. The Swift generators build Unicode data, settings, help, command
 metadata and completions from the pinned data and the three JSON catalogs
-in `src/config`, `src/input` and `src/cli`. The installed app reads only
+in `Resources/Config`, `Resources/Input` and `Resources/CLI`. The installed app reads only
 bundled resources. Xcode consumes `native-out` and never reads `zig-out`.
 
 The Swift benchmark executable shares SessionVTStream, TerminalCore,
@@ -955,24 +956,23 @@ tools and audits the signed app. Neither job requires a separate core compiler.
 Tagged releases require both jobs to pass.
 
 **Product identity.** Mistty.app contains one executable, `mistty`. The
-relative `cghostty` link points to that executable. The Swift module name,
-release and debug bundle identifiers, defaults keys, Apple event codes and
-`xterm-ghostty` remain stable across upgrades. App selects one profile for
-the editor and CLI. An existing Mistty profile wins over the corresponding
-cghostty profile. Upgrades keep relative includes, backups and locks together
-in the selected directory. Session publishes both generations of resource
+relative `cghostty` link points to that executable. The Mistty module reads only the application’s own
+profile and preferences. Production and debug use `com.cjmvpu.mistty` and
+`com.cjmvpu.mistty.debug`. The independent `Scripts/MigrateProfile.swift`
+tool converts both profiles before upgrading and verifies the converted data
+before retiring the source. Apple event codes and `xterm-ghostty` are stable. Session publishes both generations of resource
 and binary directory variables. The shell inherits `TERM_PROGRAM=mistty`.
 
 | Owner | Swift production responsibility | Remaining shared inputs and independent checks |
 | --- | --- | --- |
 | App | Owns configuration generations, themes and launch arguments, shortcut lookup in both directions, and the storage and ordering of chained actions | Swift owns the 176 field definitions, defaults, 91 preset bindings and dynamic action parser. ConfigTests checks defaults, replay and binding ownership against the native catalogs |
-| Session | Owns the PTY, grid lock, render mailbox, reporting modes, committed geometry, child exit, fault handling and worker joins | No direct Zig calls or reverse imports. Swift still reads shared layout definitions |
+| Session | Owns the PTY, grid lock, render mailbox, reporting modes, committed geometry, child exit, fault handling and worker joins | The Swift mailbox stores typed payloads, including inline bytes and owned buffers |
 | TerminalCore | Owns grid and parser lifetimes, UTF-8 carry, printable cell writes, CSI edits, mode reports, OSC capture, screen switching and cold-history scanning | Swift replay and the app use the same layouts and Unicode binary |
 | Renderer | Owns Metal submission, configured CoreText font faces, glyph atlases and caches, pane row transactions, font-grid leases, search snapshots, Kitty image planes, wallpaper and update scheduling | Swift owns the URL grammar, font resources, style compilation and vector masks. Offscreen Metal tests validate glyphs and wallpaper decoding |
 
 To verify the original 87 names, storage table, seven transitional entries and
 retired backend operations together, run the audit with `--check-cutover --binary … --archive …`.
-Run `python3 scripts/audit-native-migration.py` with the fresh
+Run `python3 Scripts/audit-native-migration.py` with the fresh
 executable supplied via `--binary` and select `--gate 1` or `--gate 2`. Supply the linked vendor archive with
 `--archive` while used. Inspect the link map and the normal call paths as well
 as the name checks. The second gate also checks the application target’s linked

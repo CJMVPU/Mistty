@@ -1,0 +1,669 @@
+import Foundation
+import Cocoa
+import SwiftUI
+
+/// Controller for the "quick" terminal.
+class QuickTerminalController: BaseTerminalController {
+    override func loadWindow() {
+        let panel = QuickTerminalWindow(
+            contentRect: NSRect(x: 196, y: 240, width: 480, height: 270),
+            styleMask: [.titled, .closable, .miniaturizable],
+            backing: .buffered,
+            defer: false
+        )
+        panel.title = "👻 Mistty"
+        panel.isReleasedWhenClosed = false
+        panel.isRestorable = false
+        panel.autorecalculatesKeyViewLoop = false
+        panel.contentView?.wantsLayer = true
+        window = panel
+        panel.delegate = self
+        panel.configure()
+    }
+
+    /// The position for the quick terminal.
+    let position: QuickTerminalPosition
+
+    /// The current state of the quick terminal
+    private(set) var visible: Bool = false
+    private var awaitingKeyWindow = false
+    private let presentation = PresentationGate()
+    private var entranceID: UUID?
+    private var transitionID = UUID()
+    private var entranceFinished = false
+
+    /// The previously running application when the terminal is shown. This is NEVER TerminalRuntime.
+    /// If this is set then when the quick terminal is animated out then we will restore this
+    /// application to the front.
+    private var previousApp: NSRunningApplication?
+
+    // The active space when the quick terminal was last shown.
+    private var previousActiveSpace: CGSSpace?
+
+    /// Non-nil if we have hidden dock state.
+    private var hiddenDock: HiddenDock?
+
+    /// The configuration derived from the Ghostty config so we don't need to rely on references.
+    private var derivedConfig: DerivedConfig
+
+    /// This is set to false by init if the window managed by this controller should not be restorable.
+    /// For example, terminals executing custom scripts are not restorable.
+    let restorable: Bool
+    private var restorationState: QuickTerminalRestorableState?
+
+    init(_ mistty: TerminalRuntime.App,
+         position: QuickTerminalPosition = .top,
+         baseConfig base: TerminalRuntime.SurfaceConfiguration? = nil,
+         restorationState: QuickTerminalRestorableState? = nil,
+    ) {
+        self.position = position
+        self.derivedConfig = DerivedConfig(mistty.config.snapshot)
+        // The window we manage is not restorable if we've specified a command
+        // to execute. We do this because the restored window is meaningless at the
+        // time of writing this: it'd just restore to a shell in the same directory
+        // as the script. We may want to revisit this behavior when we have scrollback
+        // restoration.
+        restorable = (base?.command ?? "") == ""
+        self.restorationState = restorationState
+        // Important detail here: we initialize with an empty surface tree so
+        // that we don't start a terminal process. This gets started when the
+        // first terminal is shown in `animateIn`.
+        super.init(mistty, baseConfig: base, surfaceTree: .init())
+
+        // Setup our notifications for behaviors
+        let center = NotificationCenter.default
+        center.addObserver(
+            self,
+            selector: #selector(applicationWillTerminate(_:)),
+            name: NSApplication.willTerminateNotification,
+            object: nil)
+        center.addObserver(
+            self,
+            selector: #selector(applicationDidBecomeActive),
+            name: NSApplication.didBecomeActiveNotification,
+            object: nil)
+
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not supported for this view")
+    }
+
+    isolated deinit {
+        presentation.cancel()
+        // Remove all of our notificationcenter subscriptions
+        let center = NotificationCenter.default
+        center.removeObserver(self)
+
+        // Make sure we restore our hidden dock
+        hiddenDock = nil
+    }
+
+    // MARK: NSWindowController
+
+    override func windowDidLoad() {
+        super.windowDidLoad()
+        guard let window = self.window else { return }
+
+        // The controller is the window delegate so we can detect events such as
+        // window close so we can animate out.
+        window.delegate = self
+
+        // Geometry always comes from the startup configuration for the target screen.
+        // We disable this for better control
+        window.isRestorable = false
+
+        // Setup our configured appearance that we support.
+        syncAppearance()
+
+        // Setup our initial size based on our configured position
+        position.setLoaded(window, size: derivedConfig.quickTerminalSize)
+
+        // Setup our content
+        window.contentView = TerminalViewContainer {
+            TerminalView(mistty: mistty, viewModel: uiState, delegate: self)
+        }
+
+        // Animate the window in
+        animateIn()
+    }
+
+    // MARK: NSWindowDelegate
+
+    override func windowDidBecomeKey(_ notification: Notification) {
+        super.windowDidBecomeKey(notification)
+        awaitingKeyWindow = false
+        completePresentationIfReady()
+
+        // If we're not visible we don't care to run the logic below. It only
+        // applies if we can be seen.
+        guard visible else { return }
+
+        // Re-hide the dock if we were hiding it before.
+        hiddenDock?.hide()
+    }
+
+    override func windowDidResignKey(_ notification: Notification) {
+        super.windowDidResignKey(notification)
+
+        // If we're not visible then we don't want to run any of the logic below
+        // because things like resetting our previous app assume we're visible.
+        // windowDidResignKey will also get called after animateOut so this
+        // ensures we don't run logic twice.
+        guard visible else { return }
+
+        // We don't animate out if there is a modal sheet being shown currently.
+        // This lets us show alerts without causing the window to disappear.
+        guard window?.attachedSheet == nil else { return }
+
+        // If our app is still active, then it means that we're switching
+        // to another window within our app, so we remove the previous app
+        // so we don't restore it.
+        if NSApp.isActive {
+            self.previousApp = nil
+        }
+
+        // Regardless of autohide, we always want to bring the dock back
+        // when we lose focus.
+        hiddenDock?.restore()
+
+        if derivedConfig.quickTerminalAutoHide {
+            switch derivedConfig.quickTerminalSpaceBehavior {
+            case .remain:
+                // If we lose focus on the active space, then we can animate out
+                animateOut()
+
+            case .move:
+                let currentActiveSpace = CGSSpace.active()
+                if previousActiveSpace == currentActiveSpace {
+                    // We haven't moved spaces. We lost focus to another app on the
+                    // current space. Animate out.
+                    animateOut()
+                } else {
+                    // We've moved to a different space.
+
+                    // Make the window visible again on this space
+                    DispatchQueue.main.async {
+                        self.window?.makeKeyAndOrderFront(nil)
+                    }
+
+                    self.previousActiveSpace = currentActiveSpace
+                }
+            }
+        }
+    }
+
+    // MARK: Base Controller Overrides
+
+    override func focusSurface(_ view: TerminalRuntime.SurfaceView) {
+        if visible {
+            // If we're visible, we just focus the surface as normal.
+            super.focusSurface(view)
+            return
+        }
+        // Check if target surface belongs to this quick terminal
+        guard surfaceTree.contains(view) else { return }
+        // Set the target surface as focused
+        DispatchQueue.main.async {
+            TerminalRuntime.moveFocus(to: view)
+        }
+        // Animation completion handler will handle window/app activation
+        animateIn()
+    }
+
+    override func surfaceTreeDidChange(from: SplitTree<TerminalRuntime.SurfaceView>, to: SplitTree<TerminalRuntime.SurfaceView>) {
+        super.surfaceTreeDidChange(from: from, to: to)
+
+        // If our surface tree is nil then we animate the window out. We
+        // defer reinitializing the tree to save some memory here.
+        if to.isEmpty {
+            animateOut()
+            return
+        }
+
+        // If we're not empty (e.g. this isn't the first set) and we're
+        // not visible, then we animate in. This allows us to show the quick
+        // terminal when things such as undo/redo are done.
+        if !from.isEmpty && !visible {
+            animateIn()
+            return
+        }
+    }
+
+    override func closeSurface(
+        _ node: SplitTree<TerminalRuntime.SurfaceView>.Node,
+        withConfirmation: Bool = true
+    ) {
+        // If this isn't the root then we're dealing with a split closure.
+        if surfaceTree.root != node {
+            super.closeSurface(node, withConfirmation: withConfirmation)
+            return
+        }
+
+        // If this isn't a final leaf then we're dealing with a split closure
+        guard case .leaf(let surface) = node else {
+            super.closeSurface(node, withConfirmation: withConfirmation)
+            return
+        }
+
+        // If its the root, we check if the process exited. If it did,
+        // then we do empty the tree.
+        if surface.processExited {
+            surfaceTree = .init()
+            return
+        }
+
+        // If its the root then we just animate out. We never actually allow
+        // the surface to fully close.
+        animateOut()
+    }
+
+    override func newSplit(
+        at oldView: TerminalRuntime.SurfaceView,
+        direction: SplitTree<TerminalRuntime.SurfaceView>.NewDirection,
+        baseConfig config: TerminalRuntime.SurfaceConfiguration? = nil
+    ) -> TerminalRuntime.SurfaceView? {
+        var config = config ?? TerminalRuntime.SurfaceConfiguration()
+        config.environmentVariables["GHOSTTY_QUICK_TERMINAL"] = "1"
+        return super.newSplit(at: oldView, direction: direction, baseConfig: config)
+    }
+
+    // MARK: Methods
+
+    func toggle() {
+        if visible {
+            animateOut()
+        } else {
+            animateIn()
+        }
+    }
+
+    func animateIn() {
+        guard let window = self.window else { return }
+
+        // Set our visibility state
+        guard !visible else { return }
+        visible = true
+        transitionID = UUID()
+        entranceID = presentation.begin()
+        entranceFinished = false
+
+        // Notify the change
+        (mistty.delegate as? AppDelegate)?.quickTerminalVisibilityDidChange(self)
+
+        // If we have a previously focused application and it isn't us, then
+        // we want to store it so we can restore state later.
+        if !NSApp.isActive {
+            if let previousApp = NSWorkspace.shared.frontmostApplication,
+               previousApp.bundleIdentifier != Bundle.main.bundleIdentifier {
+                self.previousApp = previousApp
+            }
+        }
+
+        // Set previous active space
+        self.previousActiveSpace = CGSSpace.active()
+
+        // If our surface tree is empty then we initialize a new terminal. The surface
+        // tree can be empty if for example we run "exit" in the terminal and force
+        // animate out.
+        if surfaceTree.isEmpty,
+           mistty.isReady {
+            if let saved = restorationState, !saved.surfaceTree.isEmpty {
+                let tree = saved.surfaceTree.restore { $0.makeView(in: mistty, baseConfig: saved.baseConfig) }
+                surfaceTree = tree
+                let view = tree.first(where: { $0.id.uuidString == restorationState?.focusedSurface }) ?? tree.first!
+                restoreFocus(to: view)
+            } else {
+                var config = TerminalRuntime.SurfaceConfiguration()
+                config.environmentVariables["GHOSTTY_QUICK_TERMINAL"] = "1"
+
+                let view = TerminalRuntime.SurfaceView(mistty, baseConfig: config)
+                surfaceTree = SplitTree(view: view)
+                focusedSurface = view
+            }
+        }
+
+        // Animate the window in
+        animateWindowIn(window: window, from: position)
+        // Clear the restoration state after first use
+        restorationState = nil
+    }
+
+    func animateOut() {
+        guard let window = self.window else { return }
+
+        // Set our visibility state
+        guard visible else { return }
+        visible = false
+        transitionID = UUID()
+        entranceID = nil
+        entranceFinished = false
+        presentation.cancel()
+        awaitingKeyWindow = false
+        cancelRestoredFocus()
+
+        // Notify the change
+        (mistty.delegate as? AppDelegate)?.quickTerminalVisibilityDidChange(self)
+
+        animateWindowOut(window: window, to: position)
+    }
+
+    private func animateWindowIn(window: NSWindow, from position: QuickTerminalPosition) {
+        guard let id = entranceID else { return }
+        guard let screen = derivedConfig.quickTerminalScreen.screen else {
+            visible = false
+            entranceID = nil
+            presentation.cancel()
+            return
+        }
+
+        // Move our window off screen to the initial animation position.
+        position.setInitial(
+            in: window,
+            on: screen,
+            terminalSize: derivedConfig.quickTerminalSize)
+
+        // We need to set our window level to a high value. In testing, only
+        // popUpMenu and above do what we want. This gets it above the menu bar
+        // and lets us render off screen.
+        window.level = .popUpMenu
+
+        // Move it to the visible position since animation requires this
+        DispatchQueue.main.async {
+            guard self.entranceID == id else { return }
+            window.makeKeyAndOrderFront(nil)
+        }
+
+        // If our dock position would conflict with our target location then
+        // we autohide the dock.
+        if position.conflictsWithDock(on: screen) {
+            if hiddenDock == nil {
+                hiddenDock = .init()
+            }
+
+            hiddenDock?.hide()
+        } else {
+            // Ensure we don't have any hidden dock if we don't conflict.
+            // The deinit will restore.
+            hiddenDock = nil
+        }
+
+        // Run the animation that moves our window into the proper place and makes
+        // it visible.
+        NSAnimationContext.runAnimationGroup({ context in
+            context.duration = derivedConfig.quickTerminalAnimationDuration
+            context.timingFunction = .init(name: .easeIn)
+            position.setFinal(
+                in: window.animator(),
+                on: screen,
+                terminalSize: derivedConfig.quickTerminalSize)
+        }, completionHandler: {
+            // There is a very minor delay here so waiting at least an event loop tick
+            // keeps us safe from the view not being on the window.
+            DispatchQueue.main.async {
+                guard self.entranceID == id else { return }
+                // If we canceled our animation clean up some state.
+                guard self.visible else {
+                    self.hiddenDock = nil
+                    return
+                }
+
+                // After animating in, we reset the window level to a value that
+                // is above other windows but not as high as popUpMenu. This allows
+                // things like IME dropdowns to appear properly.
+                window.level = .floating
+
+                // Now that the window is visible, sync our appearance. This function
+                // requires the window is visible.
+                self.syncAppearance()
+
+                // Once our animation is done, we must grab focus since we can't grab
+                // focus of a non-visible window.
+                self.awaitingKeyWindow = true
+                self.entranceFinished = true
+                self.makeWindowKey(window)
+
+                // If our application is not active, then we grab focus. Its important
+                // we do this AFTER our window is animated in and focused because
+                // otherwise macOS will bring forward another window.
+                if !NSApp.isActive {
+                    NSApp.activate(ignoringOtherApps: true)
+
+                }
+            }
+        })
+    }
+
+    @objc private func applicationDidBecomeActive() {
+        guard awaitingKeyWindow, visible, let window else { return }
+        makeWindowKey(window)
+    }
+
+    override func surfaceDidAttach(_ view: TerminalRuntime.SurfaceView) {
+        super.surfaceDidAttach(view)
+        guard awaitingKeyWindow, visible, let window else { return }
+        makeWindowKey(window)
+    }
+
+    /// Activation and view attachment each retry a pending presentation once.
+    private func makeWindowKey(_ window: NSWindow) {
+        guard visible, let focusedSurface, focusedSurface.window === window else { return }
+        window.makeKeyAndOrderFront(nil)
+        window.makeFirstResponder(focusedSurface)
+        if window.isKeyWindow { awaitingKeyWindow = false }
+        completePresentationIfReady()
+    }
+
+    private func completePresentationIfReady() {
+        guard entranceFinished, visible, let id = entranceID,
+              let window, window.isVisible, window.isKeyWindow,
+              focusedSurface?.window === window else { return }
+        presentation.complete(id)
+    }
+
+    private func animateWindowOut(window: NSWindow, to position: QuickTerminalPosition) {
+        let id = transitionID
+
+        // If we hid the dock then we unhide it.
+        hiddenDock = nil
+
+        // If the window isn't on our active space then we don't animate, we just
+        // hide it.
+        if !window.isOnActiveSpace {
+            self.previousApp = nil
+            MainActor.assumeIsolated {
+                window.orderOut(self)
+                // If our application was hidden previously, hide it again.
+                if (self.mistty.delegate as? AppDelegate)?.hiddenState != nil {
+                    NSApp.hide(nil)
+                }
+            }
+            return
+        }
+
+        // We always animate out to whatever screen the window is actually on.
+        guard let screen = window.screen ?? NSScreen.main else { return }
+
+        // If we have a previously active application, restore focus to it. We
+        // do this BEFORE the animation below because when the animation completes
+        // macOS will bring forward another window.
+        if let previousApp = self.previousApp {
+            // Make sure we unset the state no matter what
+            self.previousApp = nil
+
+            if !previousApp.isTerminated {
+                // Ignore the result, it doesn't change our behavior.
+                _ = previousApp.activate(options: [])
+            }
+        }
+
+        // We need to set our window level to a high value. In testing, only
+        // popUpMenu and above do what we want. This gets it above the menu bar
+        // and lets us render off screen.
+        window.level = .popUpMenu
+
+        NSAnimationContext.runAnimationGroup({ context in
+            context.duration = derivedConfig.quickTerminalAnimationDuration
+            context.timingFunction = .init(name: .easeIn)
+            position.setInitial(
+                in: window.animator(),
+                on: screen,
+                terminalSize: derivedConfig.quickTerminalSize,
+                closedFrame: window.frame)
+        }, completionHandler: {
+            // This causes the window to be removed from the screen list and macOS
+            // handles what should be focused next.
+            MainActor.assumeIsolated {
+                guard self.transitionID == id, !self.visible else { return }
+                window.orderOut(self)
+                // If our application was hidden previously, hide it again.
+                if (self.mistty.delegate as? AppDelegate)?.hiddenState != nil {
+                    NSApp.hide(nil)
+                }
+            }
+        })
+    }
+
+    override func syncAppearance() {
+        guard let window else { return }
+
+        defer { updateColorSchemeForSurfaceTree() }
+        // Change the collection behavior of the window depending on the configuration.
+        window.collectionBehavior = derivedConfig.quickTerminalSpaceBehavior.collectionBehavior
+
+        // If our window is not visible, then no need to sync the appearance yet.
+        // Some APIs such as window blur have no effect unless the window is visible.
+        guard window.isVisible else { return }
+
+        // If we have window transparency then set it transparent. Otherwise set it opaque.
+        // Also check if the user has overridden transparency to be fully opaque.
+        if !isBackgroundOpaque && (self.derivedConfig.backgroundOpacity < 1 || derivedConfig.backgroundBlur.isGlassStyle) {
+            window.isOpaque = false
+
+            // This is weird, but we don't use ".clear" because this creates a look that
+            // matches Terminal.app much more closer. This lets users transition from
+            // Terminal.app more easily.
+            window.backgroundColor = .white.withAlphaComponent(0.001)
+
+            window.applyBackgroundBlur(derivedConfig.backgroundBlur)
+        } else {
+            window.isOpaque = true
+            window.backgroundColor = .windowBackgroundColor
+        }
+
+        terminalViewContainer?.misttyConfigDidChange(mistty.config, preferredBackgroundColor: nil)
+    }
+
+    override func confirmCloseAsync(messageText: String, informativeText: String, confirmButtonTitle: String = "Close") async -> CloseConfirmationResult {
+
+        guard !Task.isCancelled else { return .cancelled }
+        animateIn()
+        guard await presentation.wait(), !Task.isCancelled,
+              visible, window?.isVisible == true else { return .cancelled }
+
+        return await super.confirmCloseAsync(messageText: messageText, informativeText: informativeText, confirmButtonTitle: confirmButtonTitle)
+    }
+
+    private func showNoNewTabAlert() {
+        guard let window else { return }
+        let alert = NSAlert()
+        alert.messageText = "Cannot Create New Tab"
+        alert.informativeText = "Tabs aren't supported in the Quick Terminal."
+        alert.addButton(withTitle: "OK")
+        alert.alertStyle = .warning
+        alert.beginSheetModal(for: window)
+    }
+    // MARK: First Responder
+
+    @IBAction override func closeWindow(_ sender: Any) {
+        // Instead of closing the window, we animate it out.
+        animateOut()
+    }
+
+    @IBAction func newTab(_ sender: Any?) {
+        showNoNewTabAlert()
+    }
+
+    // MARK: Notifications
+
+    @objc private func applicationWillTerminate(_ notification: Notification) {
+        // If the application is going to terminate we want to make sure we
+        // restore any global dock state. I think deinit should be called which
+        // would call this anyways but I can't be sure so I will do this too.
+        hiddenDock = nil
+    }
+
+    override func acceptConfiguration(_ config: TerminalRuntime.Config) {
+        super.acceptConfiguration(config)
+        // Update our derived config
+        self.derivedConfig = DerivedConfig(config.snapshot)
+
+        syncAppearance()
+
+        terminalViewContainer?.misttyConfigDidChange(config, preferredBackgroundColor: nil)
+    }
+
+    override func requestNewTab(from target: TerminalRuntime.SurfaceView, baseConfig: TerminalRuntime.SurfaceConfiguration) {
+        guard surfaceTree.contains(target) else { return }
+        showNoNewTabAlert()
+    }
+
+    private struct DerivedConfig {
+        let quickTerminalScreen: QuickTerminalScreen
+        let quickTerminalAnimationDuration: Double
+        let quickTerminalAutoHide: Bool
+        let quickTerminalSpaceBehavior: QuickTerminalSpaceBehavior
+        let quickTerminalSize: QuickTerminalSize
+        let backgroundOpacity: Double
+        let backgroundBlur: TerminalRuntime.Config.BackgroundBlur
+
+        init() {
+            self.quickTerminalScreen = .main
+            self.quickTerminalAnimationDuration = 0.2
+            self.quickTerminalAutoHide = true
+            self.quickTerminalSpaceBehavior = .move
+            self.quickTerminalSize = QuickTerminalSize()
+            self.backgroundOpacity = 1.0
+            self.backgroundBlur = .disabled
+        }
+
+        init(_ config: TerminalRuntime.ConfigSnapshot) {
+            self.quickTerminalScreen = config.quickTerminalScreen
+            self.quickTerminalAnimationDuration = config.quickTerminalAnimationDuration
+            self.quickTerminalAutoHide = config.quickTerminalAutoHide
+            self.quickTerminalSpaceBehavior = config.quickTerminalSpaceBehavior
+            self.quickTerminalSize = config.quickTerminalSize
+            self.backgroundOpacity = config.backgroundOpacity
+            self.backgroundBlur = config.backgroundBlur
+        }
+    }
+
+    /// Hides the dock globally (not just NSApp). This is only used if the quick terminal is
+    /// in a conflicting position with the dock.
+    private class HiddenDock {
+        let previousAutoHide: Bool
+        private var hidden: Bool = false
+
+        init() {
+            previousAutoHide = Dock.autoHideEnabled
+        }
+
+        isolated deinit {
+            restore()
+        }
+
+        func hide() {
+            guard !hidden else { return }
+            NSApp.acquirePresentationOption(.autoHideDock)
+            Dock.autoHideEnabled = true
+            hidden = true
+        }
+
+        func restore() {
+            guard hidden else { return }
+            NSApp.releasePresentationOption(.autoHideDock)
+            Dock.autoHideEnabled = previousAutoHide
+            hidden = false
+        }
+    }
+}

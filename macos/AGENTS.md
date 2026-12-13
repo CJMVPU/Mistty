@@ -2,18 +2,18 @@
 
 - Use `swiftlint` for formatting and linting Swift code.
 - Use `macos/build.nu` to build the app. It prepares native inputs automatically.
-  To prepare inputs separately, run `python3 scripts/build.py native --inputs-only`.
+  To prepare inputs separately, run `python3 Scripts/build.py native --inputs-only`.
   - Build: `macos/build.nu [--configuration Debug] [--action build]`
   - Output: `macos/build/<configuration>/Mistty.app` (e.g. `macos/build/Debug/Mistty.app`)
 - Run unit tests directly with `macos/build.nu --action test`
 
 ## AppleScript
 
-- The AppleScript scripting definition is in `macos/Ghostty.sdef`.
+- The AppleScript scripting definition is in `macos/Mistty.sdef`.
 - Guard AppleScript entry points and object accessors with the
   `macos-applescript` configuration (use `NSApp.isAppleScriptEnabled`
   and `NSApp.validateScript(command:)` where applicable).
-- In `macos/Ghostty.sdef`, keep top-level definitions in this order:
+- In `macos/Mistty.sdef`, keep top-level definitions in this order:
   1. Classes
   2. Records
   3. Enums

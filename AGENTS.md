@@ -5,8 +5,8 @@ A file for [guiding coding agents](https://agents.md/).
 ## Commands
 
 - **Build:** `nu macos/build.nu`
-- **Prepare native inputs:** `python3 scripts/build.py native --inputs-only`
-- **Test terminal:** `python3 scripts/build.py test-native`
+- **Prepare native inputs:** `python3 Scripts/build.py native --inputs-only`
+- **Test terminal:** `python3 Scripts/build.py test-native`
   - Filter with repeated `--suite` flags and use `--sanitize` for AddressSanitizer.
 - **Formatting (Swift)**: `swiftlint lint --strict --fix`
 - **Formatting (other)**: `prettier -w .`
@@ -14,10 +14,10 @@ A file for [guiding coding agents](https://agents.md/).
 ## Scope and Structure
 
 - Only macOS 27+ on Apple Silicon arm64 is supported.
-- App, Session, TerminalCore and Renderer live in `macos/Sources/`. Test corpora and build inputs live in `src/`.
-- Internal `GhosttyKit` shares native layouts. The static archive contains PCRE2 and Wuffs. There is no standalone library SDK.
+- App, Session, TerminalCore and Renderer live in `Sources/`. Test corpora and build inputs live in `Tests/`, `Resources/` and `Scripts/`.
+- Swift owns terminal values. `PlatformSupport` exposes Metal layouts, PCRE2 and shared memory access. The static archive contains PCRE2 and Wuffs. There is no standalone library SDK.
 - App build: `nu macos/build.nu`; tests: `nu macos/build.nu --action test`.
-- Scope checks: `python3 scripts/check-scope.py`.
+- Scope checks: `python3 Scripts/check-scope.py`.
 - See `SCOPE.md`, `HACKING.md`, and `PACKAGING.md`.
 
 ## Local macOS installation

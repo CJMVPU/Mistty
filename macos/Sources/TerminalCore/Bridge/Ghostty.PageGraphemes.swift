@@ -1,4 +1,0 @@
-import GhosttyKit
-
-typealias PageCellMapLayout = ghostty_page_cell_map_s
-typealias GraphemeArenaLayout = ghostty_grapheme_arena_s

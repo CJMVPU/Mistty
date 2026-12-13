@@ -1,0 +1,61 @@
+{
+  "configurations" : [
+    {
+      "id" : "22895D97-CB9E-4452-A6AA-702CC0152032",
+      "name" : "Test Scheme Action",
+      "options" : {
+
+      }
+    }
+  ],
+  "defaultOptions" : {
+    "commandLineArgumentEntries" : [
+      {
+        "argument" : "-NS🐞 YES"
+      }
+    ],
+    "environmentVariableEntries" : [
+      {
+        "key" : "MISTTY_USER_DEFAULTS_SUITE",
+        "value" : "com.cjmvpu.mistty.tests"
+      },
+      {
+        "key" : "MISTTY_CONFIG_PATH",
+        "value" : "/dev/null"
+      },
+      {
+        "key" : "MISTTY_MAC_LAUNCH_SOURCE",
+        "value" : "app"
+      },
+      {
+        "key" : "MISTTY_RESOURCE_SURFACES",
+        "value" : "$(MISTTY_RESOURCE_SURFACES)"
+      }
+    ],
+    "performanceAntipatternCheckerEnabled" : true,
+    "targetForVariableExpansion" : {
+      "containerPath" : "container:Mistty.xcodeproj",
+      "identifier" : "A5B30530299BEAAA0047F10C",
+      "name" : "Mistty"
+    }
+  },
+  "testTargets" : [
+    {
+      "parallelizable" : false,
+      "target" : {
+        "containerPath" : "container:Mistty.xcodeproj",
+        "identifier" : "A54F45F22E1F047A0046BD5C",
+        "name" : "MisttyTests"
+      }
+    },
+    {
+      "parallelizable" : false,
+      "target" : {
+        "containerPath" : "container:Mistty.xcodeproj",
+        "identifier" : "810ACC9E2E9D3301004F8F92",
+        "name" : "MisttyUITests"
+      }
+    }
+  ],
+  "version" : 1
+}

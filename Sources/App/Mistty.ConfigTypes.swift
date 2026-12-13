@@ -1,0 +1,10 @@
+// Swift value types used by the native configuration bridge.
+
+extension TerminalRuntime {
+    /// A configuration path value that may be optional or required.
+    struct ConfigPath: Sendable {
+        let path: String
+        let optional: Bool
+    }
+
+}

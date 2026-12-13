@@ -9,6 +9,6 @@ zig-out/
 .tools/
 artifacts/
 __pycache__/
-.cghostty-build.lock
+.mistty-build.lock
 /native-out/
 /.native-cache/

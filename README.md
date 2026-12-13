@@ -8,7 +8,7 @@ Mistty 是基于 [Ghostty](https://github.com/ghostty-org/ghostty) 独立维护�
 
 ## 安装与命令行
 
-在 [Releases](https://github.com/CJMVPU/cghostty/releases) 选择对应版本的 macOS arm64 ZIP 和同名 `.sha256` 文件。签名与公证状态以该版本的发布说明为准。如果需要自行构建，参见[本地构建](#本地构建)。
+在 [Releases](https://github.com/CJMVPU/Mistty/releases) 选择对应版本的 macOS arm64 ZIP 和同名 `.sha256` 文件。签名与公证状态以该版本的发布说明为准。如果需要自行构建，参见[本地构建](#本地构建)。
 
 1. 在下载目录运行 `shasum -a 256 -c Mistty-<版本>-macos-arm64.zip.sha256`，将 `<版本>` 换成下载的版本号。
 2. 校验通过后解压。更新前先保存终端里的工作并退出旧版，再将 `Mistty.app` 移到“应用程序”。
@@ -25,15 +25,13 @@ mistty +show-config
 
 ## 从 cghostty 升级
 
-Mistty 沿用原有的正式版和调试版 Bundle ID、偏好域和窗口恢复标识。建议先确认字体、主题和快捷键已正确载入，再移除旧应用。**请保留原有配置目录**，升级后 Mistty 可能继续使用它。
+正式版使用 `com.cjmvpu.mistty`，调试版使用 `com.cjmvpu.mistty.debug`。两者的设置、偏好和主题相互独立。全新安装可跳过迁移。正式版将设置保存到 `~/Library/Application Support/com.cjmvpu.mistty/Settings/settings.json`。没有 JSON 设置时，首次启动会导入同目录下的 `config.mistty` 及其引用的文件。
 
-| 本机状态 | Mistty 使用的设置 |
-| --- | --- |
-| 首次安装 | `~/Library/Application Support/com.cjmvpu.mistty/Settings/settings.json` |
-| 只有 cghostty 配置 | 继续在 `~/Library/Application Support/com.cjmvpu.cghostty/` 中读写，保留相对路径和备份 |
-| 新旧目录都有配置 | 优先使用 Mistty 的配置，保留旧目录内容 |
+如果上一个版本仍使用旧标识，请在替换旧应用和首次启动新版之前，从仓库根目录运行[迁移工具](Scripts/MigrateProfile.swift)。以下示例假设旧应用安装在 `/Applications/Mistty.app`，新版已解压到下载目录。
 
-调试版目录名带 `.debug` 后缀。应用优先读取已保存的 JSON 设置。首次导入文本配置时，依次查找 `config.mistty` 和 `config.ghostty`，原文件会保留。
+1. 保存终端工作，退出两个版本。运行 `swift -swift-version 6 Scripts/MigrateProfile.swift --stage /Applications/Mistty.app`。工具转换正式版和调试版的设置、上一版设置和偏好，保留相对引用。如果目标文件已存在且内容不同，工具会停止。
+2. 用 `~/Downloads/Mistty.app/Contents/MacOS/mistty +show-config` 核对字体、主题和快捷键。确认无误后运行 `swift -swift-version 6 Scripts/MigrateProfile.swift --finish /Applications/Mistty.app`。工具再次核对目标文件和偏好，随后删除旧配置目录、旧备份及旧偏好域。
+3. 将新版移到“应用程序”。更换应用标识后，macOS 可能要求重新授予辅助功能或自动化权限。
 
 - **命令与脚本**　应用内保留 `cghostty` 兼容命令。硬编码的旧应用路径、外部符号链接和 AppleScript 中的应用名称需要改为 Mistty。
 - **终端环境**　常规会话使用 `TERM_PROGRAM=mistty`。应用提供 `MISTTY_BIN_DIR` 和 `MISTTY_RESOURCES_DIR`，同时保留对应的 `CGHOSTTY_*` 变量。终端类型仍为 `xterm-ghostty`。
@@ -48,16 +46,16 @@ Mistty 沿用原有的正式版和调试版 Bundle ID、偏好域和窗口恢复
 
 ## 架构
 
-四个职责模块位于 [macos/Sources](macos/Sources)，共同编译为一个 macOS 应用。
+四个职责模块位于 [Sources](Sources)，共同编译为一个 macOS 应用。
 
 | 模块 | 职责 |
 | --- | --- |
-| [App](macos/Sources/App) | 窗口、标签页、设置、快捷键、命令行和系统集成 |
-| [Session](macos/Sources/Session) | 伪终端（PTY）、子进程、异步读写、Shell 集成和会话生命周期 |
-| [TerminalCore](macos/Sources/TerminalCore) | VT 解析、Unicode、屏幕状态、滚动历史、选择与搜索 |
-| [Renderer](macos/Sources/Renderer) | CoreText 排版、字形缓存、图像合成、Metal 命令和 MSL 着色器 |
+| [App](Sources/App) | 窗口、标签页、设置、快捷键、命令行和系统集成 |
+| [Session](Sources/Session) | 伪终端（PTY）、子进程、异步读写、Shell 集成和会话生命周期 |
+| [TerminalCore](Sources/TerminalCore) | VT 解析、Unicode、屏幕状态、滚动历史、选择与搜索 |
+| [Renderer](Sources/Renderer) | CoreText 排版、字形缓存、图像合成、Metal 命令和 MSL 着色器 |
 
-Swift 承担第一方主要逻辑，MSL 负责 GPU 着色。C 和 Objective-C 分别用于子进程启动和 AppKit 异常捕获。[GhosttyKit](include) 提供内部类型声明。PCRE2 和 Wuffs 作为第三方静态依赖链接到应用。构建、测试和打包均无需 Zig。
+Swift 承担第一方主要逻辑，MSL 负责 GPU 着色。C 和 Objective-C 分别用于子进程启动和 AppKit 异常捕获。终端、键盘、会话和渲染数据使用 [Swift 类型](Sources/TerminalCore/Values)。[PlatformSupport](include) 仅包含 Metal 共享布局、PCRE2 声明和共享内存系统调用适配。PCRE2 和 Wuffs 作为第三方静态依赖链接到应用。构建、测试和打包均无需 Zig。
 
 ## 本地构建
 
@@ -65,30 +63,30 @@ Swift 承担第一方主要逻辑，MSL 负责 GPU 着色。C 和 Objective-C �
 
 ```sh
 xcodebuild -downloadComponent MetalToolchain
-python3 scripts/build.py native --configuration ReleaseLocal
-python3 scripts/check-scope.py --app macos/build/ReleaseLocal/Mistty.app
+python3 Scripts/build.py native --configuration ReleaseLocal
+python3 Scripts/check-scope.py --app macos/build/ReleaseLocal/Mistty.app
 bash macos/package.sh
 ```
 
-首次构建会下载[锁定的六份依赖](src/build/native-dependencies.json)，校验 SHA-256 后缓存到 `.native-cache/`。原生构建输入生成到 `native-out/`。本地签名应用位于 `macos/build/ReleaseLocal/Mistty.app`，ZIP 与校验文件输出到 `artifacts/`。
+首次构建会下载[锁定的六份依赖](Dependencies/native-dependencies.json)，校验 SHA-256 后缓存到 `.native-cache/`。原生构建输入生成到 `native-out/`。本地签名应用位于 `macos/build/ReleaseLocal/Mistty.app`，ZIP 与校验文件输出到 `artifacts/`。
 
 ### 测试
 
 ```sh
 # 终端核心回归与内存检查
-python3 scripts/build.py test-native
-python3 scripts/build.py test-native --sanitize
+python3 Scripts/build.py test-native
+python3 Scripts/build.py test-native --sanitize
 
 # macOS 应用测试，默认跳过需要桌面交互的 UI 测试
-python3 scripts/build.py native --action test
+python3 Scripts/build.py native --action test
 ```
 
-[终端回归用例](src/terminal/tests/native)和[应用测试](macos/Tests)分别覆盖核心逻辑与原生集成。安装 Nushell 后也可以使用 `nu macos/build.nu` 和 `nu macos/build.nu --action test`。
+[终端回归用例](Tests/TerminalCoreTests)和[应用测试](Tests/Native)分别覆盖核心逻辑与原生集成。安装 Nushell 后也可以使用 `nu macos/build.nu` 和 `nu macos/build.nu --action test`。
 
 ## 开发文档
 
-[开发与测试](HACKING.md) · [验证记录](VALIDATION.md) · [打包与签名](PACKAGING.md) · [核心架构](ARCHITECTURE.md) · [界面架构](UI_ARCHITECTURE.md) · [支持范围](SCOPE.md) · [Claude Code 兼容](docs/claude-code.md)
+[开发与测试](HACKING.md) · [验证记录](VALIDATION.md) · [打包与签名](PACKAGING.md) · [核心架构](ARCHITECTURE.md) · [界面架构](UI_ARCHITECTURE.md) · [支持范围](SCOPE.md) · [Claude Code 兼容](Docs/claude-code.md)
 
 ## 许可
 
-应用采用 [MIT 许可证](LICENSE)，保留 Ghostty 上游版权声明。[字体](src/font/res/README.md)适用 [SIL OFL 1.1](src/font/res/OFL.txt)，[第三方依赖](pkg/README.md)遵循各自许可。
+应用采用 [MIT 许可证](LICENSE)，保留 Ghostty 上游版权声明。[字体](Resources/Fonts/res/README.md)适用 [SIL OFL 1.1](Resources/Fonts/res/OFL.txt)，[第三方依赖](Dependencies/README.md)遵循各自许可。

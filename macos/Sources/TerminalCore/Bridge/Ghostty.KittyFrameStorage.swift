@@ -1,5 +1,0 @@
-import GhosttyKit
-
-typealias KittyFrameChange = ghostty_kitty_frame_change_s
-typealias KittyFrameTable = ghostty_kitty_frames_s
-typealias KittyStoredFrame = ghostty_kitty_frame_s

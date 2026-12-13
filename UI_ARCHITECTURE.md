@@ -29,7 +29,7 @@ protocol behavior remain product requirements.
   other commands must use explicit event delivery with cancellation and identity
   checks. They are not inferred from a coalesced UI snapshot.
 - Internal window, tab and split commands resolve the surface's current owner via
-  `Ghostty.App.windowRegistry.owner(of:)` and invoke typed controller methods.
+  `Mistty.App.windowRegistry.owner(of:)` and invoke typed controller methods.
   The surface-owner index has weak keys and values, is scoped to the creating app
   and never scans AppKit windows. Views retain that index without retaining the app
   through it. Normal and quick-window enumeration filters AppKit's order by weak
@@ -43,13 +43,13 @@ protocol behavior remain product requirements.
   Surface readonly, renderer health, key-sequence and key-table callbacks call
   typed view methods directly. Readonly stays synchronous; presentation updates
   retain their existing main-queue ordering to avoid callback reentrancy.
-- Native UI, feature and helper files use `Ghostty.Surface` / `Ghostty.App` values
-  and operations, without importing GhosttyKit. C calls, temporary strings,
+- Native UI, feature and helper files use `Mistty.Surface` / `Mistty.App` values
+  and operations, without importing PlatformSupport. C calls, temporary strings,
   callback payload conversion and resource frees stay in the owning module’s Bridge
   directory. Xcode imports the private layout module in `include/` and links
   the upstream PCRE2 and Wuffs objects in `native-out/lib/libpcre2-wuffs.a`. The bootstrap
   in `App/main.swift` is the only external C entry point.
-  `scripts/check-bridge.py` enforces this boundary during scope checks.
+  `Scripts/check-bridge.py` enforces this boundary during scope checks.
 - Fixed commands are typed; dynamic user-defined bindings remain strings. Input
   methods preserve the consumed result, and text reads return copied snapshots.
   Clipboard confirmations resolve a one-shot bridge request, with cancellation
@@ -59,7 +59,7 @@ protocol behavior remain product requirements.
 
 ## Implementation
 
-- `Ghostty.App` and `Ghostty.Config` expose application presentation state through
+- `Mistty.App` and `Mistty.Config` expose application presentation state through
   Observation. SwiftUI receives the app through its typed environment.
   Config atomically replaces one generation containing a `ConfigHandle` and an
   immutable Sendable `ConfigSnapshot`. Native appearance projections accept the
@@ -72,9 +72,9 @@ protocol behavior remain product requirements.
 - `TerminalWindowState` contains the split tree, command palette visibility and
   aggregate bell state. Structural edits go through `BaseTerminalController` so
   native ownership and pending clipboard requests stay consistent.
-- `Ghostty.SurfaceState` contains terminal presentation values; `SurfaceView`
+- `Mistty.SurfaceState` contains terminal presentation values; `SurfaceView`
   remains the stable AppKit input/rendering endpoint. Its `TerminalSession` owns
-  `Ghostty.Surface` through creation and final release. The view owns its window-scoped event monitor.
+  `Mistty.Surface` through creation and final release. The view owns its window-scoped event monitor.
   Its computed properties route native callbacks into the same state, not a copy.
 - AppKit detachment removes the event monitor and clears focus/visibility, but
   preserves the session for moves and undo. Reattachment refreshes display and
@@ -85,7 +85,7 @@ protocol behavior remain product requirements.
   ignore layout/scroll callbacks and cannot detach a surface adopted by a new
   wrapper. Closing a split saves its prior focus for undo; restored tabs and
   splits receive input in the original shell, including its shell variables.
-- `Ghostty.SearchState` owns the query, selection and result counts. The native
+- `Mistty.SearchState` owns the query, selection and result counts. The native
   surface attaches the search action and cancels it when closing or replacing
   search. Short queries retain their existing debounce behavior.
   SessionSearch coalesces count and selection updates for the app tick.
@@ -154,7 +154,7 @@ SwiftUI owns window content.
 
 ## IO failure presentation
 
-`SurfaceState.fault` holds an immutable native `Ghostty.SurfaceFault`, including a
+`SurfaceState.fault` holds an immutable native `Mistty.SurfaceFault`, including a
 copied diagnostic code. The callback accepts it before window attachment, so
 startup failures are visible as soon as the view is presented. `SurfaceFaultView`
 shows the cause, error code and a close button within the affected pane. It does

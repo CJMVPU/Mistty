@@ -1,8 +1,8 @@
 # 渲染优化实测（2026-09-21）
 
-最终合成、冷字形计时和前台帧时钟对照见[最终合成验证](docs/validation/2026-09-27-final-composition.md)。
+最终合成、冷字形计时和前台帧时钟对照见[最终合成验证](Docs/validation/2026-09-27-final-composition.md)。
 
-窗口合成器的锁边界、测量字段和后续优化取舍见[窗口响应性验证](docs/validation/2026-09-27-window-responsiveness.md)。以下为历史 VSync 实验，不能直接外推到当前架构。
+窗口合成器的锁边界、测量字段和后续优化取舍见[窗口响应性验证](Docs/validation/2026-09-27-window-responsiveness.md)。以下为历史 VSync 实验，不能直接外推到当前架构。
 
 本次实测使用主体上限 220ms、形变 12%、长距离尾部窗口 60ms。
 同一台 Apple Silicon Mac、ReleaseLocal/ReleaseFast、同一受控 PTY 负载。
@@ -50,8 +50,8 @@ GPU 测量不包含系统最终合成/显示延迟，帧历史记录的是提交
 ## 复现与记录
 
 执行入口及导出方法见 `HACKING.md` 的“渲染性能对比”。
-场景代码：`macos/GhosttyUITests/GhosttyRendererPerformanceUITests.swift`。
-汇总工具：`scripts/summarize-render-trace.py`。
+场景代码：`Tests/UITests/GhosttyRendererPerformanceUITests.swift`。
+汇总工具：`Scripts/summarize-render-trace.py`。
 
 本机结果：
 

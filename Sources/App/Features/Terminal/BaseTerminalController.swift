@@ -1,0 +1,1230 @@
+import Cocoa
+import SwiftUI
+import Observation
+
+/// AppKit coordination shared by normal and quick terminal windows.
+/// Owns native surface lifetimes, focus, clipboard sheets and terminal commands.
+/// SwiftUI reads the separate `uiState`; subclasses add tabs, restoration and
+/// their window style without becoming observable presentation models.
+class BaseTerminalController: NSWindowController,
+                              NSWindowDelegate,
+                              TerminalViewDelegate,
+                              ClipboardConfirmationViewDelegate {
+    /// The app instance that this terminal view will represent.
+    let mistty: TerminalRuntime.App
+
+    /// The currently focused surface.
+    var focusedSurface: TerminalRuntime.SurfaceView? {
+        didSet { syncFocusToSurfaceTree() }
+    }
+
+    /// Restoration waits for actual AppKit attachment, without retaining a
+    /// removed surface or scheduling retries after its window has closed.
+    private weak var pendingRestoredFocus: TerminalRuntime.SurfaceView?
+    private weak var focusRequestResponder: NSResponder?
+    private weak var focusRequestTextDelegate: AnyObject?
+    private var focusRequestID = UUID()
+    private var focusMayLeaveTextInput = false
+
+    func restoreFocus(to view: TerminalRuntime.SurfaceView) {
+        requestFocus(to: view, allowTextInput: false)
+    }
+
+    func requestFocus(to view: TerminalRuntime.SurfaceView, from: TerminalRuntime.SurfaceView? = nil, allowTextInput: Bool = true) {
+        guard surfaceTree.contains(view) else { return }
+        cancelRestoredFocus()
+        pendingRestoredFocus = view
+        focusRequestResponder = isWindowLoaded ? window?.firstResponder : nil
+        focusRequestTextDelegate = (focusRequestResponder as? NSTextView)?.delegate
+        focusMayLeaveTextInput = allowTextInput
+        if let from, from !== view { _ = from.resignFirstResponder() }
+        focusedSurface = view
+        surfaceDidAttach(view)
+    }
+
+    func cancelRestoredFocus() {
+        pendingRestoredFocus = nil
+        focusRequestResponder = nil
+        focusRequestTextDelegate = nil
+        focusRequestID = UUID()
+    }
+
+    func surfaceDidAttach(_ view: TerminalRuntime.SurfaceView) {
+        guard pendingRestoredFocus === view else { return }
+        // SwiftUI finishes assigning its default focused values in this turn.
+        let id = focusRequestID
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.focusRequestID == id else { return }
+            self.completeRestoredFocus()
+        }
+    }
+
+    /// A real responder change takes precedence over queued focus requests.
+    func surfaceDidFocus(_ view: TerminalRuntime.SurfaceView) {
+        if pendingRestoredFocus !== view { cancelRestoredFocus() }
+        focusedSurface = view
+    }
+
+    func restoreFocusAfterPalette() {
+        let id = focusRequestID
+        let responder = window?.firstResponder
+        DispatchQueue.main.async { [weak self, weak responder] in
+            guard let self, self.focusRequestID == id,
+                  !self.commandPaletteIsShowing, self.window?.isKeyWindow == true,
+                  self.window?.firstResponder === responder,
+                  self.pendingRestoredFocus == nil, let focusedSurface = self.focusedSurface else { return }
+            self.requestFocus(to: focusedSurface)
+        }
+    }
+
+    private func completeRestoredFocus() {
+        guard let view = pendingRestoredFocus else { return }
+        guard mistty.windowRegistry.owner(of: view) === self else {
+            cancelRestoredFocus()
+            return
+        }
+        guard isWindowLoaded, let window, view.window === window else { return }
+        // An explicit text edit takes precedence over a pending restoration.
+        guard !(window.firstResponder is NSTextView) ||
+                (focusMayLeaveTextInput && window.firstResponder === focusRequestResponder &&
+                 (window.firstResponder as? NSTextView)?.delegate === focusRequestTextDelegate) else {
+            cancelRestoredFocus()
+            return
+        }
+        focusedSurface = view
+        if window.makeFirstResponder(view) {
+            cancelRestoredFocus()
+            if window.isMainWindow { window.orderFront(nil) }
+        }
+    }
+
+    let uiState = TerminalWindowState()
+
+    /// Structural mutations must pass through the window coordinator so native
+    /// ownership, pending requests and occlusion are updated together.
+    var surfaceTree: SplitTree<TerminalRuntime.SurfaceView> {
+        get { uiState.surfaceTree }
+        set {
+            let previous = uiState.surfaceTree
+            uiState.surfaceTree = newValue
+            mistty.windowRegistry.update(self, from: previous, to: newValue)
+            surfaceTreeDidChange(from: previous, to: newValue)
+        }
+    }
+
+    var commandPaletteIsShowing: Bool {
+        get { uiState.commandPaletteIsShowing }
+        set { uiState.commandPaletteIsShowing = newValue }
+    }
+
+    var bell: Bool { uiState.bell }
+
+    /// Whether the terminal surface should focus when the mouse is over it.
+    var focusFollowsMouse: Bool {
+        self.controllerConfig.focusFollowsMouse
+    }
+
+    /// Non-nil when an alert is active so we don't overlap multiple.
+    private var alert: NSAlert?
+
+    /// The clipboard confirmation window, if shown.
+    private var clipboardConfirmation: ClipboardConfirmationController?
+
+    /// Event monitor (see individual events for why)
+    private var eventMonitor: Any?
+
+    /// The previous frame information from the window
+    private var savedFrame: SavedFrame?
+
+    /// Cache previously applied appearance to avoid unnecessary updates
+    private var appliedDarkAppearance: Bool?
+
+    /// The configuration derived from the Ghostty config so we don't need to rely on references.
+    private(set) var controllerConfig: ControllerConfiguration
+
+    /// Track whether background is forced opaque (true) or using config transparency (false)
+    var isBackgroundOpaque: Bool = false
+
+    /// Observation of the focused surface's title and bell state.
+    private var titleObservation: Task<Void, Never>?
+
+    /// Observation of aggregate bell state across this window's surfaces.
+    private var bellObservation: Task<Void, Never>?
+
+    /// An override title for the tab/window set by the user via prompt_tab_title.
+    /// When set, this takes precedence over the computed title from the terminal.
+    var titleOverride: String? {
+        didSet { applyTitleToWindow() }
+    }
+
+    /// The last computed title from the focused surface (without the override).
+    private var lastComputedTitle: String = "👻"
+
+    /// The time that undo/redo operations that contain running ptys are valid for.
+    var undoExpiration: Duration {
+        mistty.config.undoTimeout
+    }
+
+    /// The undo manager for this controller is the undo manager of the window,
+    /// which we set via the delegate method.
+    override var undoManager: ExpiringUndoManager? {
+        // This should be set via the delegate method windowWillReturnUndoManager
+        if let result = window?.undoManager as? ExpiringUndoManager {
+            return result
+        }
+
+        return mistty.undoManager
+    }
+
+    struct SavedFrame {
+        let window: NSRect
+        let screen: NSRect
+    }
+
+    private var windowCreated = false
+    private var windowLoading = false
+    override var isWindowLoaded: Bool { windowCreated }
+
+    override var window: NSWindow? {
+        get {
+            if !isWindowLoaded && !windowLoading {
+                windowLoading = true
+                defer { windowLoading = false }
+                windowWillLoad()
+                loadWindow()
+                if isWindowLoaded { windowDidLoad() }
+            }
+            return super.window
+        }
+        set {
+            windowCreated = newValue != nil
+            super.window = newValue
+        }
+    }
+
+    // Base controllers used without a presentation have no window to create.
+    override func loadWindow() {}
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not supported for this view")
+    }
+
+    init(_ mistty: TerminalRuntime.App,
+         baseConfig base: TerminalRuntime.SurfaceConfiguration? = nil,
+         surfaceTree tree: SplitTree<TerminalRuntime.SurfaceView>? = nil
+    ) {
+        self.mistty = mistty
+        self.controllerConfig = ControllerConfiguration(mistty.config.snapshot)
+
+        super.init(window: nil)
+
+        // Initialize our initial surface.
+        guard mistty.isReady else { preconditionFailure("app must be loaded") }
+        self.surfaceTree = tree ?? .init(view: TerminalRuntime.SurfaceView(mistty, baseConfig: base))
+        mistty.windowRegistry.register(self)
+
+        // Setup our bell state for the window
+        observeBellState()
+
+        // Setup our notifications for behaviors
+        let center = NotificationCenter.default
+        center.addObserver(
+            self,
+            selector: #selector(didChangeScreenParametersNotification),
+            name: NSApplication.didChangeScreenParametersNotification,
+            object: nil)
+
+        center.addObserver(
+            self,
+            selector: #selector(textDidBeginEditing),
+            name: NSText.didBeginEditingNotification,
+            object: nil)
+
+        // Listen for local events that we need to know of outside of
+        // single surface handlers.
+        self.eventMonitor = NSEvent.addLocalMonitorForEvents(
+            matching: [.flagsChanged]
+        ) { [weak self] event in self?.localEventHandler(event) }
+    }
+
+    isolated deinit {
+        titleObservation?.cancel()
+        bellObservation?.cancel()
+        NotificationCenter.default.removeObserver(self)
+        undoManager?.removeAllActions(withTarget: self)
+        if let eventMonitor {
+            NSEvent.removeMonitor(eventMonitor)
+        }
+    }
+
+    // MARK: Methods
+
+    func requestNewTab(from target: TerminalRuntime.SurfaceView) {
+        guard let surface = target.surfaceModel else { return }
+        guard mistty.config.windowDecorations else {
+            let alert = NSAlert()
+            alert.messageText = "Tabs are disabled"
+            alert.informativeText = "Enable window decorations to use tabs"
+            alert.addButton(withTitle: "OK")
+            alert.alertStyle = .warning
+            alert.runModal()
+            return
+        }
+        requestNewTab(from: target, baseConfig: surface.tabConfiguration)
+    }
+
+    /// Request a tab using the owning window's behavior.
+    func requestNewTab(from target: TerminalRuntime.SurfaceView, baseConfig: TerminalRuntime.SurfaceConfiguration) {}
+
+    /// Create a new split.
+    @discardableResult
+    func newSplit(
+        at oldView: TerminalRuntime.SurfaceView,
+        direction: SplitTree<TerminalRuntime.SurfaceView>.NewDirection,
+        baseConfig config: TerminalRuntime.SurfaceConfiguration? = nil
+    ) -> TerminalRuntime.SurfaceView? {
+        // We can only create new splits for surfaces in our tree.
+        guard surfaceTree.root?.node(view: oldView) != nil else { return nil }
+
+        // Create a new surface view
+        guard mistty.isReady else { return nil }
+        let newView = TerminalRuntime.SurfaceView(mistty, baseConfig: config)
+
+        // Do the split
+        let newTree: SplitTree<TerminalRuntime.SurfaceView>
+        do {
+            newTree = try surfaceTree.inserting(
+                view: newView,
+                at: oldView,
+                direction: direction)
+        } catch {
+            // If splitting fails for any reason (it should not), then we just log
+            // and return. The new view we created will be deinitialized and its
+            // no big deal.
+            TerminalRuntime.logger.warning("failed to insert split: \(error, privacy: .public)")
+            return nil
+        }
+
+        replaceSurfaceTree(
+            newTree,
+            moveFocusTo: newView,
+            moveFocusFrom: oldView,
+            undoAction: "New Split")
+
+        return newView
+    }
+
+    /// Move focus to a surface view.
+    func focusSurface(_ view: TerminalRuntime.SurfaceView) {
+        // Check if target surface is in our tree
+        guard surfaceTree.contains(view) else { return }
+        // Move focus to the target surface and activate the window/app
+        window?.makeKeyAndOrderFront(nil)
+        if !NSApp.isActive {
+            NSApp.activate(ignoringOtherApps: true)
+        }
+        requestFocus(to: view)
+    }
+
+    /// Called when the surfaceTree variable changed.
+    ///
+    /// Subclasses should call super first.
+    func surfaceTreeDidChange(from: SplitTree<TerminalRuntime.SurfaceView>, to: SplitTree<TerminalRuntime.SurfaceView>) {
+        let newMembers = Set(to.map(ObjectIdentifier.init))
+        if let pendingRestoredFocus, !newMembers.contains(ObjectIdentifier(pendingRestoredFocus)) { cancelRestoredFocus() }
+        for surfaceView in from where !newMembers.contains(ObjectIdentifier(surfaceView)) {
+            cancelPendingClipboardConfirmation(for: surfaceView)
+        }
+
+        // If our surface tree becomes empty then we have no focused surface.
+        if to.isEmpty {
+            focusedSurface = nil
+        }
+        syncSurfaceTreeOcclusionState()
+    }
+
+    /// Update all surfaces with the focus state. This ensures that libghostty has an accurate view about
+    /// what surface is focused. This must be called whenever a surface OR window changes focus.
+    func syncFocusToSurfaceTree() {
+        var newlyFocused: TerminalRuntime.SurfaceView?
+        for surfaceView in surfaceTree {
+            surfaceView.state.windowFocused = window?.isKeyWindow ?? false
+            // Our focus state requires that this window is key and our currently
+            // focused surface is the surface in this view.
+            let focused: Bool = (window?.isKeyWindow ?? false) &&
+                surfaceView == focusedSurface &&
+                surfaceView.isFirstResponder
+            surfaceView.focusDidChange(focused)
+            if focused { newlyFocused = surfaceView }
+        }
+
+        if let newlyFocused {
+            presentPendingClipboardConfirmation(for: newlyFocused)
+        }
+    }
+
+    // Call this whenever the frame changes
+    private func windowFrameDidChange() {
+        // We need to update our saved frame information in case of monitor
+        // changes (see didChangeScreenParameters notification).
+        savedFrame = nil
+        guard let window, let screen = window.screen else { return }
+        savedFrame = .init(window: window.frame, screen: screen.visibleFrame)
+    }
+
+    enum CloseConfirmationResult: Equatable {
+        case allowed
+        case cancelled
+        case inFlight
+    }
+
+    /// Kept separate from request arbitration so callers cannot bypass an
+    /// outstanding confirmation, regardless of how the sheet is presented.
+    func presentCloseConfirmation(_ alert: NSAlert, for window: NSWindow) async -> NSApplication.ModalResponse {
+        await alert.beginSheetModal(for: window)
+    }
+
+    func confirmCloseAsync(
+        messageText: String,
+        informativeText: String,
+        confirmButtonTitle: String = "Close",
+    ) async -> CloseConfirmationResult {
+        // An outstanding request is not approval for a second close operation.
+        guard alert == nil else { return .inFlight }
+        guard !Task.isCancelled else { return .cancelled }
+
+        // If there is no window to attach the modal then we assume success
+        // since we'll never be able to show the modal.
+        guard let window else {
+            return .allowed
+        }
+
+        // If we need confirmation by any, show one confirmation for all windows
+        // in the tab group.
+        let alert = NSAlert()
+        alert.messageText = messageText
+        alert.informativeText = informativeText
+        alert.addButton(withTitle: confirmButtonTitle)
+        alert.addButton(withTitle: "Cancel")
+        alert.alertStyle = .warning
+        // Store our alert so we only ever show one.
+        self.alert = alert
+        defer {
+            // This is important so that we avoid losing focus when Stage
+            // Manager is used (#8336)
+            alert.window.orderOut(nil)
+            self.alert = nil
+        }
+        let response = await presentCloseConfirmation(alert, for: window)
+        guard !Task.isCancelled else { return .cancelled }
+        return [.alertFirstButtonReturn, .OK].contains(response) ? .allowed : .cancelled
+    }
+
+    func confirmClose(
+        messageText: String,
+        informativeText: String,
+        confirmButtonTitle: String = "Close",
+        completion: @escaping () -> Void
+    ) {
+        Task {
+            let response = await confirmCloseAsync(messageText: messageText, informativeText: informativeText, confirmButtonTitle: confirmButtonTitle)
+            if response == .allowed {
+                completion()
+            }
+        }
+    }
+
+    /// Prompt the user to change the tab/window title.
+    func promptTabTitle() {
+        guard let window else { return }
+
+        let alert = NSAlert()
+        alert.messageText = "Change Tab Title"
+        alert.informativeText = "Leave blank to restore the default."
+        alert.alertStyle = .informational
+
+        let textField = NSTextField(frame: NSRect(x: 0, y: 0, width: 250, height: 24))
+        textField.stringValue = titleOverride ?? window.title
+        alert.accessoryView = textField
+
+        alert.addButton(withTitle: "OK")
+        alert.addButton(withTitle: "Cancel")
+
+        alert.window.initialFirstResponder = textField
+
+        alert.beginSheetModal(for: window) { [weak self] response in
+            guard let self else { return }
+            guard response == .alertFirstButtonReturn else { return }
+
+            let newTitle = textField.stringValue
+            if newTitle.isEmpty {
+                self.titleOverride = nil
+            } else {
+                self.titleOverride = newTitle
+            }
+        }
+    }
+
+    /// Close a surface from a view.
+    func closeSurface(
+        _ view: TerminalRuntime.SurfaceView,
+        withConfirmation: Bool = true
+    ) {
+        guard let node = surfaceTree.root?.node(view: view) else { return }
+        closeSurface(node, withConfirmation: withConfirmation)
+    }
+
+    /// Close a surface node (which may contain splits), requesting confirmation if necessary.
+    ///
+    /// This will also insert the proper undo stack information in.
+    func closeSurface(
+        _ node: SplitTree<TerminalRuntime.SurfaceView>.Node,
+        withConfirmation: Bool = true
+    ) {
+        // This node must be part of our tree
+        guard surfaceTree.contains(node) else { return }
+
+        // If the child process is not alive, then we exit immediately
+        guard withConfirmation else {
+            removeSurfaceNode(node)
+            return
+        }
+
+        // Confirm close. We use an NSAlert instead of a SwiftUI confirmationDialog
+        // due to SwiftUI bugs (see Ghostty #560). To repeat from #560, the bug is that
+        // confirmationDialog allows the user to Cmd-W close the alert, but when doing
+        // so SwiftUI does not update any of the bindings to note that window is no longer
+        // being shown, and provides no callback to detect this.
+        confirmClose(
+            messageText: "Close Terminal?",
+            informativeText: "The terminal still has a running process. If you close the terminal the process will be killed."
+        ) { [weak self] in
+            if let self {
+                self.removeSurfaceNode(node)
+            }
+        }
+    }
+
+    // MARK: Split Tree Management
+
+    func replaceSurfaceTree(
+        _ newTree: SplitTree<TerminalRuntime.SurfaceView>,
+        moveFocusTo newView: TerminalRuntime.SurfaceView? = nil,
+        moveFocusFrom oldView: TerminalRuntime.SurfaceView? = nil,
+        undoAction: String? = nil
+    ) {
+        applySplitTree(newTree, focus: newView, previousFocus: oldView, actionName: undoAction)
+    }
+
+    // MARK: Notifications
+
+    @objc private func didChangeScreenParametersNotification(_ notification: Notification) {
+        // If we have a window that is visible and it is outside the bounds of the
+        // screen then we clamp it back to within the screen.
+        guard let window else { return }
+        guard window.isVisible else { return }
+
+        guard let screen = window.screen else { return }
+        let visibleFrame = screen.visibleFrame
+        var newFrame = window.frame
+
+        // Clamp width/height
+        if newFrame.size.width > visibleFrame.size.width {
+            newFrame.size.width = visibleFrame.size.width
+        }
+        if newFrame.size.height > visibleFrame.size.height {
+            newFrame.size.height = visibleFrame.size.height
+        }
+
+        // Ensure the window is on-screen. We only do this if the previous frame
+        // was also on screen. If a user explicitly wanted their window off screen
+        // then we let it stay that way.
+        x: if newFrame.origin.x < visibleFrame.origin.x {
+            if let savedFrame, savedFrame.window.origin.x < savedFrame.screen.origin.x {
+                break x
+            }
+
+            newFrame.origin.x = visibleFrame.origin.x
+        }
+        y: if newFrame.origin.y < visibleFrame.origin.y {
+            if let savedFrame, savedFrame.window.origin.y < savedFrame.screen.origin.y {
+                break y
+            }
+
+            newFrame.origin.y = visibleFrame.origin.y
+        }
+
+        // Apply the new window frame
+        window.setFrame(newFrame, display: true)
+    }
+
+    func acceptConfiguration(_ config: TerminalRuntime.Config) {
+        // Update our derived config
+        self.controllerConfig = ControllerConfiguration(config.snapshot)
+    }
+
+    func toggleCommandPalette(from surfaceView: TerminalRuntime.SurfaceView) {
+        guard surfaceTree.contains(surfaceView) else { return }
+        toggleCommandPalette(nil)
+    }
+
+    func toggleMaximize(from surfaceView: TerminalRuntime.SurfaceView) {
+        guard let window else { return }
+        guard !(window is TerminalWindow), !(window is QuickTerminalWindow) else { return }
+        guard surfaceTree.contains(surfaceView) else { return }
+        window.zoom(nil)
+    }
+
+    func presentTerminal(_ target: TerminalRuntime.SurfaceView) {
+        guard surfaceTree.contains(target) else { return }
+
+        // Bring the window to front and focus the surface.
+        window?.makeKeyAndOrderFront(nil)
+
+        // Palette dismissal uses the current target through this same coordinator.
+        TerminalRuntime.moveFocus(to: target)
+
+        // Show a brief highlight to help the user locate the presented terminal.
+        target.highlight()
+    }
+
+    // MARK: Local Events
+
+    private func localEventHandler(_ event: NSEvent) -> NSEvent? {
+        return switch event.type {
+        case .flagsChanged:
+            localEventFlagsChanged(event)
+
+        default:
+            event
+        }
+    }
+
+    private func localEventFlagsChanged(_ event: NSEvent) -> NSEvent? {
+        var surfaces: [TerminalRuntime.SurfaceView] = surfaceTree.map { $0 }
+
+        // If we're the main window receiving key input, then we want to avoid
+        // calling this on our focused surface because that'll trigger a double
+        // flagsChanged call.
+        if NSApp.mainWindow == window {
+            surfaces = surfaces.filter { $0 != focusedSurface }
+        }
+
+        for surface in surfaces {
+            surface.flagsChanged(with: event)
+        }
+
+        return event
+    }
+
+    // MARK: TerminalViewDelegate
+
+    func focusedSurfaceDidChange(to: TerminalRuntime.SurfaceView?) {
+        let lastFocusedSurface = focusedSurface
+        focusedSurface = to
+
+        titleObservation?.cancel()
+        titleObservation = nil
+        if let titleSurface = focusedSurface ?? lastFocusedSurface,
+           surfaceTree.contains(titleSurface) {
+            titleDidChange(to: computeTitle(title: titleSurface.title, bell: titleSurface.bell))
+            let titles = Observations { [weak titleSurface] in
+                (titleSurface?.title ?? "👻", titleSurface?.bell ?? false)
+            }
+            titleObservation = Task { [weak self] in
+                for await (title, bell) in titles {
+                    guard !Task.isCancelled else { break }
+                    self?.titleDidChange(to: self?.computeTitle(title: title, bell: bell) ?? title)
+                }
+            }
+        } else {
+            titleDidChange(to: "👻")
+        }
+    }
+
+    private func computeTitle(title: String, bell: Bool) -> String {
+        var result = title
+        if bell && mistty.config.bellFeatures.contains(.title) {
+            result = "🔔 \(result)"
+        }
+
+        return result
+    }
+
+    private func titleDidChange(to: String) {
+        lastComputedTitle = to
+        applyTitleToWindow()
+    }
+
+    private func applyTitleToWindow() {
+        guard let window else { return }
+
+        if let titleOverride {
+            window.title = computeTitle(
+                title: titleOverride,
+                bell: focusedSurface?.bell ?? false)
+            return
+        }
+
+        window.title = lastComputedTitle
+    }
+
+    func pwdDidChange(to: URL?) {
+        guard let window else { return }
+
+        if controllerConfig.macosTitlebarProxyIcon == .visible {
+            // Use the 'to' URL directly
+            window.representedURL = to
+        } else {
+            window.representedURL = nil
+        }
+    }
+
+    func cellSizeDidChange(to: NSSize) {
+        guard controllerConfig.windowStepResize else { return }
+        // Stage manager can sometimes present windows in such a way that the
+        // cell size is temporarily zero due to the window being tiny. We can't
+        // set content resize increments to this value, so avoid an assertion failure.
+        guard to.width > 0 && to.height > 0 else { return }
+        self.window?.contentResizeIncrements = to
+    }
+
+    func performAction(_ action: String, on surfaceView: TerminalRuntime.SurfaceView) {
+        guard let surface = surfaceView.surfaceModel else { return }
+        _ = surface.perform(action: action)
+    }
+
+    // MARK: Appearance
+
+    /// Toggle the background opacity between transparent and opaque states.
+    /// Do nothing if the configured background-opacity is >= 1 (already opaque).
+    /// Subclasses should override this to add platform-specific checks and sync appearance.
+    func toggleBackgroundOpacity() {
+        // Do nothing if config is already fully opaque
+        guard mistty.config.backgroundOpacity < 1 else { return }
+
+        guard window != nil else { return }
+
+        let newValue = !isBackgroundOpaque
+        let controllers = mistty.windowRegistry.windowControllers
+
+        for controller in controllers {
+            controller.isBackgroundOpaque = newValue
+            controller.syncAppearance()
+        }
+    }
+
+    /// Override this to resync any appearance related properties. This will be called automatically
+    /// when certain window properties change that affect appearance. The list below should be updated
+    /// as we add new things:
+    ///
+    ///  - ``toggleBackgroundOpacity``
+    func syncAppearance() {
+        // Purposely a no-op. This lets subclasses override this and we can call
+        // it virtually from here.
+    }
+
+    // MARK: NSWindowController
+
+    override func windowDidLoad() {
+        super.windowDidLoad()
+
+        guard window != nil else { return }
+        mistty.windowRegistry.register(self)
+    }
+
+    // MARK: NSWindowDelegate
+
+    /// Check whether window should be closed without showing an alert
+    func windowCanBeClosedWithoutConfirmation() -> Bool {
+        // We must have a window. Is it even possible not to?
+        guard window != nil else { return true }
+
+        // If we have no surfaces, close.
+        if surfaceTree.isEmpty { return true }
+
+        // If we already have an alert, continue with it
+        guard alert == nil else { return false }
+
+        // If our surfaces don't require confirmation, close.
+        if !surfaceTree.contains(where: { $0.needsConfirmQuit }) { return true }
+
+        return false
+    }
+
+    // This is called when performClose is called on a window (NOT when close()
+    // is called directly). performClose is called primarily when UI elements such
+    // as the "red X" are pressed.
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        guard !windowCanBeClosedWithoutConfirmation() else {
+            return true
+        }
+        // We require confirmation, so show an alert as long as we aren't already.
+        confirmClose(
+            messageText: "Close Terminal?",
+            informativeText: "The terminal still has a running process. If you close the terminal the process will be killed."
+        ) { [weak self] in
+            self?.window?.close()
+        }
+
+        return false
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        cancelRestoredFocus()
+        mistty.windowRegistry.unregister(self)
+        titleObservation?.cancel()
+        bellObservation?.cancel()
+        guard let window else { return }
+
+        for surfaceView in surfaceTree {
+            cancelPendingClipboardConfirmation(for: surfaceView)
+        }
+
+        // Emit a final bell-state transition so any observers can clear state
+        // without separately tracking NSWindow lifecycle events.
+        if bell {
+            uiState.bell = false
+            (mistty.delegate as? AppDelegate)?.syncDockBadge()
+        }
+
+        // I don't know if this is required anymore. We previously had a ref cycle between
+        // the view and the window so we had to nil this out to break it but I think this
+        // may now be resolved. We should verify that no memory leaks and we can remove this.
+        window.contentView = nil
+
+        // Make sure we clean up all our undos
+        window.undoManager?.removeAllActions(withTarget: self)
+    }
+
+    func windowDidBecomeKey(_ notification: Notification) {
+        // If when we become key our first responder is the window itself, then we
+        // want to move focus to our focused terminal surface. This works around
+        // various weirdness with moving surfaces around.
+        if let window, window.firstResponder == window, let focusedSurface {
+            DispatchQueue.main.async {
+                TerminalRuntime.moveFocus(to: focusedSurface)
+            }
+        }
+
+        // Becoming key can race with responder updates when activating a window.
+        // Sync on the next runloop so split focus has settled first.
+        DispatchQueue.main.async {
+            self.completeRestoredFocus()
+            self.syncFocusToSurfaceTree()
+        }
+    }
+
+    func windowDidResignKey(_ notification: Notification) {
+        // Becoming/losing key means we have to notify our surface(s) that we have focus
+        // so things like cursors blink, pty events are sent, etc.
+        self.syncFocusToSurfaceTree()
+    }
+
+    func windowDidChangeOcclusionState(_ notification: Notification) {
+        syncSurfaceTreeOcclusionState()
+    }
+
+    private func syncSurfaceTreeOcclusionState() {
+        let visible = self.window?.occlusionState.contains(.visible) ?? false
+        for view in surfaceTree {
+            if let surface = view.surfaceModel, view.isWindowVisible != visible {
+                surface.setVisible(visible)
+                view.isWindowVisible = visible
+            }
+        }
+    }
+
+    func windowDidResize(_ notification: Notification) {
+        windowFrameDidChange()
+    }
+
+    func windowDidMove(_ notification: Notification) {
+        windowFrameDidChange()
+    }
+
+    func windowWillReturnUndoManager(_ window: NSWindow) -> UndoManager? {
+        mistty.undoManager
+    }
+
+    /// AppKit reapplies field traits when editing starts, so configure the
+    /// active editor after setup. Queries and titles are literal text, not prose.
+    @objc private func textDidBeginEditing(_ notification: Notification) {
+        guard isWindowLoaded,
+              let editor = notification.object as? NSTextView,
+              editor.isFieldEditor,
+              editor.window === window else { return }
+        editor.isContinuousSpellCheckingEnabled = false
+        editor.isGrammarCheckingEnabled = false
+        editor.isAutomaticSpellingCorrectionEnabled = false
+        editor.isAutomaticLinkDetectionEnabled = false
+        editor.isAutomaticDataDetectionEnabled = false
+        editor.isAutomaticTextReplacementEnabled = false
+        editor.isAutomaticQuoteSubstitutionEnabled = false
+        editor.isAutomaticDashSubstitutionEnabled = false
+        editor.enabledTextCheckingTypes = 0
+    }
+
+    // MARK: First Responder
+
+    @IBAction func close(_ sender: Any) {
+        guard let surface = focusedSurface?.surfaceModel else { return }
+        surface.requestClose()
+    }
+
+    @IBAction func closeWindow(_ sender: Any) {
+        guard let window = window else { return }
+        window.performClose(sender)
+    }
+
+    @IBAction func changeTabTitle(_ sender: Any) {
+        if let targetWindow = window {
+            let inlineHostWindow =
+                targetWindow.tabbedWindows?
+                    .first(where: { $0.tabBarView != nil }) as? TerminalWindow
+                ?? (targetWindow as? TerminalWindow)
+
+            if let inlineHostWindow, inlineHostWindow.beginInlineTabTitleEdit(for: targetWindow) {
+                return
+            }
+        }
+
+        promptTabTitle()
+    }
+
+    @IBAction func splitRight(_ sender: Any) {
+        focusedSurface?.split(.right)
+    }
+
+    @IBAction func splitLeft(_ sender: Any) {
+        focusedSurface?.split(.left)
+    }
+
+    @IBAction func splitDown(_ sender: Any) {
+        focusedSurface?.split(.down)
+    }
+
+    @IBAction func splitUp(_ sender: Any) {
+        focusedSurface?.split(.up)
+    }
+
+    @IBAction func splitZoom(_ sender: Any) {
+        guard let target = focusedSurface, surfaceTree.isSplit else { return }
+        toggleSplitZoom(on: target)
+    }
+
+    @IBAction func splitMoveFocusPrevious(_ sender: Any) {
+        splitMoveFocus(direction: .previous)
+    }
+
+    @IBAction func splitMoveFocusNext(_ sender: Any) {
+        splitMoveFocus(direction: .next)
+    }
+
+    @IBAction func splitMoveFocusAbove(_ sender: Any) {
+        splitMoveFocus(direction: .up)
+    }
+
+    @IBAction func splitMoveFocusBelow(_ sender: Any) {
+        splitMoveFocus(direction: .down)
+    }
+
+    @IBAction func splitMoveFocusLeft(_ sender: Any) {
+        splitMoveFocus(direction: .left)
+    }
+
+    @IBAction func splitMoveFocusRight(_ sender: Any) {
+        splitMoveFocus(direction: .right)
+    }
+
+    @IBAction func equalizeSplits(_ sender: Any) {
+        guard let target = focusedSurface else { return }
+        equalizeSplits(from: target)
+    }
+
+    @IBAction func moveSplitDividerUp(_ sender: Any) {
+        guard let target = focusedSurface else { return }
+        resizeSplit(from: target, direction: .up, amount: 10)
+    }
+
+    @IBAction func moveSplitDividerDown(_ sender: Any) {
+        guard let target = focusedSurface else { return }
+        resizeSplit(from: target, direction: .down, amount: 10)
+    }
+
+    @IBAction func moveSplitDividerLeft(_ sender: Any) {
+        guard let target = focusedSurface else { return }
+        resizeSplit(from: target, direction: .left, amount: 10)
+    }
+
+    @IBAction func moveSplitDividerRight(_ sender: Any) {
+        guard let target = focusedSurface else { return }
+        resizeSplit(from: target, direction: .right, amount: 10)
+    }
+
+    private func splitMoveFocus(direction: TerminalRuntime.SplitFocusDirection) {
+        guard let target = focusedSurface else { return }
+        focusSplit(from: target, direction: direction)
+    }
+
+    @IBAction func increaseFontSize(_ sender: Any) {
+        guard let surface = focusedSurface?.surfaceModel else { return }
+        surface.changeFontSize(by: 1)
+    }
+
+    @IBAction func decreaseFontSize(_ sender: Any) {
+        guard let surface = focusedSurface?.surfaceModel else { return }
+        surface.changeFontSize(by: -1)
+    }
+
+    @IBAction func resetFontSize(_ sender: Any) {
+        guard let surface = focusedSurface?.surfaceModel else { return }
+        surface.perform(.resetFontSize)
+    }
+
+    @IBAction func toggleCommandPalette(_ sender: Any?) {
+        commandPaletteIsShowing.toggle()
+        if commandPaletteIsShowing {
+            // Fix the incorrect focus when toggling from InlineTitleEditor
+            // When toggling the command palette from the inline title editor,
+            // the first responder state of the surface is changed quickly from true to false.
+
+            // `makeFirstResponder:` is called by the title editor when finishing,
+            // but it happens **after** the command palette is shown,
+            // so the `focused` is set to `true` while the command palette is shown.
+            // (Could be an AppKit issue as well, since the resign is not called after but the command palette is receiving `keyDown`).
+
+            // Since `performKeyEquivalent(with:)` is called on all of the subviews
+            // until one of the return `true` so the paste action is consumed by the surface
+            // instead of the first responder (command palette).
+            _ = focusedSurface?.resignFirstResponder()
+        }
+    }
+
+    @IBAction func find(_ sender: Any) {
+        focusedSurface?.find(sender)
+    }
+
+    @IBAction func selectionForFind(_ sender: Any) {
+        focusedSurface?.selectionForFind(sender)
+    }
+
+    @IBAction func scrollToSelection(_ sender: Any) {
+        focusedSurface?.scrollToSelection(sender)
+    }
+
+    @IBAction func findNext(_ sender: Any) {
+        focusedSurface?.findNext(sender)
+    }
+
+    @IBAction func findPrevious(_ sender: Any) {
+        focusedSurface?.findPrevious(sender)
+    }
+
+    @IBAction func findHide(_ sender: Any) {
+        focusedSurface?.findHide(sender)
+    }
+
+    @objc func resetTerminal(_ sender: Any) {
+        guard let surface = focusedSurface?.surfaceModel else { return }
+        surface.perform(.reset)
+    }
+
+    struct ControllerConfiguration {
+        let macosTitlebarProxyIcon: TerminalRuntime.MacOSTitlebarProxyIcon
+        let windowStepResize: Bool
+        let focusFollowsMouse: Bool
+        let splitPreserveZoom: TerminalRuntime.Config.SplitPreserveZoom
+
+        init() {
+            self.macosTitlebarProxyIcon = .visible
+            self.windowStepResize = false
+            self.focusFollowsMouse = false
+            self.splitPreserveZoom = .init()
+        }
+
+        init(_ config: TerminalRuntime.ConfigSnapshot) {
+            self.macosTitlebarProxyIcon = config.macosTitlebarProxyIcon
+            self.windowStepResize = config.window.stepResize
+            self.focusFollowsMouse = config.window.focusFollowsMouse
+            self.splitPreserveZoom = config.splitPreserveZoom
+        }
+    }
+}
+
+extension BaseTerminalController: NSMenuItemValidation {
+    func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        switch item.action {
+        case #selector(findHide):
+            return focusedSurface?.searchState != nil
+
+        default:
+            return true
+        }
+    }
+
+    // MARK: - Surface Color Scheme
+
+    /// Update the surface tree's color scheme only when it actually changes.
+    ///
+    /// Updating the surface color scheme triggers
+    /// ``syncAppearance(_:)`` via notification,
+    /// so we avoid redundant calls.
+    func updateColorSchemeForSurfaceTree() {
+        /// Derive the target scheme from `window-theme` or system appearance.
+        /// We set the scheme on surfaces so they pick the correct theme
+        /// and let ``syncAppearance(_:)`` update the window accordingly.
+        ///
+        /// Using App's effectiveAppearance here to prevent incorrect updates.
+        let themeAppearance = NSApplication.shared.effectiveAppearance
+        let dark = themeAppearance.isDark
+        guard dark != appliedDarkAppearance else {
+            return
+        }
+        for surfaceView in surfaceTree {
+            if let surface = surfaceView.surfaceModel {
+                surface.setColorScheme(dark: dark)
+            }
+        }
+        appliedDarkAppearance = dark
+    }
+}
+
+// MARK: Clipboard Confirmation
+
+extension BaseTerminalController {
+    /// Delivered explicitly after the core callback returns. Requests are events,
+    /// not coalesced presentation state; identity is checked before presentation.
+    func clipboardConfirmationDidChange(for surface: TerminalRuntime.SurfaceView) {
+        guard surfaceTree.contains(surface) else { return }
+        onConfirmClipboardRequest(surface.pendingClipboardConfirmation, for: surface)
+    }
+
+    private func onConfirmClipboardRequest(
+        _ request: TerminalRuntime.ClipboardConfirmationRequest?,
+        for target: TerminalRuntime.SurfaceView
+    ) {
+        guard let request else {
+            guard target.pendingClipboardConfirmation == nil,
+                  let confirmation = clipboardConfirmation,
+                  confirmation.confirmation.surface === target else { return }
+            dismissClipboardConfirmation(confirmation)
+            return
+        }
+
+        // Ignore values queued before a newer request replaced them.
+        guard target.pendingClipboardConfirmation === request else { return }
+
+        // SurfaceView.didSet has already cancelled the request that this one
+        // replaced. If that request owns the visible sheet, update the sheet
+        // in place. Dismissing it would briefly return focus to the terminal,
+        // which can produce another request and repeat the cycle. Requests
+        // from other surfaces cannot replace a window-modal sheet.
+        if let confirmation = clipboardConfirmation {
+            if confirmation.confirmation === request { return }
+            guard confirmation.confirmation.surface === target else {
+                target.pendingClipboardConfirmation = nil
+                return
+            }
+            confirmation.replaceConfirmation(with: request)
+            return
+        }
+
+        // A clipboard confirmation can originate from a surface that isn't
+        // focused. Presenting its sheet immediately would bring that surface's
+        // window or tab forward and steal focus. Signal that it needs attention,
+        // retain the request on the surface, and present it only after the
+        // surface gains focus.
+        if !target.focused {
+            if !target.bell {
+                target.ringBell()
+            }
+            return
+        }
+
+        // Preserve the prior behavior for confirmation types other than an
+        // OSC 52 read: only the controller's selected surface may present it.
+        guard target == focusedSurface else {
+            target.pendingClipboardConfirmation = nil
+            return
+        }
+        _ = presentClipboardConfirmation(request)
+    }
+
+    private func presentClipboardConfirmation(
+        _ request: TerminalRuntime.ClipboardConfirmationRequest
+    ) -> Bool {
+        guard clipboardConfirmation == nil, let window else { return false }
+
+        clipboardConfirmation = ClipboardConfirmationController(
+            confirmation: request,
+            delegate: self
+        )
+        window.beginSheet(clipboardConfirmation!.window!)
+        return true
+    }
+
+    private func dismissClipboardConfirmation(
+        _ confirmation: ClipboardConfirmationController
+    ) {
+        guard clipboardConfirmation === confirmation else { return }
+        clipboardConfirmation = nil
+        if let confirmationWindow = confirmation.window {
+            window?.endSheet(confirmationWindow)
+        }
+    }
+
+    private func presentPendingClipboardConfirmation(for target: TerminalRuntime.SurfaceView) {
+        guard target.focused,
+              target == focusedSurface,
+              let request = target.pendingClipboardConfirmation else { return }
+        onConfirmClipboardRequest(request, for: target)
+    }
+
+    private func cancelPendingClipboardConfirmation(for target: TerminalRuntime.SurfaceView) {
+        if let confirmation = clipboardConfirmation,
+           confirmation.confirmation.surface === target {
+            dismissClipboardConfirmation(confirmation)
+        }
+        target.pendingClipboardConfirmation = nil
+    }
+
+    func clipboardConfirmationComplete(_ action: ClipboardConfirmationView.Action, remember: Bool) {
+        // End our clipboard confirmation no matter what
+        guard let cc = self.clipboardConfirmation else { return }
+        dismissClipboardConfirmation(cc)
+
+        switch action {
+        case .cancel:
+            cc.confirmation.cancel()
+        case .confirm:
+            cc.confirmation.complete(remember: remember)
+        }
+
+        // Clear only if this is still the surface's current request. Completing
+        // the request may synchronously cause a newer request to replace it.
+        if let target = cc.confirmation.surface,
+           target.pendingClipboardConfirmation === cc.confirmation {
+            target.pendingClipboardConfirmation = nil
+        }
+    }
+}
+
+// MARK: Presentation observation
+
+extension BaseTerminalController {
+    private func observeBellState() {
+        let bells = Observations { [weak uiState] in
+            uiState?.surfaceTree.contains(where: { $0.bell }) ?? false
+        }
+        bellObservation = Task { [weak self] in
+            for await hasBell in bells {
+                guard !Task.isCancelled else { break }
+                guard let self else { break }
+                guard uiState.bell != hasBell else { continue }
+                uiState.bell = hasBell
+                (mistty.delegate as? AppDelegate)?.syncDockBadge()
+            }
+        }
+    }
+}

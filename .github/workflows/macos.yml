@@ -26,7 +26,7 @@ jobs:
         run: |
           mkdir -p macos/build/ci-logs
           exec > >(tee macos/build/ci-logs/actions-lock.log) 2>&1
-          actions_lock_bin="$(bash scripts/install-actions-lock.sh "$RUNNER_TEMP/mistty-tools")"
+          actions_lock_bin="$(bash Scripts/install-actions-lock.sh "$RUNNER_TEMP/mistty-tools")"
           dirname "$actions_lock_bin" >> "$GITHUB_PATH"
           "$actions_lock_bin" --version
           "$actions_lock_bin" --verify --no-interactive
@@ -37,9 +37,9 @@ jobs:
           test "$(uname -m)" = arm64
           test "$(sw_vers -productVersion | cut -d. -f1)" -ge 27
           if [[ "$GITHUB_REF" == refs/tags/* ]]; then
-            python3 scripts/check-versions.py --tag "$GITHUB_REF_NAME"
+            python3 Scripts/check-versions.py --tag "$GITHUB_REF_NAME"
           else
-            python3 scripts/check-versions.py
+            python3 Scripts/check-versions.py
           fi
           brew install nushell swiftlint actionlint
           xcodebuild -downloadComponent MetalToolchain
@@ -48,30 +48,31 @@ jobs:
         if: always() && steps.checkout.outcome == 'success'
         run: |
           mkdir -p macos/build/ci-logs
-          python3 scripts/record-build-environment.py > macos/build/ci-logs/environment.md
+          python3 Scripts/record-build-environment.py > macos/build/ci-logs/environment.md
           cat macos/build/ci-logs/environment.md >> "$GITHUB_STEP_SUMMARY"
       - name: Record runtime Metal capability
-        run: xcrun swift scripts/metal-capabilities.swift | tee macos/build/ci-logs/metal-capabilities.json
+        run: xcrun swift Scripts/metal-capabilities.swift | tee macos/build/ci-logs/metal-capabilities.json
       - uses: actions/cache@v6.1.0
         with:
           path: .native-cache/*.tar.gz
-          key: native-packages-v1-${{ hashFiles('src/build/native-dependencies.json') }}
+          key: native-packages-v1-${{ hashFiles('Dependencies/native-dependencies.json') }}
       - name: Check formatting and version records
         run: |
           {
             swiftlint lint --strict --no-cache
-            python3 scripts/check-versions.py
-            python3 scripts/check-localizations.py
-            python3 -m unittest discover -s scripts/tests
-            python3 scripts/check-swift6.py
+            python3 Scripts/check-versions.py
+            python3 Scripts/check-localizations.py
+            python3 -m unittest discover -s Scripts/tests
+            python3 Scripts/check-swift6.py
+            swift -swift-version 6 Scripts/MigrateProfile.swift --self-test
             actionlint
           } 2>&1 | tee macos/build/ci-logs/quality.log
       - name: Check macOS-only boundaries
-        run: python3 scripts/check-scope.py 2>&1 | tee macos/build/ci-logs/scope.log
+        run: python3 Scripts/check-scope.py 2>&1 | tee macos/build/ci-logs/scope.log
       - name: Build and test native app
         id: native-tests
         run: |
-          python3 scripts/build.py native --action test --result-bundle macos/build/TestResults.xcresult \
+          python3 Scripts/build.py native --action test --result-bundle macos/build/TestResults.xcresult \
             2>&1 | tee macos/build/ci-logs/native-tests.log
       - name: Summarize native test results
         if: always() && steps.native-tests.outcome != 'skipped'
@@ -81,7 +82,7 @@ jobs:
               | tee macos/build/ci-logs/native-summary.json
             xcrun xcresulttool get test-results tests --path macos/build/TestResults.xcresult --format json \
               > macos/build/ci-logs/native-tests.json
-            python3 scripts/summarize-native-tests.py macos/build/ci-logs/native-summary.json \
+            python3 Scripts/summarize-native-tests.py macos/build/ci-logs/native-summary.json \
               macos/build/ci-logs/native-tests.json --gpu macos/build/ci-logs/metal-capabilities.json \
               | tee macos/build/ci-logs/native-summary.md >> "$GITHUB_STEP_SUMMARY"
           else
@@ -90,22 +91,22 @@ jobs:
           fi
       - name: Check native replay and corpus tools
         run: |
-          python3 scripts/build.py bench
-          python3 scripts/check-native-bench.py macos/build/bin/ghostty-bench
+          python3 Scripts/build.py bench
+          python3 Scripts/check-native-bench.py macos/build/bin/mistty-bench
       - name: Build release
         shell: bash
         run: |
           exec > >(tee macos/build/ci-logs/release.log) 2>&1
           if [[ "$GITHUB_REF" == refs/tags/* ]]; then
-            python3 scripts/check-versions.py --tag "$GITHUB_REF_NAME"
-            python3 scripts/build.py native --configuration ReleaseLocal --version "${GITHUB_REF_NAME#v}"
+            python3 Scripts/check-versions.py --tag "$GITHUB_REF_NAME"
+            python3 Scripts/build.py native --configuration ReleaseLocal --version "${GITHUB_REF_NAME#v}"
           else
-            python3 scripts/build.py native --configuration ReleaseLocal
+            python3 Scripts/build.py native --configuration ReleaseLocal
           fi
-          python3 scripts/check-scope.py --app macos/build/ReleaseLocal/Mistty.app
+          python3 Scripts/check-scope.py --app macos/build/ReleaseLocal/Mistty.app
           export MISTTY_TEST_BINARY="$PWD/macos/build/ReleaseLocal/Mistty.app/Contents/MacOS/mistty"
-          python3 -m unittest discover -s scripts/tests -p 'test_*_cli.py'
-          python3 scripts/audit-native-migration.py --gate 2 --check-cutover \
+          python3 -m unittest discover -s Scripts/tests -p 'test_*_cli.py'
+          python3 Scripts/audit-native-migration.py --gate 2 --check-cutover \
             --binary macos/build/ReleaseLocal/Mistty.app/Contents/MacOS/mistty \
             --archive native-out/lib/libpcre2-wuffs.a
           bash macos/package.sh
@@ -136,15 +137,15 @@ jobs:
       - uses: actions/cache@v6.1.0
         with:
           path: .native-cache/*.tar.gz
-          key: native-packages-v1-${{ hashFiles('src/build/native-dependencies.json') }}
+          key: native-packages-v1-${{ hashFiles('Dependencies/native-dependencies.json') }}
       - name: Check native terminal memory and ownership
         run: |
           mkdir -p macos/build/ci-logs
-          python3 scripts/build.py test-native --sanitize 2>&1 | tee macos/build/ci-logs/terminal-asan.log
+          python3 Scripts/build.py test-native --sanitize 2>&1 | tee macos/build/ci-logs/terminal-asan.log
       - name: Replay captured terminal states and exhaustive history codec tests
         env:
           GHOSTTY_LZ4_SLOW: '1'
-        run: python3 scripts/build.py test-native 2>&1 | tee macos/build/ci-logs/terminal-optimized.log
+        run: python3 Scripts/build.py test-native 2>&1 | tee macos/build/ci-logs/terminal-optimized.log
       - uses: actions/upload-artifact@v7.0.1
         if: always()
         with:
@@ -178,7 +179,7 @@ jobs:
             echo "Release already exists; preserving its assets and publication state."
             exit 0
           fi
-          python3 scripts/check-versions.py --tag "$RELEASE_TAG"
+          python3 Scripts/check-versions.py --tag "$RELEASE_TAG"
           cp RELEASE_NOTES.md "$RUNNER_TEMP/release-notes.md"
           cat >> "$RUNNER_TEMP/release-notes.md" <<'NOTES'
 

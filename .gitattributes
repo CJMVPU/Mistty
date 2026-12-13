@@ -34,6 +34,6 @@
 # Linguist
 #--------------------------------------------------------------------
 vendor/** linguist-vendored
-src/font/nerd_font_codepoint_tables.py linguist-generated=true
-src/font/res/** linguist-vendored
-src/terminal/res/** linguist-vendored
+Resources/Fonts/nerd_font_codepoint_tables.py linguist-generated=true
+Resources/Fonts/res/** linguist-vendored
+Tests/Fixtures/Terminal/res/** linguist-vendored

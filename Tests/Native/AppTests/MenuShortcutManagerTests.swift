@@ -1,0 +1,85 @@
+import AppKit
+import Foundation
+import Testing
+@testable import Mistty
+
+struct MenuShortcutManagerTests {
+    @MainActor @Test func nativeEditingOnlyHandlesFieldEditorsAndExactModifiers() throws {
+        let editor = NSTextView()
+        editor.isFieldEditor = true
+        editor.string = "literal text"
+        func event(_ modifiers: NSEvent.ModifierFlags) throws -> NSEvent {
+            try #require(NSEvent.keyEvent(with: .keyDown, location: .zero,
+                modifierFlags: modifiers, timestamp: 1, windowNumber: 0,
+                context: nil, characters: "a", charactersIgnoringModifiers: "a",
+                isARepeat: false, keyCode: 0))
+        }
+        let command = try event(.command)
+        #expect(!TerminalRuntime.MenuShortcutManager.performTextEditingKeyEquivalent(with: command, responder: NSResponder()))
+        #expect(!TerminalRuntime.MenuShortcutManager.performTextEditingKeyEquivalent(with: try event([.command, .option]), responder: editor))
+        #expect(editor.selectedRange().length == 0)
+        #expect(TerminalRuntime.MenuShortcutManager.performTextEditingKeyEquivalent(with: command, responder: editor))
+        #expect(editor.selectedRange().length == editor.string.utf16.count)
+        editor.isFieldEditor = false
+        #expect(!TerminalRuntime.MenuShortcutManager.performTextEditingKeyEquivalent(with: command, responder: editor))
+    }
+
+    @Test(.bug("https://github.com/ghostty-org/mistty/issues/779", id: 779))
+    func unbindShouldDiscardDefault() throws {
+        let config = try TemporaryConfig("keybind = super+d=unbind")
+
+        let item = NSMenuItem(title: "Split Right", action: #selector(BaseTerminalController.splitRight(_:)), keyEquivalent: "d")
+        item.keyEquivalentModifierMask = .command
+        let manager = TerminalRuntime.MenuShortcutManager()
+        manager.reset()
+        manager.syncMenuShortcut(config, action: "new_split:right", menuItem: item)
+
+        #expect(item.keyEquivalent.isEmpty)
+        #expect(item.keyEquivalentModifierMask.isEmpty)
+
+        try config.reload("")
+
+        manager.reset()
+        manager.syncMenuShortcut(config, action: "new_split:right", menuItem: item)
+
+        #expect(item.keyEquivalent == "d")
+        #expect(item.keyEquivalentModifierMask == .command)
+    }
+
+    @MainActor @Test func physicalBackquoteUsesCurrentKeyboardLayout() throws {
+        let config = try TemporaryConfig("keybind=super+backquote=toggle_quick_terminal")
+        let expected = try #require(KeyboardLayout.character(for: 0x32, modifiers: .command))
+        let item = NSMenuItem(title: "Quick Terminal", action: nil, keyEquivalent: "")
+        let manager = TerminalRuntime.MenuShortcutManager()
+
+        manager.reset()
+        manager.syncMenuShortcut(config, action: "toggle_quick_terminal", menuItem: item)
+
+        #expect(item.keyEquivalent == String(expected))
+        #expect(item.keyEquivalentModifierMask == .command)
+        #expect(!item.allowsAutomaticKeyEquivalentLocalization)
+        #expect(!item.allowsAutomaticKeyEquivalentMirroring)
+    }
+
+    @Test(.bug("https://github.com/ghostty-org/mistty/issues/11396", id: 11396))
+    func overrideDefault() throws {
+        let config = try TemporaryConfig("keybind=super+h=goto_split:left")
+
+        let hideItem = NSMenuItem(title: "Hide Ghostty", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+        hideItem.keyEquivalentModifierMask = .command
+
+        let goToLeftItem = NSMenuItem(title: "Select Split Left", action: #selector(BaseTerminalController.splitMoveFocusLeft(_:)), keyEquivalent: "")
+
+        let manager = TerminalRuntime.MenuShortcutManager()
+        manager.reset()
+
+        manager.syncMenuShortcut(config, action: nil, menuItem: hideItem)
+        manager.syncMenuShortcut(config, action: "goto_split:left", menuItem: goToLeftItem)
+
+        #expect(hideItem.keyEquivalent.isEmpty)
+        #expect(hideItem.keyEquivalentModifierMask.isEmpty)
+
+        #expect(goToLeftItem.keyEquivalent == "h")
+        #expect(goToLeftItem.keyEquivalentModifierMask == .command)
+    }
+}
