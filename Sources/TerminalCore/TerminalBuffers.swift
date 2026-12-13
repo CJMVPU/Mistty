@@ -1,10 +1,10 @@
 nonisolated extension TerminalBufferHeap {
     func allocate(_ length: Int) -> UnsafeMutablePointer<UInt8>? {
-        ScreenMemory(owner: owner).allocate(length, alignment: 1)?.assumingMemoryBound(to: UInt8.self)
+        ScreenMemory().allocate(length, alignment: 1)?.assumingMemoryBound(to: UInt8.self)
     }
 
-    func release(_ bytes: UnsafeMutablePointer<UInt8>, _ length: Int, owner allocatedBy: HistoryBlockAllocator? = nil) {
-        ScreenMemory(owner: allocatedBy ?? owner).release(bytes, length, alignment: 1)
+    func release(_ bytes: UnsafeMutablePointer<UInt8>, _ length: Int) {
+        ScreenMemory().release(bytes, length, alignment: 1)
     }
 }
 
@@ -35,8 +35,7 @@ nonisolated extension TerminalTabStorage {
                 newBytes.update(from: old.baseAddress!, count: old.count)
                 (newBytes + old.count).initialize(repeating: 0, count: count - old.count)
             }
-            if let heap_bytes { heap.release(heap_bytes, heap_length, owner: owner) }
-            owner = heap.owner
+            if let heap_bytes { heap.release(heap_bytes, heap_length) }
             heap_bytes = newBytes
             heap_length = count
         }
@@ -52,7 +51,7 @@ nonisolated extension TerminalTabStorage {
     }
 
     mutating func close(_ heap: TerminalBufferHeap) {
-        if let heap_bytes { heap.release(heap_bytes, heap_length, owner: owner) }
+        if let heap_bytes { heap.release(heap_bytes, heap_length) }
         self = .init()
     }
 }
@@ -64,7 +63,7 @@ nonisolated extension TerminalStart {
         guard let primary = factory.create() else { return nil }
         let lifetime = factory.lifetime!
         guard let fresh = TerminalTabStorage.fresh(columns: Int(cols), heap: heap) else {
-            lifetime.dispose(primary.screen, owned: true)
+            lifetime.dispose(primary.screen)
             return nil
         }
         screens.initialize(to: .init(primary: primary.screen))
@@ -135,7 +134,7 @@ nonisolated extension TerminalGrid {
         primaryStorage = opened
         if let values = defaults.palette {
             let palette = state.pointer(to: \.colors.palette)!
-            guard palette.setDefaults(builtIn: resources.builtIn, memory: .init(owner: heap.owner), color: { values[$0].terminalWord }) else {
+            guard palette.setDefaults(builtIn: resources.builtIn, memory: .init(), color: { values[$0] }) else {
                 close()
                 return false
             }
@@ -153,7 +152,7 @@ nonisolated extension TerminalGrid {
         primaryStorage = nil
         alternateStorage = nil
         screens.pointee.close(lifetime)
-        state.pointer(to: \.colors.palette)!.releaseOriginal(builtIn: resources.builtIn, memory: .init(owner: heap.owner))
+        state.pointer(to: \.colors.palette)!.releaseOriginal(builtIn: resources.builtIn, memory: .init())
         // Only the standalone OSC 72 parser can own a backend registration.
     }
 }
@@ -205,7 +204,7 @@ nonisolated struct GridReload: Sendable {
         background = defaults.background.terminalWord
         foreground = defaults.foreground.terminalWord
         cursor = defaults.has_cursor ? defaults.cursor.terminalWord : .max
-        palette = defaults.palette.map { UnsafeBufferPointer(start: $0, count: 256).map(\.terminalWord) }
+        palette = defaults.palette
         shape = defaults.cursor_style
         blink = defaults.cursor_blink < 0 ? 2 : UInt8(defaults.cursor_blink)
         imageBudget = UInt64(bitPattern: Int64(defaults.image_budget))
@@ -215,7 +214,7 @@ nonisolated struct GridReload: Sendable {
 nonisolated extension TerminalGrid {
     func reload(_ config: GridReload) -> Bool {
         let builtIn = resources.builtIn
-        let memory = ScreenMemory(owner: heap.owner)
+        let memory = ScreenMemory()
         let limit = config.imageBudget
         let screens = state.pointee.screens
         let primary = lifetime.storage(of: screens.primary)

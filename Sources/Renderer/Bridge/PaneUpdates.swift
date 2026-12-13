@@ -39,7 +39,7 @@ nonisolated final class PaneUpdateCycle: @unchecked Sendable {
         self.host = host
         self.scene = scene
         self.compress = compression
-        settings = .init(grid: host.pointee.pane_font.grid, geometry: host.pointee.status?.pointee.layout.geometry ?? .init(),
+        settings = .init(grid: host.pointee.font, geometry: host.pointee.status?.pointee.layout.geometry ?? .init(),
                          visible: true, focused: true)
         frame.cursor_visible = true
     }
@@ -63,8 +63,8 @@ nonisolated final class PaneUpdateCycle: @unchecked Sendable {
     }
 
     func start() -> Int32 {
-        worker.start(context: Unmanaged.passUnretained(self).toOpaque()) { raw, code, bits in
-            Unmanaged<PaneUpdateCycle>.fromOpaque(raw).takeUnretainedValue().receive(TerminalRenderWorker.Event(rawValue: code)!, bits)
+        worker.start { [weak self] event, bits in
+            self?.receive(event, bits) ?? 0
         }
     }
 
@@ -112,16 +112,16 @@ nonisolated final class PaneUpdateCycle: @unchecked Sendable {
             if !visible { timers = false }
         case .resize(let size):
             settings.geometry = size
-        case .font(let grid, _, _):
+        case .font(let grid):
             settings.grid = grid
-            let metrics = grid.assumingMemoryBound(to: RenderFontGrid.self).pointee.metrics
+            let metrics = grid.metrics
             settings.geometry.cell = .init(width: metrics.cell_width, height: metrics.cell_height)
         case .style(let next):
             style = next
             timers = false
         }
         scene?.configure(settings, style: style)
-        if case .font(let grid, _, _) = command { presentation?.publishFont(grid) }
+        if case .font(let grid) = command { presentation?.publishFont(grid) }
         if let style {
             setCompression(style.compiled.compress)
         }

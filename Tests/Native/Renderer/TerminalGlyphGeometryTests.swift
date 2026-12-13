@@ -8,7 +8,6 @@ struct TerminalGlyphGeometryTests {
         let ranges = UnsafeBufferPointer(start: assets.sprites, count: assets.sprite_count)
         var scalars = [TerminalDecoration.dotted.rawValue, TerminalDecoration.curly.rawValue]
         let atlas = try #require(TerminalGlyphAtlas(size: 1024, depth: 1))
-        let handle = UnsafeRawPointer(Unmanaged.passUnretained(atlas).toOpaque())
         var metrics = FontCellMetrics()
         metrics.cell_width = 11
         metrics.cell_height = 21
@@ -34,7 +33,7 @@ struct TerminalGlyphGeometryTests {
             for range in ranges {
                 for scalar in range.first...range.last where scalar != 0x1fb93 {
                     var glyph = AtlasGlyph()
-                    let status = rasterizeGridSprite(handle, scalar, &metrics, UInt32(width), &glyph)
+                    let status = rasterizeGridSprite(atlas, scalar, &metrics, UInt32(width), &glyph)
                     if status == 5 { scalars.append(scalar) } else { try #require(status == 0) }
                 }
             }
@@ -72,9 +71,9 @@ struct TerminalGlyphGeometryTests {
             Instance(size: .init(10, 20), bearings: .init(0, 20), grid: .init(UInt16(i % 80), UInt16(i / 80)))
         }
         var geometry = Geometry()
-        cells.withUnsafeBytes { bytes in
+        cells.withUnsafeBufferPointer { bytes in
             geometry.update((0..<40).map { row in
-                .init(version: 1, start: 1 + row * 80, count: 80, glyphs: bytes.baseAddress! + row * 80 * 32)
+                .init(version: 1, start: 1 + row * 80, count: 80, glyphs: bytes.baseAddress! + row * 80)
             }, cellSize: .init(10, 20), revision: 1, epoch: 1)
         }
         func cursor(row: Int) -> Geometry.Cursor {
@@ -103,7 +102,7 @@ struct TerminalGlyphGeometryTests {
                 minShift: min(0, shift), maxShift: max(0, shift)
             ))
         }
-        cells.withUnsafeBytes {
+        cells.withUnsafeBufferPointer {
             geometry.update([.init(version: 1, start: 81, count: 2, glyphs: $0.baseAddress)], cellSize: .init(10, 20), revision: 1, epoch: 1)
         }
         #expect(overlay(10).count == 2)
@@ -113,7 +112,7 @@ struct TerminalGlyphGeometryTests {
         // A changed packed offset needs no access to this unchanged row's glyphs.
         geometry.update([.init(version: 1, start: 21, count: 2, glyphs: nil)], cellSize: .init(10, 20), revision: 2, epoch: 1)
         #expect(overlay(10).start == 21)
-        cells.withUnsafeBytes {
+        cells.withUnsafeBufferPointer {
             geometry.update([.init(version: 1, start: 21, count: 2, glyphs: $0.baseAddress)], cellSize: .init(10, 40), revision: 2, epoch: 1)
         }
         #expect(overlay(10).count == 0)

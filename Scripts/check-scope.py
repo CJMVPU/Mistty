@@ -81,7 +81,7 @@ for name in ('src/apprt/gtk',
 
 # The window compositor is the only presentation path, including screenshots.
 config_keys = {field['option']['name'] for field in json.loads((ROOT / 'Resources/Config/options.json').read_text())}
-for key in ('render-presentation', 'window-vsync'):
+for key in ('render-presentation', 'window-vsync', 'cursor-effect-mode'):
     check(key not in config_keys, f'Removed presentation option returned: {key}')
 for folder in ('src/renderer', 'Dependencies/macos', 'Sources'):
     for path in (ROOT / folder).rglob('*'):
@@ -189,7 +189,8 @@ if args.app:
           'Removed platform/updater configuration is still exposed')
     check(not {'render-presentation', 'window-vsync'} & keys, 'Removed presentation selection remains')
     check('render-frame-latency' in keys, 'Window compositor latency setting is missing')
-    check('cursor-effect' in keys, 'Native cursor effect is missing')
+    check('cursor-effect = true' in defaults.splitlines() and 'cursor-effect-mode' not in keys,
+          'Expected the default native cursor effect without a mode selector')
     check(not {'custom-shader', 'custom-shader-animation'} & keys, 'GLSL configuration remains')
     check(not {'class', 'language', 'x11-instance-name'} & keys, 'GTK-only configuration remains')
     help_text = subprocess.check_output([str(executables[0]), '+help'], text=True)

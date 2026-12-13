@@ -2,10 +2,9 @@ import CoreText
 import Metal
 
 nonisolated extension TerminalPresentation {
-    func publishFont(_ raw: UnsafeRawPointer) {
-        let grid = raw.assumingMemoryBound(to: RenderFontGrid.self).pointee
-        let lock = grid.lock.assumingMemoryBound(to: pthread_rwlock_t.self)
-        let faces = Unmanaged<ConfiguredFontFaces>.fromOpaque(grid.faces).takeUnretainedValue()
+    func publishFont(_ grid: RenderFontGrid) {
+        let lock = grid.lock
+        let faces = grid.faces
         precondition(pthread_rwlock_rdlock(lock) == 0)
         let font = faces.loadedFace(0)?.font
         precondition(pthread_rwlock_unlock(lock) == 0)
@@ -20,12 +19,10 @@ nonisolated final class PaneStyleUpdate {
 
     let features: [OpenTypeFeature]
 
-    init?(_ source: UnsafeMutableRawPointer) {
-        let view = ConfigurationDisplay(config: source, fields: ConfigurationStorage.optionFields)
-        compiled = view.renderOptions()
-        wallpaper = view.wallpaper()
-        guard let parsed = try? view.openTypeFeatures() else { return nil }
-        features = parsed
+    init(compiled: RenderTextStyle, wallpaper: TerminalWallpaper.Style, features: [OpenTypeFeature]) {
+        self.compiled = compiled
+        self.wallpaper = wallpaper
+        self.features = features
     }
 }
 
@@ -35,11 +32,10 @@ nonisolated final class PaneStyleUpdate {
     let updates: PaneUpdateCycle
     let trace: TerminalFrameTrace?
 
-    init?(presentation: TerminalPresentation, host: UnsafeMutablePointer<SessionHost>, channel: SessionGrid, config: UnsafeMutableRawPointer,
+    init?(presentation: TerminalPresentation, host: UnsafeMutablePointer<SessionHost>, channel: SessionGrid, style: PaneStyleUpdate,
           worker: TerminalRenderWorker, compression: Bool, traceDirectory: LaunchArg) {
         guard let device = MTLCreateSystemDefaultDevice(), device.hasUnifiedMemory,
-              let grid = host.pointee.pane_font.grid,
-              let style = PaneStyleUpdate(config) else { return nil }
+              let grid = host.pointee.font else { return nil }
         presentation.publishFont(grid)
         gpu = PaneGPU(device: device, channel: channel)
         channel.images.wallpaper.configure(style.wallpaper)
@@ -60,9 +56,9 @@ nonisolated final class PaneStyleUpdate {
 }
 
 @MainActor extension TerminalPresentation {
-    func attachRenderer(host: UnsafeMutablePointer<SessionHost>, channel: SessionGrid, config: UnsafeMutableRawPointer,
+    func attachRenderer(host: UnsafeMutablePointer<SessionHost>, channel: SessionGrid, style: PaneStyleUpdate,
                         worker: TerminalRenderWorker, compression: Bool, traceDirectory: LaunchArg) -> PaneUpdateCycle? {
-        guard drawing == nil, let pane = PaneDrawing(presentation: self, host: host, channel: channel, config: config, worker: worker,
+        guard drawing == nil, let pane = PaneDrawing(presentation: self, host: host, channel: channel, style: style, worker: worker,
                                                      compression: compression, traceDirectory: traceDirectory) else { return nil }
         trace.withLock { $0 = pane.trace }
         drawing = pane

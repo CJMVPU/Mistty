@@ -6,7 +6,7 @@ import Synchronization
 /// formats records or writes the private per-surface CSV file.
 nonisolated final class TerminalFrameTrace: @unchecked Sendable {
     private struct Record {
-        let name: UnsafeBufferPointer<UInt8>
+        let name: StaticString
         let time: UInt64
         let a: UInt64
         let b: UInt64
@@ -38,7 +38,9 @@ nonisolated final class TerminalFrameTrace: @unchecked Sendable {
     private var lastTick: UInt64?
     private let lock = NSLock()
     private var records: [Record] = []
-    private let dropped = Atomic<UInt64>(0)
+    private var spare: [Record] = [] // writer queue only
+    private let contended = Atomic<UInt64>(0)
+    private let overflow = Atomic<UInt64>(0)
     private let failed = Atomic<Bool>(false)
     private var closed = false
     private let file: FileHandle
@@ -51,56 +53,43 @@ nonisolated final class TerminalFrameTrace: @unchecked Sendable {
         file = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
         signal = DispatchSource.makeUserDataAddSource(queue: writer)
         records.reserveCapacity(288)
+        spare.reserveCapacity(288)
         signal.setEventHandler { [weak self] in self?.flush() }
         signal.activate()
     }
 
     func parsed(_ value: UInt64) { revision.store(value, ordering: .releasing) }
 
-    func emit(_ bytes: UnsafeBufferPointer<UInt8>, _ a: UInt64, _ b: UInt64, _ c: UInt64) {
-        guard !failed.load(ordering: .relaxed) else { return }
-        guard lock.try() else {
-            dropped.wrappingAdd(1, ordering: .relaxed)
-            return
-        }
-        defer { lock.unlock() }
-        guard !closed else { return }
-        guard records.count < 256 else {
-            dropped.wrappingAdd(1, ordering: .relaxed)
-            return
-        }
-        records.append(.init(name: bytes, time: clock_gettime_nsec_np(CLOCK_UPTIME_RAW), a: a, b: b, c: c))
-        if records.count == 64 { signal.add(data: 1) }
-    }
-
     private static func nanoseconds(_ value: Double) -> UInt64 {
         value > 0 && value < 1e10 ? UInt64(value * 1e9) : 0
     }
 
     private func record(_ name: StaticString, time: UInt64, _ a: UInt64, _ b: UInt64, _ c: UInt64) {
-        records.append(.init(name: .init(start: name.utf8Start, count: name.utf8CodeUnitCount), time: time, a: a, b: b, c: c))
-        if records.count == 64 { signal.add(data: 1) }
+        records.append(.init(name: name, time: time, a: a, b: b, c: c))
     }
 
-    // A PTY burst may fill all ordinary slots before its display tick. Reserve
-    // 32 slots for correlated clock samples and never publish an orphan update.
-    private func withClockSlots(_ count: Int, _ body: () -> Void) {
+    // Keep 32 slots for timing pairs when a PTY burst fills ordinary capacity.
+    private func enqueue(_ count: Int = 1, priority: Bool = true, _ body: () -> Void) {
         guard !failed.load(ordering: .relaxed) else { return }
         guard lock.try() else {
-            dropped.wrappingAdd(1, ordering: .relaxed)
+            contended.wrappingAdd(1, ordering: .relaxed)
             return
         }
-        defer { lock.unlock() }
-        guard !closed else { return }
-        guard records.count + count <= 288 else {
-            dropped.wrappingAdd(1, ordering: .relaxed)
-            return
+        let previous = records.count
+        if !closed {
+            if previous + count <= (priority ? 288 : 256) {
+                body()
+            } else {
+                overflow.wrappingAdd(1, ordering: .relaxed)
+            }
         }
-        body()
+        let notify = previous < 64 && records.count >= 64
+        lock.unlock()
+        if notify { signal.add(data: 1) }
     }
 
     func update(requests: UInt64, sequence: UInt64, duration: UInt64, tick: Tick?) {
-        withClockSlots(tick == nil ? 1 : 2) {
+        enqueue(tick == nil ? 1 : 2) {
             if let tick, lastTick != tick.sequence {
                 record("metal_tick", time: tick.time, Self.nanoseconds(tick.deadline), Self.nanoseconds(tick.prediction), tick.sequence)
                 lastTick = tick.sequence
@@ -110,24 +99,22 @@ nonisolated final class TerminalFrameTrace: @unchecked Sendable {
     }
 
     func emit(_ name: StaticString, _ a: UInt64, _ b: UInt64, _ c: UInt64) {
-        emit(.init(start: name.utf8Start, count: name.utf8CodeUnitCount), a, b, c)
+        enqueue(priority: false) { record(name, time: clock_gettime_nsec_np(CLOCK_UPTIME_RAW), a, b, c) }
     }
 
     private func flush() {
-        let batch = lock.withLock {
-            let batch = records
-            records = []
-            records.reserveCapacity(288)
-            return batch
-        }
+        lock.withLock { swap(&records, &spare) }
+        defer { spare.removeAll(keepingCapacity: true) }
         guard !failed.load(ordering: .relaxed) else { return }
-        let lost = dropped.exchange(0, ordering: .relaxed)
+        let busy = contended.exchange(0, ordering: .relaxed)
+        let full = overflow.exchange(0, ordering: .relaxed)
+        let lost = busy &+ full
         var text = ""
-        for r in batch {
-            guard let name = String(bytes: r.name, encoding: .utf8) else { continue }
-            text += "\(name),\(r.time),\(r.a),\(r.b),\(r.c)\n"
+        text.reserveCapacity(spare.count * 64)
+        for r in spare {
+            text += "\(r.name),\(r.time),\(r.a),\(r.b),\(r.c)\n"
         }
-        if lost != 0 { text += "trace_drop,\(clock_gettime_nsec_np(CLOCK_UPTIME_RAW)),\(lost),0,0\n" }
+        if lost != 0 { text += "trace_drop,\(clock_gettime_nsec_np(CLOCK_UPTIME_RAW)),\(lost),\(busy),\(full)\n" }
         do {
             if !text.isEmpty { try file.write(contentsOf: Data(text.utf8)) }
         } catch {
@@ -148,22 +135,22 @@ nonisolated final class TerminalFrameTrace: @unchecked Sendable {
         let time = Self.nanoseconds(time)
         switch stage {
         case 0:
-            withClockSlots(1) {
+            enqueue(1) {
                 record("metal_tick", time: clock_gettime_nsec_np(CLOCK_UPTIME_RAW), time, Self.nanoseconds(prediction), sequence)
                 lastTick = sequence
             }
         case 1: emit("metal_callback", time, sequence, 0)
-        case 2: emit("present_submit", time, sequence, 0)
-        case 3: emit("displayed", time, sequence, 0)
+        case 2: enqueue { record("present_submit", time: clock_gettime_nsec_np(CLOCK_UPTIME_RAW), time, sequence, 0) }
+        case 3: enqueue { record("displayed", time: clock_gettime_nsec_np(CLOCK_UPTIME_RAW), time, sequence, 0) }
         case 4: emit("window_prepare", time, Self.nanoseconds(prediction), sequence)
         case 5: emit("window_lock", time, sequence, 0)
-        case 6: emit("input_probe", time, sequence, 0)
-        case 7: emit("input_ready", revision.load(ordering: .acquiring), sequence, 0)
+        case 6: enqueue { record("input_probe", time: clock_gettime_nsec_np(CLOCK_UPTIME_RAW), time, sequence, 0) }
+        case 7: enqueue { record("input_ready", time: clock_gettime_nsec_np(CLOCK_UPTIME_RAW), revision.load(ordering: .acquiring), sequence, 0) }
         case 8: emit("clock_callback", time, sequence, UInt64(prediction))
         case 9: emit("clock_state", time, sequence, UInt64(prediction))
         case 11: emit("clock_skip", time, sequence, UInt64(prediction))
         case 12: emit("clock_target", time, Self.nanoseconds(prediction), sequence)
-        case 13: emit("experiment_phase", time, sequence, UInt64(prediction))
+        case 13: enqueue { record("experiment_phase", time: clock_gettime_nsec_np(CLOCK_UPTIME_RAW), time, sequence, UInt64(prediction)) }
         case 15: emit("clock_wake", time, sequence, 0)
         case 17: emit("window_gpu_first", time, Self.nanoseconds(prediction), sequence)
         case 18: emit("window_gpu_last", time, Self.nanoseconds(prediction), sequence)

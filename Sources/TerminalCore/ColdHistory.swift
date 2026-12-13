@@ -88,7 +88,7 @@ private nonisolated struct HistoryPass {
 nonisolated func scanColdHistory(_ grid: UnsafeMutablePointer<ScreenGridStorage>, using context: UnsafePointer<HistoryCompression>,
                                  dimensions: Int, mode: UInt8) -> Bool {
     let state = grid.pointee
-    let anchor = UnsafeMutableRawPointer(state.viewport_pin!).assumingMemoryBound(to: PagePosition.self)
+    let anchor = state.viewport_pin!.pointer(to: \.coordinates)!
     let viewport = ScreenViewport(chain: state.pages, anchor: anchor, reader: nil, dimensions: dimensions,
                                   total: state.total_rows, height: Int(state.rows), offset: state.viewport_pin_row_offset.value,
                                   mode: state.viewport, cached: state.viewport_pin_row_offset.valid)

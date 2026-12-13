@@ -57,17 +57,9 @@ extension TerminalRuntime.SurfaceCallbackContext {
         layout.geometry.cell = next.cell
         layout.layoutPadding()
 
-        let previous = host.pointee.pane_font
-        if previous.key == next.key {
-            registry.release(next.key)
-        } else {
-            // The consumer releases the previous lease after switching or
-            // discarding the message. Until admission we still own both.
-            guard channel.mailbox.push(.font(grid: next.grid, previous: previous.key, registry: registry)) else {
-                registry.release(next.key)
-                return false
-            }
-            host.pointee.pane_font = next
+        if host.pointee.font !== next {
+            guard channel.mailbox.push(.font(next)) else { return false }
+            host.pointee.font = next
             wakeRenderer()
         }
         fontPlan = plan

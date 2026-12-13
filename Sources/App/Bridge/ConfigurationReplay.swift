@@ -1,9 +1,7 @@
 import OSLog
 
-/// Ordered configuration operations. Clones share the two arrays until either
-/// generation changes. Each entry refers to bytes by offset, so include ordering
-/// can change without moving or reparsing the original bytes.
-private nonisolated final class ConfigurationReplay {
+/// Byte offsets let include ordering change without moving the original bytes.
+nonisolated final class ConfigurationReplay {
     struct Appearances: OptionSet {
         let rawValue: UInt8
         static let light = Self(rawValue: 1)
@@ -18,13 +16,6 @@ private nonisolated final class ConfigurationReplay {
     }
     var entries: [Entry] = []
     var bytes: [UInt8] = []
-
-    init(copying other: ConfigurationReplay? = nil) {
-        if let other {
-            entries = other.entries
-            bytes = other.bytes
-        }
-    }
 
     func append(_ kind: ReplayKind, appearances: Appearances = .both, payload: UnsafeBufferPointer<UInt8>) {
         entries.append(Entry(offset: bytes.count, length: payload.count, kind: kind, appearances: appearances))
@@ -48,35 +39,16 @@ private nonisolated final class ConfigurationReplay {
         entries.insert(contentsOf: includes, at: command)
     }
 
-    static func from(_ address: UnsafeMutableRawPointer) -> ConfigurationReplay {
-        Unmanaged<ConfigurationReplay>.fromOpaque(address).takeUnretainedValue()
+}
+
+/// The source journal remains alive while its bytes are borrowed.
+nonisolated func withReplayArguments(_ journal: ConfigurationReplay, from start: Int, dark: Bool,
+                                     config: OptionGeneration, consume: (() -> UnsafeBufferPointer<UInt8>?) throws -> Void) rethrows {
+    guard start < journal.entries.count else { return }
+    try journal.bytes.withUnsafeBufferPointer { bytes in
+        var cursor = ReplayCursor(entries: journal.entries[start...], bytes: bytes, appearance: dark ? .dark : .light, config: config)
+        try consume { cursor.next() }
     }
-}
-
-nonisolated func releaseConfigurationReplay(_ address: UnsafeMutableRawPointer) {
-    Unmanaged<ConfigurationReplay>.fromOpaque(address).release()
-}
-
-nonisolated func countConfigurationReplay(_ address: UnsafeMutableRawPointer) -> Int {
-    ConfigurationReplay.from(address).entries.count
-}
-
-nonisolated func appendConfigurationReplay(_ address: UnsafeMutableRawPointer?, _ kind: ReplayKind,
-                                           _ bytes: UnsafePointer<UInt8>?, _ length: Int) -> UnsafeMutableRawPointer {
-    let owner = address.map(ConfigurationReplay.from) ?? ConfigurationReplay()
-    owner.append(kind, payload: .init(start: bytes, count: length))
-    return address ?? Unmanaged.passRetained(owner).toOpaque()
-}
-
-nonisolated func sealConfigurationTheme(_ address: UnsafeMutableRawPointer?, _ dark: Bool,
-                                        _ palette: UnsafePointer<UInt8>, _ count: Int) -> UnsafeMutableRawPointer {
-    let owner = address.map(ConfigurationReplay.from) ?? ConfigurationReplay()
-    owner.sealTheme(dark: dark, palette: .init(start: palette, count: count))
-    return address ?? Unmanaged.passRetained(owner).toOpaque()
-}
-
-nonisolated func finishConfigurationIncludes(_ address: UnsafeMutableRawPointer, _ start: Int) {
-    ConfigurationReplay.from(address).finishIncludes(start: start)
 }
 
 /// The schema parser pulls arguments synchronously. Apply intervening side effects before
@@ -85,8 +57,7 @@ private nonisolated struct ReplayCursor {
     var entries: ArraySlice<ConfigurationReplay.Entry>
     let bytes: UnsafeBufferPointer<UInt8>
     let appearance: ConfigurationReplay.Appearances
-    let config: UnsafeMutableRawPointer
-    let target: OptionJournals
+    let config: OptionGeneration
 
     mutating func next() -> UnsafeBufferPointer<UInt8>? {
         while let entry = entries.popFirst() {
@@ -106,8 +77,8 @@ private nonisolated struct ReplayCursor {
             case ReplayKind.warning:
                 if ConfigurationStorage.appendWarning(config, pointer, entry.length) { preserve(entry, payload) }
             case ReplayKind.palette:
-                precondition(target.palette_len == payload.count)
-                if matches { target.palette.update(from: pointer, count: payload.count) }
+                precondition(config.palette.count == payload.count)
+                if matches { config.palette.baseAddress!.update(from: pointer, count: payload.count) }
                 // Keep the opposite appearance's palette for the next theme change.
                 preserve(entry, payload)
             default: preconditionFailure("Invalid configuration replay operation")
@@ -117,47 +88,23 @@ private nonisolated struct ReplayCursor {
     }
 
     private func preserve(_ entry: ConfigurationReplay.Entry, _ payload: UnsafeBufferPointer<UInt8>) {
-        let slot = target.replay!
-        let owner = slot.pointee.map(ConfigurationReplay.from) ?? ConfigurationReplay()
-        owner.append(entry.kind, appearances: entry.appearances, payload: payload)
-        if slot.pointee == nil { slot.pointee = Unmanaged.passRetained(owner).toOpaque() }
-    }
-}
-
-/// The source journal keeps all yielded byte spans alive until the consumer returns.
-nonisolated func withReplayArguments(_ address: UnsafeMutableRawPointer, from start: Int, dark: Bool,
-                                     config: UnsafeMutableRawPointer, consume: (() -> UnsafeBufferPointer<UInt8>?) throws -> Void) rethrows {
-    let journal = ConfigurationReplay.from(address)
-    guard start < journal.entries.count else { return }
-    try journal.bytes.withUnsafeBufferPointer { bytes in
-        var cursor = ReplayCursor(entries: journal.entries[start...], bytes: bytes, appearance: dark ? .dark : .light,
-                                  config: config, target: ConfigurationStorage.journals(config))
-        try consume { cursor.next() }
+        config.replay.append(entry.kind, appearances: entry.appearances, payload: payload)
     }
 }
 
 nonisolated func parseConfigurationInput(_ bytes: UnsafeBufferPointer<UInt8>, fd: Int32, path: UnsafeBufferPointer<UInt8>,
-                                         sources: UnsafeMutablePointer<UnsafeMutableRawPointer?>?,
-                                         replay: UnsafeMutablePointer<UnsafeMutableRawPointer?>,
+                                         config: OptionGeneration, recordSource: Bool,
                                          assign: (UnsafeBufferPointer<UInt8>, UnsafePointer<UInt8>?, Int, Int) -> Bool) -> ConfigurationText.Result {
-    if let sources {
-        let owner = sources.pointee.map { Unmanaged<ConfigurationSources>.fromOpaque($0).takeUnretainedValue() } ?? ConfigurationSources()
-        owner.append(path: path, bytes: bytes)
-        if sources.pointee == nil { sources.pointee = Unmanaged.passRetained(owner).toOpaque() }
+    if recordSource {
+        if config.sources == nil { config.sources = ConfigurationSources() }
+        config.sources?.append(path: path, bytes: bytes)
     }
-
-    var journal = replay.pointee.map(ConfigurationReplay.from)
     return ConfigurationText.parse(bytes: bytes, fd: fd) { argument, line, equal in
         let start = argument.baseAddress!
         let end = equal ?? argument.count
         let key = UnsafeBufferPointer(start: start + 2, count: end - 2)
-        if sources != nil || !key.elementsEqual("palette".utf8) {
-            if journal == nil {
-                let owner = ConfigurationReplay()
-                replay.pointee = Unmanaged.passRetained(owner).toOpaque()
-                journal = owner
-            }
-            journal!.append(ReplayKind.argument, payload: argument)
+        if recordSource || !key.elementsEqual("palette".utf8) {
+            config.replay.append(.argument, payload: argument)
         }
         let value = equal.map { start + $0 + 1 }
         return assign(key, value, equal.map { argument.count - $0 - 1 } ?? 0, line)

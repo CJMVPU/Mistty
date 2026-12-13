@@ -129,7 +129,13 @@ cannot be allocated, export can restore the original mapping in place. Search
 and grid resize report the failure and leave the compressed page available for retry.
 TerminalCore captures each page in text order, including enough following
 bytes to resolve soft wraps and multiline matches starting on that page.
-Matching runs after the session releases the grid lock. TerminalDocumentExport
+The search index reuses positions in the page chain only under the grid lock
+after checking the screen generation, dimensions and chain revision. A changed
+chain requires a fresh traversal. Both paths verify the page key. Matching
+runs after the session releases the lock. Navigation uses binary search over
+cumulative hit counts to locate the matching page.
+
+TerminalDocumentExport
 reads the active Swift grid while the caller holds its lock. The output sink,
 section selection and byte-to-page map are native Swift values. Page batches
 and complete metadata sections publish coordinates only after a successful
@@ -153,8 +159,9 @@ TerminalCore initializes the shared screen record and derives the page
 layout, pool sizes and preheat counts. A single Swift view locates the
 live grid, cursor, selection, image tables and prompt state. A cursor edit
 recovers the enclosing record from the embedded cursor before a page grows.
-The host still supplies I/O and allocator values, image policy and page
-reader metadata. Native tests use the same imported declarations as the application.
+TerminalCore owns page allocation and recycling. A tracked pin stores its
+coordinates separately from its free-list link. The application and native
+tests use the same Swift screen records and page reader.
 Viewport scrolling and scrollbar offsets use resident node dimensions. Prompt
 navigation and command-output selection share a Swift iterator over the visited
 pages' shell-integration row markers. Cursor movement, selection adjustment and
@@ -320,7 +327,7 @@ flowchart TD
     App --> Fonts[Shared font grid registry]
     Context --> Host[Typed session host and status]
     Context --> PTY[SessionPTY]
-    Context --> Plan[Font plan and active grid lease]
+    Context --> Plan[Font plan and active grid]
     Context --> IO[Swift session worker and PTY reader]
     Context --> Channel[SessionGrid, mutex and render mailbox]
     Channel --> Grid[TerminalGrid]
@@ -392,6 +399,13 @@ installed directly from source.
 
 ## Execution and release boundaries
 
+Swift components exchange typed values, references and closures. `Unmanaged` conversions to and from
+opaque pointers are confined to the pthread entry point and Core Foundation array
+access in the Core Text adapter. `Scripts/check-bridge.py` checks these sites.
+Packed page layouts, mapped memory and GPU buffers have their own byte storage.
+The renderer borrows typed glyph and background pointers for synchronous upload.
+In-flight frames retain the Metal resources needed until completion.
+
 | Boundary | Owner / rule |
 | --- | --- |
 | Swift UI, window controllers, configuration consumers | MainActor; native actions and most core calls execute here. |
@@ -404,7 +418,7 @@ installed directly from source.
 | GPU | Each in-flight frame owns resources until completion permits reuse. |
 
 The Swift session host owns the workers, child launch plan and initial layout.
-It retains the input policy and a font grid lease, then allocates separate stable
+It retains the input policy and a shared font grid, then allocates separate stable
 addresses for the terminal grid, VT parser and I/O state. It initializes the
 grid from the effective terminal settings before binding the PTY stream.
 Session resizes the PTY before reflow. The parser, reflow, UI reads, search
@@ -437,9 +451,8 @@ missing view and is denied. The native Metal setup receives the NSView separatel
 
 ## Configuration and events
 
-Swift initializes process limits and locale. Compiling a configuration and
-running a native CLI command no longer start the terminal I/O runtime. The first
-pane initializes that runtime on the main actor before starting either worker.
+Swift initializes process limits and locale. The App tracks launch readiness
+on the main actor. Each Session starts and joins its own I/O and render workers.
 Each session copies its key remaps, Option-key setting and close policy when
 adopting a configuration. A key event borrows the copied mappings only for
 modifier translation.
@@ -448,8 +461,8 @@ App-wide and surface-specific effective configurations are distinct. Conditional
 configuration and inherited surface overrides must survive native refactors.
 Session copies ENQ bytes, clipboard policy, color reporting, theme, cursor and
 palette values into one immutable Swift snapshot before the source generation
-can be released. The I/O queue consumes one retained reference on adoption or
-discard. The worker replaces the current snapshot under the grid lock and
+can be released. Queued commands retain that snapshot until adoption or discard.
+The worker replaces the current snapshot under the grid lock and
 writes mode 2031 directly to the writer to avoid waiting on its own queue.
 Session copies word boundaries, title and notification policy into Swift values.
 App prepares immutable style values from the active Swift configuration. Swift parses the
@@ -468,6 +481,20 @@ and line or argument position. Swift field definitions provide the offsets,
 widths, enum origins and reset values of scalar fields. Swift reads and writes
 optional and tagged values directly and owns the generation arena, diagnostic
 rows, font families, feature lists and the display, session and font projections.
+Each option generation owns the binding tree, replay journal, source layers,
+paths and collection values through Swift references or value semantics.
+Only fixed-layout fields have byte offsets. Collection fields that share
+a kind, such as the four font families, use the schema declaration order
+as their key. Inheriting a family shares array storage until the next write.
+An unsuccessful compile drops the candidate generation through ARC. The
+current configuration stays alive until the replacement is published.
+
+The main actor prepares one immutable render style on demand per handle.
+Each pane receives this style and its own mutable scene. A new handle builds
+its own style. Session defaults carry palette words, environment variables,
+enquiry bytes and startup inputs as Swift arrays. The session borrows command
+and directory bytes only during launch preparation.
+
 App builds the root, named tables and sequence children while applying
 declarations. The Swift parser owns byte strings and numeric operands. It
 stores a canonical spelling alongside each decoded action for menu lookup
@@ -604,8 +631,9 @@ tokens. A skipped page still advances the first and last column boundaries.
 
 `PaneMailbox` accepts up to 64 typed commands. The pane worker drains at
 most 32 of the commands present at the beginning of a batch. It reschedules
-remaining commands after a rejected style change. A font transfer retires
-the previous lease on adoption or discard. The active lease stays with Session.
+remaining commands after a rejected style change. The registry caches grids through
+weak references. The session, queued font changes and live scene each retain
+the grid they use. The last reference releases its resources.
 Only the Swift worker changes priority, visibility, focus and compression policy.
 
 `PaneUpdateCycle` owns playback deadlines, frame demand and the retry budget.
@@ -638,8 +666,8 @@ The window compositor continues to draw on its own thread.
 
 Session cancels event delivery and closes the render mailbox to release
 blocked producers. It stops search, joins I/O and rendering, then detaches
-the renderer. Discarded font changes release their previous leases before
-Session returns the active grid lease and closes the terminal grid. Pane teardown
+the renderer. Session discards pending font changes and clears its active
+font reference before closing the terminal grid. Pane teardown
 waits for outstanding slots before releasing the frame pool and pipelines. This also covers
 startup failure before the render worker starts.
 
@@ -656,9 +684,10 @@ delivery and yields after 256 KiB of input. One oversized paste stays intact.
 Focus, visibility, appearance, geometry reports and queued viewport moves
 use the Swift command queue. Selection autoscroll runs on the main actor
 every 15 ms while a drag requests it. Release and teardown cancel the task.
-For owned writes the producer transfers a malloc buffer on successful enqueue.
-The consumer frees a discarded or copied buffer. Long unchanged writes transfer
-to the writer request, which releases the buffer after completion or cancellation.
+The single consumer moves a batch of typed messages out of the ring under
+the mutex, then processes and releases the batch outside the critical section.
+An `OwnedIOBuffer` retains large immutable payloads. Long unchanged writes
+share this owner with the writer until completion or cancellation.
 The native PTY probe tracks pending requests and heap bytes in the writer.
 Keyboard encoding borrows the committed UTF-8 through a Swift buffer. Short
 packets stay inline and longer input grows in owned storage before enqueue.
@@ -821,15 +850,14 @@ submission records the sampled center only if the token and generation still
 match. Focus, visibility, configuration, size changes and GPU failure invalidate
 the next sample. Hiding a blinking cursor preserves the motion timeline.
 
-In responsive mode the solver retargets from the displayed position, bounds
+The cursor solver retargets from the displayed position, bounds
 velocity independently on both axes, and varies travel time from 24 to 160 ms.
 Repeated input can accelerate the next segment. A glyph shape change interpolates
 size and text coverage across 100 ms. The burst envelope can expand the body by
-12%, holds over input gaps of up to 120 ms, then releases over 80 ms. Instant
-mode moves the body directly to its target while earlier segments fade.
+12%, holds over input gaps of up to 120 ms, then releases over 80 ms.
 `TerminalCursorTrail.swift` retains up to 32 submitted positions over a 40 ms
-window. The last submitted position also bridges a delayed frame. Responsive
-trails preserve turns and taper by arc length. The Metal shader blends these
+window. The last submitted position also bridges a delayed frame. The
+trail preserves turns and tapers by arc length. The Metal shader blends these
 segments with the cursor body and applies the same coverage when recoloring text.
 
 Swift Renderer also chooses cursor visibility, blink scheduling, colors and
@@ -966,10 +994,10 @@ The AppleScript suite is Mistty (`Msty`). Compiled scripts require recompilation
 
 | Owner | Swift production responsibility | Remaining shared inputs and independent checks |
 | --- | --- | --- |
-| App | Owns configuration generations, themes and launch arguments, shortcut lookup in both directions, and the storage and ordering of chained actions | Swift owns the 176 field definitions, defaults, 91 preset bindings and dynamic action parser. ConfigTests checks defaults, replay and binding ownership against the native catalogs |
+| App | Owns configuration generations, themes and launch arguments, shortcut lookup in both directions, and the storage and ordering of chained actions | Swift owns the 174 field definitions, defaults, 91 preset bindings and dynamic action parser. ConfigTests checks defaults, replay and binding ownership against the native catalogs |
 | Session | Owns the PTY, grid lock, render mailbox, reporting modes, committed geometry, child exit, fault handling and worker joins | The Swift mailbox stores typed payloads, including inline bytes and owned buffers |
 | TerminalCore | Owns grid and parser lifetimes, UTF-8 carry, printable cell writes, CSI edits, mode reports, OSC capture, screen switching and cold-history scanning | Swift replay and the app use the same layouts and Unicode binary |
-| Renderer | Owns Metal submission, configured CoreText font faces, glyph atlases and caches, pane row transactions, font-grid leases, search snapshots, Kitty image planes, wallpaper and update scheduling | Swift owns the URL grammar, font resources, style compilation and vector masks. Offscreen Metal tests validate glyphs and wallpaper decoding |
+| Renderer | Owns Metal submission, configured CoreText font faces, glyph atlases and caches, pane row transactions, shared font grids, search snapshots, Kitty image planes, wallpaper and update scheduling | Swift owns the URL grammar, font resources, style compilation and vector masks. Offscreen Metal tests validate glyphs and wallpaper decoding |
 
 To verify the original 87 names, storage table, seven transitional entries and
 retired backend operations together, run the audit with `--check-cutover --binary … --archive …`.

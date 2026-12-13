@@ -53,6 +53,31 @@ class ProfileCliTests(unittest.TestCase):
             for path, data in before.items():
                 self.assertEqual(path.read_bytes(), data)
 
+    def test_retired_cursor_mode_preserves_other_settings(self):
+        settings = self.home / 'Library/Application Support/com.cjmvpu.mistty/Settings/settings.json'
+        settings.parent.mkdir(parents=True)
+        current = {'layers': [{'source': str(self.home / 'old.conf'), 'text': 'cursor-effect-mode = responsive\n'}],
+                   'values': {'cursor-effect-mode': 'instant', 'cursor-effect': 'false', 'font-size': '27'}}
+        source = json.dumps({'schema': 1, 'revision': str(uuid.uuid4()), 'current': current})
+        settings.write_text(source)
+        result = self.cli('+show-config')
+        self.assertIn('cursor-effect = false', result)
+        self.assertIn('font-size = 27', result)
+        self.assertNotIn('cursor-effect-mode', result)
+        self.assertEqual(settings.read_text(), source)
+
+    def test_incomplete_records_cannot_override_defaults(self):
+        settings = self.home / 'Library/Application Support/com.cjmvpu.mistty/Settings/settings.json'
+        settings.parent.mkdir(parents=True)
+        for missing in ('revision', 'layers'):
+            with self.subTest(missing=missing):
+                record = dict(schema=1, revision=str(uuid.uuid4()), current=dict(layers=[], values={'font-size': '27'}))
+                del (record if missing == 'revision' else record['current'])[missing]
+                source = json.dumps(record)
+                settings.write_text(source)
+                self.assertNotIn('font-size = 27', self.cli('+show-config'))
+                self.assertEqual(settings.read_text(), source)
+
     def test_old_cache_is_never_reused(self):
         old = self.home / 'cghostty/ssh_cache'
         new = self.home / 'mistty/ssh_cache'

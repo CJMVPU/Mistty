@@ -10,13 +10,12 @@ nonisolated final class SessionWorker: @unchecked Sendable {
         case inputMissing, inputFailed, openPTYFailed, forkFailed, nonblockingFailed, invalidLaunch, ptyReadFailed
 
     }
-    typealias Handler = @convention(c) (UnsafeMutableRawPointer, Int32) -> Void
-    typealias Batch = @convention(c) (UnsafeMutableRawPointer, UnsafeRawPointer, Int) -> Void
-    private struct Sink: @unchecked Sendable {
-        let context: UnsafeMutableRawPointer
+    typealias Handler = @Sendable (Event) -> Void
+    typealias Batch = @Sendable (UnsafeBufferPointer<SessionIOCommand>) -> Void
+    private struct Sink: Sendable {
         let handler: Handler
         let consume: Batch?
-        func send(_ event: Event) { handler(context, event.rawValue) }
+        func send(_ event: Event) { handler(event) }
     }
     struct Exit: Sendable {
         let code: UInt32
@@ -25,7 +24,7 @@ nonisolated final class SessionWorker: @unchecked Sendable {
 
     // Capturing launch input precedes backend preparation. The queue is allocated
     // once its message layout is known and before the first producer is published.
-    private(set) var mailbox: SessionMailbox?
+    private(set) var mailbox: SessionMailbox<SessionIOCommand>?
     private let queue = DispatchQueue(label: "mistty.session.control", qos: .userInitiated)
     private let signal: DispatchSourceUserDataAdd
     private enum Phase { case idle, started, stopped }
@@ -68,28 +67,23 @@ nonisolated final class SessionWorker: @unchecked Sendable {
         signal.activate()
     }
 
-    convenience init?(messageSize: Int, input: SessionInput? = nil) {
-        self.init(input: input)
-        guard prepareMailbox(messageSize: messageSize) else { return nil }
-    }
-
-    func prepareMailbox(messageSize: Int) -> Bool {
+    func prepareMailbox(create: () -> SessionMailbox<SessionIOCommand>? = { SessionMailbox() }) -> Bool {
         phase.withLock { phase in
-            guard phase == .idle, mailbox == nil, let mailbox = SessionMailbox(stride: messageSize) else { return false }
+            guard phase == .idle, mailbox == nil, let mailbox = create() else { return false }
             self.mailbox = mailbox
             return true
         }
     }
 
     func prepareCommands(grid: any SessionGridControls) -> Bool {
-        guard prepareMailbox(messageSize: SessionIOCommands.stride) else { return false }
+        guard prepareMailbox() else { return false }
         commands = SessionIOCommands(grid: grid)
         return true
     }
 
     @discardableResult
-    func start(context: UnsafeMutableRawPointer, consume: Batch? = nil, handler: @escaping Handler) -> Bool {
-        start(Sink(context: context, handler: handler, consume: consume), startup: nil)
+    func start(consume: Batch? = nil, handler: @escaping Handler) -> Bool {
+        start(Sink(handler: handler, consume: consume), startup: nil)
     }
 
     func start(_ startup: Startup) -> Bool { start(nil, startup: startup) }
@@ -126,8 +120,7 @@ nonisolated final class SessionWorker: @unchecked Sendable {
         if let commands {
             commands.drain(mailbox, worker: self)
         } else if let sink, let consume = sink.consume {
-            let count = mailbox.take(into: mailbox.delivery, limit: SessionMailbox.batchSize)
-            consume(sink.context, mailbox.delivery, count)
+            mailbox.withBatch(consume)
         } else { return }
         if mailbox.pending > 0 { notify() }
     }

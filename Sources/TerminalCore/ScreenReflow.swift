@@ -79,7 +79,7 @@ nonisolated struct ReflowRow {
         var pinned = false
         for slot in 0..<pinCount {
             let pin = source.pointee.pins[slot]!
-            guard pin.pointee.node == UnsafeMutableRawPointer(source.pointee.node), pin.pointee.y == index else { continue }
+            guard pin.pointee.node == source.pointee.node, pin.pointee.y == index else { continue }
             pinned = true
             var column = Int(pin.pointee.x)
             if pin == source.pointee.cursor {
@@ -98,10 +98,10 @@ nonisolated struct ReflowRow {
     private func movePins(start: Int, count: Int, dest: UInt16, linear: Bool) {
         for slot in 0..<pinCount {
             let pin = source.pointee.pins[slot]!
-            guard pin.pointee.node == UnsafeMutableRawPointer(source.pointee.node), pin.pointee.y == index else { continue }
+            guard pin.pointee.node == source.pointee.node, pin.pointee.y == index else { continue }
             let column = Int(pin.pointee.x)
             guard column >= start && column < start + count else { continue }
-            pin.pointee.node = UnsafeMutableRawPointer(writer.pointee.node)
+            pin.pointee.node = writer.pointee.node
             pin.pointee.y = writer.pointee.y
             pin.pointee.x = linear ? dest + UInt16(column - start) : dest
         }
@@ -251,7 +251,7 @@ nonisolated extension ReflowRow {
     static func writePage(_ writer: UnsafeMutablePointer<ReflowWriter>, source: UnsafeMutablePointer<ReflowSource>) -> Bool {
         // Only pins that still point into this source can move out of it.
         let pins = source.pointee.pins
-        let pinCount = pins.contains { $0!.pointee.node == UnsafeMutableRawPointer(source.pointee.node) } ? pins.count : 0
+        let pinCount = pins.contains { $0!.pointee.node == source.pointee.node } ? pins.count : 0
         let rows = source.pointee.input.headers!, memory = source.pointee.input.memory!
         for index in 0..<source.pointee.height {
             let header = rows[Int(index)]

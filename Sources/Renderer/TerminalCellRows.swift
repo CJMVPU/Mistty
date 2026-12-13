@@ -109,17 +109,16 @@ nonisolated final class TerminalCellRows {
     private(set) var composer: TerminalRowComposer?
     private var features: [OpenTypeFeature] = []
 
-    func configure(grid: UnsafeRawPointer, features next: [OpenTypeFeature]) {
+    func configure(grid: RenderFontGrid, features next: [OpenTypeFeature]) {
         guard composer == nil || features != next else { return }
-        let service = grid.assumingMemoryBound(to: RenderFontGrid.self).pointee.release_service!
-        composer = TerminalRowComposer(service: Unmanaged<CoreTextReleaseQueue>.fromOpaque(service).takeUnretainedValue(), features: next)
+        composer = TerminalRowComposer(service: grid.releases, features: next)
         features = next
     }
     private var grid = CellPlanes()
     private var scratch = GlyphRow()
     private var scratchColors = CellBuffer<UInt32>()
     private var editing: Int?
-    private var cursorStyle = RenderCursorStyle.hidden
+    private(set) var cursorStyle = RenderCursorStyle.hidden
     private var glyphCount = 0
     private var rowGeneration: UInt64 = 0
     private var changed = true
@@ -173,7 +172,7 @@ nonisolated final class TerminalCellRows {
     private func publish(_ row: Int) {
         let contents = grid.rows![row]
         let previous = grid.sources![row].len
-        grid.sources![row] = .init(glyphs: contents.count == 0 ? nil : UnsafeRawPointer(contents.buffer.data!), len: contents.count)
+        grid.sources![row] = .init(glyphs: contents.count == 0 ? nil : UnsafePointer(contents.buffer.data!), len: contents.count)
         glyphCount += contents.count - previous
         changed = true
     }
@@ -217,25 +216,26 @@ nonisolated final class TerminalCellRows {
         return true
     }
 
-    func setCursor(_ glyph: UnsafeRawPointer?, style: UInt8) {
+    func setCursor(_ glyph: TerminalGlyphInstance?, style: UInt8) {
         guard let glyph, let destination = grid.cursor, style != RenderCursorStyle.hidden else {
             cursorStyle = RenderCursorStyle.hidden
             return
         }
-        destination.pointee = glyph.load(as: TerminalGlyphInstance.self)
+        destination.pointee = glyph
         cursorStyle = style
     }
 
-    func cursor(_ style: UnsafeMutablePointer<UInt8>?) -> UnsafeRawPointer? {
-        style?.pointee = cursorStyle
-        return cursorStyle == RenderCursorStyle.hidden ? nil : grid.cursor.map(UnsafeRawPointer.init)
+    private var visibleCursor: UnsafeMutablePointer<TerminalGlyphInstance>? {
+        cursorStyle == RenderCursorStyle.hidden ? nil : grid.cursor
     }
+
+    var cursorGlyph: TerminalGlyphInstance? { visibleCursor?.pointee }
 
     func invalidate() { changed = true }
 
-    func snapshot(revision: UInt64, invalidate: Bool) -> CellRowFrame {
+    func snapshot(revision: UInt64, invalidate: Bool) -> CellUploadInput {
         if changed { rowGeneration &+= 1; changed = false }
-        let glyph = cursor(nil)
+        let glyph = visibleCursor.map { UnsafePointer($0) }
         let before = cursorStyle == RenderCursorStyle.block
         return .init(rows: grid.sources, versions: grid.versions, backgrounds: grid.backgrounds,
                      cursor_before: before ? glyph : nil, cursor_after: before ? nil : glyph,

@@ -2,7 +2,6 @@
 // can borrow the original bytes until the consumer returns.
 nonisolated struct DeviceControl {
     let state: UnsafeMutablePointer<DeviceControlStorage>
-    let allocator: UnsafeMutableRawPointer
     let resize: DeviceControlResize
 
     enum Phase: UInt8 { case inactive, ignore, capabilities, status, tmuxIdle, notification, block, broken }
@@ -22,7 +21,7 @@ nonisolated struct DeviceControl {
     }
 
     private func discard(_ next: Phase) {
-        if state.pointee.bytes != nil { _ = resize(allocator, state, 0) }
+        if state.pointee.bytes != nil { _ = resize(state, 0) }
         state.pointee.count = 0
         phase = next
     }
@@ -30,14 +29,14 @@ nonisolated struct DeviceControl {
     func begin(_ intermediates: UnsafeBufferPointer<UInt8>, params: UnsafeBufferPointer<UInt16>, final: UInt8) -> Event {
         phase = .ignore
         if intermediates.isEmpty && final == 0x70 && params.count == 1 && params[0] == 1000 {
-            guard resize(allocator, state, 128) else { return .capacityFailure }
+            guard resize(state, 128) else { return .capacityFailure }
             phase = .tmuxIdle
             return .enter
         }
         guard intermediates.count == 1, final == 0x71 else { return .unsupportedHook }
         switch intermediates[0] {
         case 0x2b:
-            guard resize(allocator, state, 128) else { return .capacityFailure }
+            guard resize(state, 128) else { return .capacityFailure }
             phase = .capabilities
         case 0x24: phase = .status
         default: return .unsupportedHook
@@ -48,7 +47,7 @@ nonisolated struct DeviceControl {
     private func append(_ bytes: UnsafeBufferPointer<UInt8>, limit: Int) -> Bool {
         guard bytes.count <= limit - state.pointee.count else { return false }
         let needed = state.pointee.count + bytes.count
-        if needed > state.pointee.capacity && !resize(allocator, state, needed) { return false }
+        if needed > state.pointee.capacity && !resize(state, needed) { return false }
         if let source = bytes.baseAddress, !bytes.isEmpty {
             (state.pointee.bytes! + state.pointee.count).update(from: source, count: bytes.count)
         }

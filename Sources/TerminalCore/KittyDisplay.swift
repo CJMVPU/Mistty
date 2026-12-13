@@ -42,7 +42,7 @@ nonisolated extension KittyDisplay {
             record.location.kind = PlacementABI.relative
             record.location.payload.relative = .init(parent: parent, horizontal_offset: horizontal_offset, vertical_offset: vertical_offset)
         } else {
-            guard let pin = TrackedPins.create(store.placements.pins, state.pin_context) else {
+            guard let pin = TrackedPins.create(store.placements.pins) else {
                 result.pin_failed = true
                 return reject("EINVAL: failed to prepare terminal state")
             }

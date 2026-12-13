@@ -40,7 +40,7 @@ nonisolated final class SessionControlStrings {
     }
 
     private var dcs: DeviceControl {
-        DeviceControl(state: device, allocator: UnsafeMutableRawPointer(device)) { _, state, needed in
+        DeviceControl(state: device) { state, needed in
             SessionControlStrings.reserve(&state!.pointee.bytes, capacity: &state!.pointee.capacity,
                                           needed: needed, limit: SessionControlStrings.deviceLimit)
         }
@@ -97,7 +97,7 @@ nonisolated final class SessionControlStrings {
     }
 
     private var apc: ApplicationProgramCommand {
-        ApplicationProgramCommand(state: application, allocator: UnsafeMutableRawPointer(application)) { _, state, needed in
+        ApplicationProgramCommand(state: application) { state, needed in
             SessionControlStrings.reserve(&state!.pointee.bytes, capacity: &state!.pointee.capacity,
                                           needed: needed, limit: SessionControlStrings.graphicsLimit)
         }
@@ -152,13 +152,10 @@ nonisolated extension SessionVTDispatch {
             let message = visit.error.bytes.map { UnsafeBufferPointer(start: $0, count: visit.error.count) }
                 ?? UnsafeBufferPointer(start: ok.utf8Start, count: ok.utf8CodeUnitCount)
             var bytes = [UInt8]()
-            let encoded = withUnsafeMutablePointer(to: &bytes) { target in
-                visit.reply.write(message: message, context: target) { context, start, count in
-                    let buffer = context.assumingMemoryBound(to: [UInt8].self)
-                    guard count <= 1024 - buffer.pointee.count else { return false }
-                    buffer.pointee.append(contentsOf: UnsafeBufferPointer(start: start, count: count))
-                    return true
-                }
+            let encoded = visit.reply.write(message: message) { start, count in
+                guard count <= 1024 - bytes.count else { return false }
+                bytes.append(contentsOf: UnsafeBufferPointer(start: start, count: count))
+                return true
             }
             if encoded, !bytes.isEmpty { sendResponse(bytes, publication: publication) }
         }

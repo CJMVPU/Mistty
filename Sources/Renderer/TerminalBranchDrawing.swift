@@ -6,7 +6,6 @@ nonisolated struct TerminalBranchDrawing {
     let width: Int, height: Int, thickness: Int
     let canvasWidth: Int
     let pixels: UnsafeMutablePointer<UInt8>
-    let sink: UnsafeMutableRawPointer
     let rasterize: RasterizeSpritePath
 
     private var left: Int { max(0, width - thickness) / 2 }
@@ -57,7 +56,7 @@ nonisolated struct TerminalBranchDrawing {
             path[1] = .line(cx, cy + ry)
             path[2] = .cubic(cx, cy + ry / 4, cx + rx / 4, cy, cx + rx, cy)
             path[3] = .line(right ? Double(width) : 0, cy)
-            return rasterize(sink, path.baseAddress!, 4, Double(thickness), SpritePaint.stroke.rawValue)
+            return rasterize(path.baseAddress!, 4, Double(thickness), SpritePaint.stroke.rawValue)
         }
     }
 
@@ -99,7 +98,7 @@ nonisolated struct TerminalBranchDrawing {
             path[0] = .arc(cx, cy, radius: filled ? radius : radius - halfStroke, from: 0, to: 2 * .pi)
             path[1] = .close
             // Branch connectors survive a failed or degenerate node, as on the original canvas.
-            _ = rasterize(sink, path.baseAddress!, 2, Double(thickness), (filled ? SpritePaint.fill : .stroke).rawValue)
+            _ = rasterize(path.baseAddress!, 2, Double(thickness), (filled ? SpritePaint.fill : .stroke).rawValue)
         }
     }
 

@@ -123,7 +123,6 @@ struct KittyClipboardTests {
                     return SessionIOCommand.write(count: frame.count, fill: frame.write)
                 }
                 let item = try #require(value)
-                defer { item.discardPayload() }
                 if item.kind == SessionIOOperation.writeSmall {
                     #expect(length == 1)
                     #expect(withUnsafeBytes(of: item.payload.small) { Array($0.prefix(Int(item.flags))) } == expected)

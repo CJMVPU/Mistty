@@ -3,7 +3,6 @@
 nonisolated struct TerminalCursorSolver {
     typealias Point = SIMD2<Float>
     enum Shape: UInt8 { case block, bar, underline }
-    enum Mode: UInt8 { case responsive, instant }
 
     struct Sample {
         var center: Point
@@ -21,7 +20,6 @@ nonisolated struct TerminalCursorSolver {
     private static let geometryDuration: Float = 0.100
     private static let accelerationTime: Float = 0.300
 
-    var mode: Mode = .responsive
     private(set) var initialized = false
     private(set) var running = false
     private var hidden = false
@@ -43,8 +41,6 @@ nonisolated struct TerminalCursorSolver {
     private var shapeBegan: Double = 0
     private(set) var holdUntil: Double = 0
 
-    init(mode: Mode = .responsive) { self.mode = mode }
-
     var lastSubmittedTime: Double? { history.lastTime }
 
     static func length(_ vector: Point) -> Float {
@@ -58,8 +54,7 @@ nonisolated struct TerminalCursorSolver {
         return 1 - remaining * remaining * remaining
     }
 
-    static func timing(_ delta: Point, _ width: Float, mode: Mode = .responsive) -> Float {
-        if mode == .instant { return 0 }
+    static func timing(_ delta: Point, _ width: Float) -> Float {
         let distance = length(delta) / max(width, 1)
         let x = unit((distance - 1) / 7)
         return minimumDuration + (maximumDuration - minimumDuration) * x * x * (3 - 2 * x)
@@ -82,7 +77,6 @@ nonisolated struct TerminalCursorSolver {
     }
 
     private mutating func acceleratedDuration(_ base: Float, now: Double) -> Float {
-        guard mode != .instant else { return 0 }
         if let lastTargetAt, (0...0.120).contains(now - lastTargetAt) {
             repeatTime = min(Self.accelerationTime, repeatTime + Float(now - lastTargetAt))
         } else {
@@ -124,11 +118,9 @@ nonisolated struct TerminalCursorSolver {
         guard running && now < holdUntil + Double(Self.recoveryDuration) else { return pose }
         let t = duration > 0 ? Self.unit(Float(max(0, now - began)) / duration) : 1
         let deform = amount(now)
-        if mode != .instant {
-            let travel = t * t * (3 - 2 * t)
-            let tangent = duration * t * (1 - t) * (1 - t)
-            pose.center = origin + (target - origin) * travel + velocityFrom * tangent
-        }
+        let travel = t * t * (3 - 2 * t)
+        let tangent = duration * t * (1 - t) * (1 - t)
+        pose.center = origin + (target - origin) * travel + velocityFrom * tangent
         pose.size *= 1 + 0.12 * deform
         pose.roundness = deform
         return pose
@@ -136,7 +128,7 @@ nonisolated struct TerminalCursorSolver {
 
     func sample(_ now: Double) -> Sample {
         var pose = body(now)
-        pose.trail = history.segments(at: now, center: pose.center, instant: mode == .instant, began: began)
+        pose.trail = history.segments(at: now, center: pose.center)
         return pose
     }
 
@@ -149,14 +141,14 @@ nonisolated struct TerminalCursorSolver {
         history.record(now, center: center)
     }
 
-    mutating func reset() { self = Self(mode: mode) }
+    mutating func reset() { self = Self() }
 
     mutating func hide() { hidden = true }
 
     private mutating func retarget(_ position: Point, timingWidth: Float, now: Double) {
         let displayed = body(now)
         let delta = position - displayed.center
-        let base = max(Self.timing(position - target, timingWidth, mode: mode), Self.timing(delta, timingWidth, mode: mode))
+        let base = max(Self.timing(position - target, timingWidth), Self.timing(delta, timingWidth))
         let segmentDuration = acceleratedDuration(base, now: now)
         let inFlight = running && now < began + Double(duration)
         let incoming = velocity(now)
@@ -165,9 +157,7 @@ nonisolated struct TerminalCursorSolver {
             shapeBegan = now
         }
         origin = displayed.center
-        if mode == .instant {
-            velocityFrom = .zero
-        } else if inFlight {
+        if inFlight {
             velocityFrom = Self.boundedVelocity(incoming, delta: delta, duration: segmentDuration)
         } else {
             let weight = Self.unit((base - Self.minimumDuration) / (Self.maximumDuration - Self.minimumDuration))

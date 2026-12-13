@@ -148,7 +148,7 @@ nonisolated final class ConfigurationKeyBindings {
     let hasGlobal: Bool
 
     init(_ storage: ConfigurationStorage) {
-        let bindings = NativeBindingSet.read(storage.value)
+        let bindings = storage.value.bindings
         root = bindings.root.table
         tables = bindings.tables.mapValues(\.table)
         shortcuts = bindings.root.index

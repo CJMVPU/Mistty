@@ -12,90 +12,100 @@ nonisolated struct ConfigurationRequest {
     var dark = false
     var cli = false
     var finalize = false
-    var replay: UnsafeMutableRawPointer?
+    var replay: OptionGeneration?
+}
+
+/// Mutable while compiling, then retained by the published configuration.
+/// The byte buffer holds only fixed-layout values. Collection keys are schema
+/// ordinals, so multiple fields of one kind have independent Swift storage.
+nonisolated final class OptionGeneration {
+    let bytes: UnsafeMutableRawPointer
+    let dark: Bool
+    var themeDependent = false
+    let arena = ConfigurationArena()
+    let replay = ConfigurationReplay()
+    var sources: ConfigurationSources?
+    var bindings = NativeBindingSet(preset: true)
+    var boundaries = ConfigBoundaries()
+    var fontAxes = [Int: [RasterFontAxis]]()
+    var environment = ConfigurationEnvironment()
+    var inputs = ConfigurationInitialInputs()
+    var fontMappings = [CodepointMapping.Row]()
+    var clipboardMappings = [CodepointMapping.Row]()
+    var strings = [Int: ConfigurationStrings]()
+    var paths = [Int: ConfigurationPathList]()
+    var replaceFamilies = Set<Int>()
+
+    var palette: UnsafeMutableBufferPointer<UInt8> {
+        let layout = NativeOptions.shared.layout
+        return .init(start: (bytes + layout.palette).assumingMemoryBound(to: UInt8.self), count: layout.palette_len)
+    }
+
+    init(dark: Bool) throws {
+        let layout = NativeOptions.shared.layout
+        var memory: UnsafeMutableRawPointer?
+        guard posix_memalign(&memory, layout.alignment, layout.size) == 0, let memory else {
+            throw ConfigurationStorage.ParseFailure(name: "OutOfMemory")
+        }
+        memory.copyMemory(from: layout.defaults, byteCount: layout.size)
+        bytes = memory
+        self.dark = dark
+    }
+
+    func copySources(from original: OptionGeneration) {
+        guard let prior = original.sources else { return }
+        if let sources { sources.append(prior) } else { sources = ConfigurationSources(prior.layers) }
+    }
+
+    deinit {
+        (bytes + NativeOptions.shared.layout.diagnostics).assumingMemoryBound(to: ConfigDiagnostics.self).pointee.release()
+        for field in NativeOptions.shared.ownedFields {
+            let slot = bytes + field.input.offset
+            switch field.input.kind {
+            case .command: slot.assumingMemoryBound(to: LaunchCommand.self).pointee.release()
+            case .theme:
+                let theme = slot.load(as: ConfigTheme.self)
+                theme.light.releaseBytes()
+                theme.dark.releaseBytes()
+            case .directory: slot.load(as: ConfigDirectory.self).path.releaseBytes()
+            default: break
+            }
+        }
+        free(bytes)
+    }
 }
 
 /// One frozen configuration, its borrowed engine projections and its owned input sources.
 nonisolated final class ConfigurationStorage: @unchecked Sendable {
-    let value: UnsafeMutableRawPointer
+    let value: OptionGeneration
     let allocation: ConfigStorage
-    private let buffers: ConfigurationSessionBuffers
-    var selectionPolicy: SessionSelectionPolicy { buffers.selection }
+    var selectionPolicy: SessionSelectionPolicy { allocation.selection }
     var metadata: ConfigMetadata { allocation.metadata }
     struct ParseFailure: Error { let name: String }
 
-    private init(_ value: UnsafeMutableRawPointer, projection: ConfigStorage, buffers: ConfigurationSessionBuffers) {
-        self.buffers = buffers
+    private init(_ value: OptionGeneration, projection: ConfigStorage) {
         self.value = value
         allocation = projection
     }
-
-    deinit { Self.disposeGeneration(value) }
 
     static func compileStrict(_ request: inout ConfigurationRequest) throws -> ConfigurationStorage {
         try compile(request, strict: true)
     }
 
-    static func openGeneration(dark: Bool) throws -> UnsafeMutableRawPointer {
+    static func openGeneration(dark: Bool) throws -> OptionGeneration {
         _ = ApplicationProcess.inheritedLimits
         _ = launchEnvironment
-        let layout = NativeOptions.shared.layout
-        var memory: UnsafeMutableRawPointer?
-        guard posix_memalign(&memory, layout.alignment, layout.size) == 0, let memory else { throw ParseFailure(name: "OutOfMemory") }
-        memory.copyMemory(from: layout.defaults, byteCount: layout.size)
-        let arena = Unmanaged.passRetained(ConfigurationArena()).toOpaque()
-        (memory + layout.native_arena).storeBytes(of: arena, as: UnsafeMutableRawPointer.self)
-        (memory + layout.appearance).storeBytes(of: UInt8(dark ? 1 : 0), as: UInt8.self)
-        let keybind = fieldAddress("keybind", in: memory).assumingMemoryBound(to: NativeBindingSet.Handle.self)
-        keybind.pointee = .passRetained(NativeBindingSet(preset: true))
-        return memory
+        return try OptionGeneration(dark: dark)
     }
 
-    static func disposeGeneration(_ value: UnsafeMutableRawPointer) {
-        let layout = NativeOptions.shared.layout
-        diagnostics(value).pointee.release()
-        for field in optionFields {
-            let slot = value + field.input.offset
-            switch field.input.kind {
-            case ConfigFieldKind.bindings:
-                slot.load(as: NativeBindingSet.Handle.self)?.release()
-            case ConfigFieldKind.command: slot.assumingMemoryBound(to: LaunchCommand.self).pointee.release()
-            case ConfigFieldKind.strings: slot.load(as: ConfigStrings.self).owner.map(releaseConfigurationStrings)
-            case ConfigFieldKind.env: slot.load(as: UnsafeMutableRawPointer?.self).map(releaseConfigurationEnvironment)
-            case ConfigFieldKind.theme:
-                let theme = slot.load(as: ConfigTheme.self)
-                theme.light.releaseBytes()
-                theme.dark.releaseBytes()
-            case ConfigFieldKind.directory: slot.load(as: ConfigDirectory.self).path.releaseBytes()
-            case ConfigFieldKind.boundaries: free(slot.load(as: ConfigBoundaries.self).points)
-            case ConfigFieldKind.sources: slot.load(as: ConfigSourcesField.self).owner.map(releaseInitialInputs)
-            case ConfigFieldKind.fontAxes: free(slot.load(as: ConfigAxes.self).axes)
-            case ConfigFieldKind.fontMap, ConfigFieldKind.clipboardMap: slot.load(as: ConfigMappings.self).owner.map(releaseConfigurationMappings)
-            case ConfigFieldKind.path, ConfigFieldKind.paths: slot.load(as: ConfigPaths.self).owner.map(releaseConfigurationPaths)
-            default: break
-            }
-        }
-        if let plan = (value + layout.font_plan).load(as: UnsafeMutableRawPointer?.self) { Unmanaged<FontGridPlan>.fromOpaque(plan).release() }
-        let owners = journals(value)
-        owners.replay.pointee.map(releaseConfigurationReplay)
-        owners.sources.pointee.map(configSourcesRelease)
-        Unmanaged<ConfigurationArena>.fromOpaque((value + layout.native_arena).load(as: UnsafeRawPointer.self)).release()
-        free(value)
-    }
-
-    static func project(_ value: UnsafeMutableRawPointer, buffers: ConfigurationSessionBuffers) throws -> ConfigStorage {
+    static func project(_ value: OptionGeneration) -> ConfigStorage {
         var view = ConfigStorage()
         let reader = ConfigurationDisplay(config: value, fields: optionFields)
         view.metadata = reader.metadata(layout: NativeOptions.shared.layout, catalog: NativeOptions.shared.catalog)
-        do { view.session = try reader.session(layout: NativeOptions.shared.layout, catalog: NativeOptions.shared.catalog, buffers: buffers) } catch {
-            throw ParseFailure(name: "OutOfMemory")
-        }
+        view.session = reader.session(layout: NativeOptions.shared.layout, catalog: NativeOptions.shared.catalog, selection: &view.selection)
         view.font_points = view.session.layout.points
         let plan = ConfigurationFontPlan(config: value, fields: optionFields).make(resources: NativeOptions.shared.catalog.fonts.pointee)
-        let slot = (value + NativeOptions.shared.layout.font_plan).assumingMemoryBound(to: UnsafeMutableRawPointer?.self)
-        if let previous = slot.pointee { Unmanaged<FontGridPlan>.fromOpaque(previous).release() }
-        slot.pointee = Unmanaged.passRetained(plan).toOpaque()
-        view.font_plan = slot.pointee
+        view.fontPlan = plan
         view.display = reader.read()
         return view
     }
@@ -103,8 +113,6 @@ nonisolated final class ConfigurationStorage: @unchecked Sendable {
     static func compile(_ request: ConfigurationRequest, strict: Bool) throws -> ConfigurationStorage {
         let dark = (request.replay != nil || request.input == .bytes || request.input == .model) && request.dark
         var value = try openGeneration(dark: dark)
-        var published = false
-        defer { if !published { disposeGeneration(value) } }
 
         func stage(_ name: String, _ operation: () throws -> Void) throws {
             do { try operation() } catch let error as ParseFailure {
@@ -121,12 +129,8 @@ nonisolated final class ConfigurationStorage: @unchecked Sendable {
         }
 
         if let source = request.replay {
-            let previous = journals(source)
-            if let journal = previous.replay.pointee { try restore(journal, from: 0, dark: dark, into: value) }
-            if let sources = previous.sources.pointee {
-                let destination = journals(value).sources!
-                destination.pointee = configSourcesCopy(sources, destination.pointee)
-            }
+            try restore(source.replay, from: 0, dark: dark, into: value)
+            value.copySources(from: source)
             try finalizeGeneration(&value)
         } else {
             try stage("source") { try readSource(request, into: &value) }
@@ -136,13 +140,10 @@ nonisolated final class ConfigurationStorage: @unchecked Sendable {
                 if request.finalize { try stage("finalize") { try finalizeGeneration(&value) } }
             }
         }
-        let buffers = ConfigurationSessionBuffers()
-        let projection = try project(value, buffers: buffers)
-        published = true
-        return ConfigurationStorage(value, projection: projection, buffers: buffers)
+        return ConfigurationStorage(value, projection: project(value))
     }
 
-    private static func readSource(_ request: ConfigurationRequest, into value: inout UnsafeMutableRawPointer) throws {
+    private static func readSource(_ request: ConfigurationRequest, into value: inout OptionGeneration) throws {
         typealias Bytes = UnsafeBufferPointer<UInt8>
         let path = request.path.map { Bytes(start: UnsafeRawPointer($0).assumingMemoryBound(to: UInt8.self), count: strlen($0)) }
         // File readers borrow their byte buffers during the visit. Propagate the consumer's
@@ -205,4 +206,13 @@ nonisolated final class ConfigurationStorage: @unchecked Sendable {
             return (rgb.r, rgb.g, rgb.b)
         }
     }
+}
+
+nonisolated struct ConfigMetadata {
+    var diagnostics: UnsafePointer<DiagnosticRecord>! = nil
+    var count: Int = 0
+    var sources: ConfigurationSources?
+    var theme: Int8 = 0
+    var fields: UnsafePointer<ConfigField>! = nil
+    var field_count: Int = 0
 }

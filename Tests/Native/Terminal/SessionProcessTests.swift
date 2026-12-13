@@ -95,14 +95,14 @@ struct SessionProcessTests {
 
     @Test func workerAllocatesOneQueueForThePreparedMessageLayout() throws {
         let worker = SessionWorker()
-        #expect(!worker.prepareMailbox(messageSize: .max))
+        #expect(!worker.prepareMailbox(create: { nil }))
         #expect(worker.mailbox == nil)
-        #expect(worker.prepareMailbox(messageSize: MemoryLayout<Int>.stride))
+        #expect(worker.prepareMailbox())
         let mailbox = try #require(worker.mailbox)
-        #expect(!worker.prepareMailbox(messageSize: MemoryLayout<UInt8>.stride))
-        #expect(worker.mailbox === mailbox && mailbox.stride == MemoryLayout<Int>.stride)
+        #expect(!worker.prepareMailbox())
+        #expect(worker.mailbox === mailbox)
         worker.stopAndJoin()
-        #expect(!worker.prepareMailbox(messageSize: MemoryLayout<Int>.stride))
+        #expect(!worker.prepareMailbox())
     }
 
     @Test(arguments: [false, true])
@@ -112,17 +112,17 @@ struct SessionProcessTests {
         defer { pty.close() }
         var info = siginfo_t()
         try #require(waitid(P_PID, id_t(pid), &info, WEXITED | WNOWAIT) == 0)
-        let worker = try #require(SessionWorker(messageSize: MemoryLayout<Int>.size))
+        let worker = SessionWorker()
+        try #require(worker.prepareMailbox())
         let mailbox = try #require(worker.mailbox)
         let context = WorkerExit(worker: worker, pid: pid)
-        var message = 42
-        for _ in 0..<SessionMailbox.capacity {
-            let accepted = withUnsafePointer(to: &message) { mailbox.push($0, wait: false) }
+        let message = SessionIOCommand()
+        for _ in 0..<MailboxLimits.capacity {
+            let accepted = mailbox.push(message, wait: false)
             #expect(accepted)
         }
-        worker.start(context: Unmanaged.passUnretained(context).toOpaque()) { ptr, kind in
-            let state = Unmanaged<WorkerExit>.fromOpaque(ptr).takeUnretainedValue()
-            switch SessionWorker.Event(rawValue: kind) {
+        worker.start { [state = context] event in
+            switch event {
             case .start: state.worker.watch(state.pid)
             case .childExit: state.exit.signal()
             default: break
@@ -130,7 +130,7 @@ struct SessionProcessTests {
         }
         defer { worker.stopAndJoin(); withExtendedLifetime(context) {} }
         try #require(context.exit.wait(timeout: .now() + 3) == .success)
-        #expect(mailbox.pending == SessionMailbox.capacity)
+        #expect(mailbox.pending == MailboxLimits.capacity)
         let exit = try #require(worker.takeExit())
         #expect(exit.code == (signal ? 0 : 17))
         #expect(worker.takeExit() == nil)
@@ -226,9 +226,9 @@ struct SessionProcessTests {
         for _ in 0..<8192 { paste.append(pattern) }
         for frame in [Data([0x1B]), paste, Data("tail".utf8)] {
             let wrote = frame.withUnsafeBytes { bytes in
-                writer.submit(bytes, token: Unmanaged.passUnretained(completion).toOpaque()) { token, error in
+                writer.submit(bytes) { error in
                     if error != 0 { Issue.record("Unexpected PTY write error \(error)") }
-                    Unmanaged<DispatchSemaphore>.fromOpaque(token).takeUnretainedValue().signal()
+                    completion.signal()
                 }
                 if completion.wait(timeout: .now() + 10) == .success { return true }
                 writer.stopAndJoin()

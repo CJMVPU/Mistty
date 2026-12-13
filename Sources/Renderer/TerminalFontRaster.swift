@@ -4,13 +4,13 @@ import Darwin
 /// A frame borrows one shared grid. The reader never upgrades a live lock,
 /// and a writer always rechecks the cache after another pane could have drawn.
 nonisolated final class TerminalFontRaster: RowFontSource {
-    private let grid: UnsafePointer<RenderFontGrid>
+    private let grid: RenderFontGrid
     private let lock: UnsafeMutablePointer<pthread_rwlock_t>
     private let faces: ConfiguredFontFaces
     private let glyphs: TerminalGlyphCache
     let trace: TerminalFrameTrace?
     let batch: CellBatch
-    var id: UInt64 { grid.pointee.resource_id }
+    var id: UInt64 { grid.resources.id }
     static let sprite = UInt16(ConfiguredFontFaces.sprite)
     private var calls: UInt64 = 0
     private var misses: UInt64 = 0
@@ -24,11 +24,10 @@ nonisolated final class TerminalFontRaster: RowFontSource {
     init(_ batch: CellBatch) {
         self.batch = batch
         grid = batch.grid
-        let record = batch.grid.pointee
-        lock = record.lock.assumingMemoryBound(to: pthread_rwlock_t.self)
-        faces = Unmanaged<ConfiguredFontFaces>.fromOpaque(record.faces).takeUnretainedValue()
-        glyphs = .borrow(record.glyphs)
-        trace = batch.trace.map { Unmanaged<TerminalFrameTrace>.fromOpaque($0).takeUnretainedValue() }
+        lock = grid.lock
+        faces = grid.faces
+        glyphs = grid.resources.glyphs
+        trace = batch.trace
     }
 
     func record() {
@@ -54,11 +53,11 @@ nonisolated final class TerminalFontRaster: RowFontSource {
     }
 
     func matchFace(_ request: FontMatch) -> Int32 {
-        let found = grid.pointee.codepoints.pointee.lookup(request)
+        let found = grid.resources.matches.pointee.lookup(request)
         guard found == -2 else { return found }
         unlock()
         defer { read() }
-        let result = FontMatchTable.resolve(grid.pointee.codepoints, lock: lock, request: request,
+        let result = FontMatchTable.resolve(grid.resources.matches, lock: lock, request: request,
                                             missed: true) { faces.loadedIndex(request) }
         return result < -1 ? -2 : result
     }
@@ -105,20 +104,20 @@ nonisolated final class TerminalFontRaster: RowFontSource {
         let face = key.face == Self.sprite ? nil : faces.loadedFace(key.face)
         guard face != nil || key.face == Self.sprite else { return nil }
         let color = face?.colors?.contains(UInt16(key.glyph)) == true
-        let handle = (color ? grid.pointee.atlas_color : grid.pointee.atlas_grayscale)!
+        let atlas = color ? grid.resources.color : grid.resources.grayscale
         var result = CachedGlyph()
         func drawOnce() -> UInt8 {
             var packed = AtlasGlyph()
-            var metrics = grid.pointee.metrics
+            var metrics = grid.metrics
             let status: UInt8
             if let face {
-                let code = rasterizeCoreTextGlyph(Unmanaged.passUnretained(face).toOpaque(), UInt16(key.glyph), key.thicken,
-                                                  key.strength, handle, &metrics, scalar, color ? 3 : placement, key.constraint, &packed)
+                let code = rasterizeCoreTextGlyph(face, UInt16(key.glyph), key.thicken,
+                                                  key.strength, atlas, &metrics, scalar, color ? 3 : placement, key.constraint, &packed)
                 status = code == 3 ? 1 : (code == 0 ? 0 : 2)
             } else {
                 let width = metrics.cell_width * UInt32(max(1, key.cell_width))
-                let code = rasterizeGridSprite(handle, key.glyph, &metrics, width, &packed)
-                status = code == 5 ? vectorMask(key.glyph, width: width, atlas: .borrow(handle), output: &packed) : code
+                let code = rasterizeGridSprite(atlas, key.glyph, &metrics, width, &packed)
+                status = code == 5 ? vectorMask(key.glyph, width: width, atlas: atlas, output: &packed) : code
             }
             result = .init(width: packed.region.width, height: packed.region.height, offset_x: packed.offset_x,
                            offset_y: packed.offset_y, atlas_x: packed.region.x, atlas_y: packed.region.y, color: color)
@@ -126,7 +125,6 @@ nonisolated final class TerminalFontRaster: RowFontSource {
         }
         var status = drawOnce()
         if status == 1 {
-            let atlas = TerminalGlyphAtlas.borrow(handle)
             let grow = now
             let (size, overflow) = atlas.size.multipliedReportingOverflow(by: 2)
             guard !overflow, atlas.grow(size: size) else { return nil }
@@ -141,7 +139,7 @@ nonisolated final class TerminalFontRaster: RowFontSource {
     /// Only the remaining path rasterizer borrows pixels. The atlas, skyline
     /// and cache never leave the grid, including when the first insertion fills it.
     private func vectorMask(_ scalar: UInt32, width: UInt32, atlas: TerminalGlyphAtlas, output: inout AtlasGlyph) -> UInt8 {
-        var metrics = grid.pointee.metrics
+        var metrics = grid.metrics
         let height = Int(metrics.cell_height)
         let stride = Int(width) + 2 * Int(width / 4)
         let count = stride * (height + 2 * (height / 4))

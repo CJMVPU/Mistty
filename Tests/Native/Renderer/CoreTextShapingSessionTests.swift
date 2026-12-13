@@ -75,8 +75,12 @@ struct CoreTextShapingSessionTests {
         cache.publish(.init(scalar: 0xfffd, style: 0, presentation: 2), index: 12)
         let marks: [UInt32] = [0xffe0_fe0f, 0x301, 0x327]
         try withUnsafePointer(to: &cache) { table in
-            let fonts = RunFonts(context: nil, cache: table, load: { _, _ in -2 },
-                                 supports: { _, face, _, _ in face == 65_535 })
+            struct Fonts: RowFontSource {
+                let table: UnsafePointer<FontMatchTable>
+                func matchFace(_ request: FontMatch) -> Int32 { table.pointee.lookup(request) }
+                func coversGlyph(_ index: UInt16, _ scalar: UInt32, _ mode: UInt8) -> Bool { index == 65_535 }
+            }
+            let fonts = Fonts(table: table)
             try marks.withUnsafeBufferPointer { marks in
                 var cell = RunColumn()
                 cell.scalar = 65

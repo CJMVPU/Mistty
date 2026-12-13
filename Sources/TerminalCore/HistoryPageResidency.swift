@@ -33,16 +33,16 @@ nonisolated enum HistoryPageResidency {
         guard let scratch = lifetime.borrowScratch(required: required, rawBytes: raw.length) else { return .declined }
         if scratch.reuseError != 0 { HistoryPageResidency.report(scratch.reuseError, reuse: true) }
         let length = encodeHistoryLZ4(raw.memory, raw.length, scratch.memory, required, nil)
-        let encoded = length > 0 ? ScreenMemory(owner: context.allocator).allocate(length, alignment: 1) : nil
+        let encoded = length > 0 ? ScreenMemory().allocate(length, alignment: 1) : nil
         if let encoded { encoded.copyMemory(from: scratch.memory, byteCount: length) }
         lifetime.returnBuffer(scratch, dirty: length > 0 && encoded != nil ? length : required, mode: .reclaim)
         guard let encoded else { return .declined }
 
         guard discard(raw, context: context) else {
-            ScreenMemory(owner: context.allocator).release(encoded, length, alignment: 1)
+            ScreenMemory().release(encoded, length, alignment: 1)
             return .declined
         }
-        block.pointee = .init(encoded: encoded, length: length, allocator: context.allocator)
+        block.pointee = .init(encoded: encoded, length: length)
         return .compressed
     }
 
@@ -103,7 +103,7 @@ nonisolated enum HistoryPageResidency {
             let code = decodeHistoryLZ4(encoded, current.length, raw.memory, raw.length)
             if code != 0 { return code }
         }
-        ScreenMemory(owner: current.allocator).release(encoded, current.length, alignment: 1)
+        ScreenMemory().release(encoded, current.length, alignment: 1)
         block.pointee = .init()
         return 0
     }
@@ -111,28 +111,26 @@ nonisolated enum HistoryPageResidency {
     // The copy and its temporary mapping live until the synchronous read returns.
     static func withPreservedPage<Result>(
         _ header: UnsafeMutablePointer<PhysicalPageHeader>, block: HistoryCompressedBlock,
-        allocator: HistoryBlockAllocator,
         read: (UnsafeMutablePointer<PhysicalPageHeader>) -> Result
     ) -> Result? {
         guard block.encoded != nil else { return read(header) }
         var copy = header.pointee
-        let status = snapshot(block, into: &copy.memory, allocator: allocator)
+        let status = snapshot(block, into: &copy.memory)
         if status == 5 { return nil }
         precondition(status == 0, "Failed to decode compressed terminal page")
-        defer { ScreenMemory(owner: allocator).release(copy.memory.memory, copy.memory.length, alignment: ScreenPageMemory.pageSize) }
+        defer { ScreenMemory().release(copy.memory.memory, copy.memory.length, alignment: ScreenPageMemory.pageSize) }
         return withUnsafeMutablePointer(to: &copy, read)
     }
 
     // A read-only search page decodes into independent aligned storage. The
     // node's mapping, compressed bytes and state are untouched on all exits.
     static func snapshot(
-        _ block: HistoryCompressedBlock, into raw: inout HistoryRawMapping,
-        allocator: HistoryBlockAllocator
+        _ block: HistoryCompressedBlock, into raw: inout HistoryRawMapping
     ) -> UInt8 {
-        guard let memory = ScreenMemory(owner: allocator).allocate(raw.length, alignment: ScreenPageMemory.pageSize) else { return 5 }
+        guard let memory = ScreenMemory().allocate(raw.length, alignment: ScreenPageMemory.pageSize) else { return 5 }
         let code = decodeHistoryLZ4(block.encoded, block.length, memory, raw.length)
         if code != 0 {
-            ScreenMemory(owner: allocator).release(memory, raw.length, alignment: ScreenPageMemory.pageSize)
+            ScreenMemory().release(memory, raw.length, alignment: ScreenPageMemory.pageSize)
             return code
         }
         raw.memory = memory

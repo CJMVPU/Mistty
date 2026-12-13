@@ -37,7 +37,7 @@ struct TerminalCursorTrailTests {
         #expect(history.count == 32)
         let time = Double(39) / 2000
         for index in 0..<3 {
-            let segments = history.segments(at: 0.02, center: [40, Float(index)], instant: index == 1, began: time)
+            let segments = history.segments(at: 0.02, center: [40, Float(index)])
             #expect(segments.count > 0)
             #expect(history.lastTime == time)
             #expect(history.lastCenter == [39, 1])
@@ -47,6 +47,6 @@ struct TerminalCursorTrailTests {
         history.record(1.02, center: [40, 0])
         #expect(history.count == 3)
         #expect(history.lastTime == 1.02)
-        #expect(history.segments(at: 2, center: [40, 0], instant: true, began: 1).count == 0)
+        #expect(history.segments(at: 2, center: [40, 0]).count == 0)
     }
 }

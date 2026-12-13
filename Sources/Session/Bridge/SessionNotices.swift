@@ -65,29 +65,69 @@ nonisolated func sessionShouldConfirm(_ readOnly: Bool, _ finished: Bool, _ alwa
     readOnly || (!finished && (always || (checkPrompt && !atPrompt())))
 }
 
+nonisolated struct AppEventDetail {
+    private enum Value {
+        case empty
+        case shape(ActionMouseShape)
+        case progress(ActionProgressReport)
+        case notice(SessionNotice?)
+        case color(ActionColorChange)
+    }
+    private var value: Value = .empty
+    init() {}
+
+    init(shape: ActionMouseShape) { value = .shape(shape) }
+    var shape: ActionMouseShape {
+        get { if case let .shape(item) = value { return item }; return .init() }
+        set { value = .shape(newValue) }
+    }
+
+    init(progress: ActionProgressReport) { value = .progress(progress) }
+    var progress: ActionProgressReport {
+        get { if case let .progress(item) = value { return item }; return .init() }
+        set { value = .progress(newValue) }
+    }
+
+    init(notice: SessionNotice?) { value = .notice(notice) }
+    var notice: SessionNotice! {
+        get { if case let .notice(item) = value { return item }; return nil }
+        set { value = .notice(newValue) }
+    }
+
+    init(color: ActionColorChange) { value = .color(color) }
+    var color: ActionColorChange {
+        get { if case let .color(item) = value { return item }; return .init() }
+        set { value = .color(newValue) }
+    }
+}
+
+nonisolated struct AppEvent {
+    var session_id: UInt64 = 0
+    var kind: AppEventKind = .init()
+    var detail: AppEventDetail = .init()
+}
+
 /// The App owns this queue for as long as any producer can reach its runtime.
 nonisolated final class AppEventMailbox: @unchecked Sendable {
     private let lock = NSLock()
-    private var queue: SessionMailbox?
+    private var queue: SessionMailbox<AppEvent>?
     @MainActor private var draining = false
 
     func push(_ event: AppEvent, timeout: UInt64, cancellation: UnsafePointer<Bool>?) -> Int {
         lock.lock()
-        if queue == nil { queue = SessionMailbox(stride: MemoryLayout<AppEvent>.stride) }
+        if queue == nil { queue = SessionMailbox() }
         let current = queue
         lock.unlock()
-        return withUnsafePointer(to: event) {
-            current?.pushCount($0, cost: 0, timeout: timeout, cancellation: cancellation) ?? 0
-        }
+        return current?.pushCount(event, cost: 0, timeout: timeout, cancellation: cancellation) ?? 0
     }
 
-    fileprivate func cancel(_ flag: UnsafeMutablePointer<Bool>) {
+    func cancel(_ flag: UnsafeMutablePointer<Bool>) {
         lock.lock()
         if let queue { queue.cancel(flag) } else { flag.pointee = true }
         lock.unlock()
     }
 
-    private var current: SessionMailbox? {
+    private var current: SessionMailbox<AppEvent>? {
         lock.lock()
         defer { lock.unlock() }
         return queue
@@ -99,31 +139,21 @@ nonisolated final class AppEventMailbox: @unchecked Sendable {
         guard !draining, let queue = current else { return false }
         draining = true
         defer { draining = false }
-        let budget = min(SessionMailbox.batchSize, queue.pending)
+        let budget = min(MailboxLimits.batchSize, queue.pending)
         for _ in 0..<budget {
-            guard queue.take(into: queue.delivery, limit: 1) > 0 else { break }
-            let event = queue.delivery.load(as: AppEvent.self)
-            defer { SessionNotice.release(event) }
-            if !deliver(event) { break }
+            let more = queue.withBatch(limit: 1) { batch in
+                guard let event = batch.first else { return false }
+                return deliver(event)
+            }
+            if !more { break }
         }
         return queue.pending > 0
     }
 
-    deinit {
-        guard let queue = current else { return }
-        queue.close()
-        while queue.take(into: queue.delivery, limit: 1) > 0 {
-            SessionNotice.release(queue.delivery.load(as: AppEvent.self))
-        }
-    }
-}
-
-nonisolated func cancelAppEvents(_ mailbox: UnsafeMutableRawPointer, _ cancellation: UnsafeMutablePointer<Bool>) {
-    Unmanaged<AppEventMailbox>.fromOpaque(mailbox).takeUnretainedValue().cancel(cancellation)
+    deinit { current?.close() }
 }
 
 /// Variable data is copied before the parser can reuse its OSC capture.
-/// Queue admission transfers one retain, even if the session later closes.
 nonisolated final class SessionNotice {
     enum Content {
         case commandStarted, commandEnded(UInt8)
@@ -138,11 +168,6 @@ nonisolated final class SessionNotice {
 
     init(_ content: Content) { self.content = content }
 
-    static func release(_ event: AppEvent) {
-        if event.kind == AppEventKind.notice {
-            Unmanaged<SessionNotice>.fromOpaque(event.detail.notice).release()
-        }
-    }
 }
 
 /// The session joins the reader before releasing its cancellation flag.
@@ -158,7 +183,7 @@ nonisolated struct SessionEvents {
 
     func post(_ content: SessionNotice.Content, publication: SessionGrid) {
         var event = AppEvent(session_id: sessionID, kind: AppEventKind.notice, detail: .init())
-        event.detail.notice = Unmanaged.passRetained(SessionNotice(content)).toOpaque()
+        event.detail.notice = SessionNotice(content)
         enqueue(event, publication: publication)
     }
 
@@ -195,7 +220,6 @@ nonisolated struct SessionEvents {
         #if MISTTY_TEST_NATIVE
         if let capture {
             capture.receive(event)
-            SessionNotice.release(event)
             return
         }
         #endif
@@ -204,10 +228,9 @@ nonisolated struct SessionEvents {
             return
         }
         wake()
-        let accepted = publication.lock.unlocked {
+        _ = publication.lock.unlocked {
             destination.push(event, timeout: .max, cancellation: cancellation)
         }
-        if accepted == 0 { SessionNotice.release(event) }
         wake()
     }
 }

@@ -3,11 +3,11 @@ nonisolated struct OwnedCursorLink {
     private let key: PageHyperlinkInput
     private let memory: ScreenMemory
 
-    static func view(_ handle: UnsafeRawPointer) -> PageHyperlinkInput {
-        handle.assumingMemoryBound(to: Self.self).pointee.key
+    static func view(_ handle: UnsafePointer<Self>) -> PageHyperlinkInput {
+        handle.pointee.key
     }
 
-    static func copy(_ source: PageHyperlinkInput, memory: ScreenMemory) -> UnsafeMutableRawPointer? {
+    static func copy(_ source: PageHyperlinkInput, memory: ScreenMemory) -> UnsafeMutablePointer<Self>? {
         let size = MemoryLayout<Self>.stride
         guard let handle = memory.allocate(size) else { return nil }
         func duplicate(_ bytes: UnsafePointer<UInt8>, count: Int) -> UnsafePointer<UInt8>? {
@@ -32,12 +32,13 @@ nonisolated struct OwnedCursorLink {
             }
             key.explicit_id = id
         }
-        handle.bindMemory(to: Self.self, capacity: 1).initialize(to: .init(key: key, memory: memory))
-        return handle
+        let link = handle.bindMemory(to: Self.self, capacity: 1)
+        link.initialize(to: .init(key: key, memory: memory))
+        return link
     }
 
-    static func destroy(_ handle: UnsafeMutableRawPointer) {
-        let owner = handle.assumingMemoryBound(to: Self.self).move()
+    static func destroy(_ handle: UnsafeMutablePointer<Self>) {
+        let owner = handle.move()
         let key = owner.key
         if let id = key.explicit_id, key.id_length != 0 { owner.memory.release(UnsafeMutableRawPointer(mutating: id), key.id_length) }
         if key.uri_length != 0 { owner.memory.release(UnsafeMutableRawPointer(mutating: key.uri), key.uri_length) }

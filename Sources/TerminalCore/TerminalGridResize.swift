@@ -43,10 +43,7 @@ nonisolated enum TerminalGridResize {
         // The old tabs and geometry stay intact until primary reflow commits.
         let changeTabs = request.cols != original.cols
         let tabsAllowed = !changeTabs || ops.allow?(Stage.tabs.rawValue) != false
-        // Newly staged tabs belong to the resize allocator, which may differ
-        // from the allocator of the bitmap being replaced.
-        var resizeHeap = ops.buffers.pointee.heap
-        resizeHeap.owner = ops.replacement.allocator
+        let resizeHeap = ops.buffers.pointee.heap
         var pendingTabs = changeTabs && tabsAllowed ? TerminalTabStorage.fresh(columns: Int(request.cols), heap: resizeHeap) : nil
         guard tabsAllowed, !changeTabs || pendingTabs != nil,
               ops.allow?(Stage.primary.rawValue) != false,
@@ -97,7 +94,7 @@ private nonisolated extension GridResizeOperations {
         return ScreenResize(fields: fields).run()
     }
 
-    func charset(of screen: UnsafeMutableRawPointer) -> UnsafeMutablePointer<UInt16> {
+    func charset(of screen: UnsafeMutablePointer<ScreenRecord>) -> UnsafeMutablePointer<UInt16> {
         replacement.lifetime.storage(of: screen).charset
     }
 
@@ -126,13 +123,13 @@ nonisolated extension TerminalModeStorage {
 private nonisolated extension ScreenResources {
     // Resize holds the grid lock. Only page positions are transient, the
     // enclosing register and list addresses stay fixed through a reflow.
-    func withResizeFields(_ request: GridSizeRequest, report: @escaping @convention(c) (UInt8) -> Void,
+    func withResizeFields(_ request: GridSizeRequest, report: @escaping (UInt8) -> Void,
                           _ body: (UnsafeMutablePointer<ScreenResizeFields>) -> GridResizeResult) -> GridResizeResult {
         let access = scroll.access!
         let cursor = scroll.cursor.pointee
         let pages = scroll.history.grid!
-        var resize = PageGridResize(history: scroll.history, allocator: page_allocator,
-            cursor_pin: UnsafeMutableRawPointer(cursor.page_pin!).assumingMemoryBound(to: TrackedPinSlot.self),
+        var resize = PageGridResize(history: scroll.history,
+            cursor_pin: cursor.page_pin,
             width: request.cols, rows: request.rows, cursor_x: cursor.x, cursor_y: cursor.y,
             reflow: false, has_cursor: true, pull_scrollback: false,
             reader: access.pointer(to: \.reader), metrics: nil, report_reflow: report, allow_discard: nil)
@@ -147,8 +144,8 @@ private nonisolated extension ScreenResources {
 }
 
 nonisolated extension TerminalGrid {
-    func resize(_ request: GridSizeRequest, reportReflow: @escaping @convention(c) (UInt8) -> Void,
-                reportReplacement: @escaping @convention(c) (Bool) -> Void) -> GridResizeResult {
+    func resize(_ request: GridSizeRequest, reportReflow: @escaping (UInt8) -> Void,
+                reportReplacement: @escaping (Bool) -> Void) -> GridResizeResult {
         withAlternateFactory(columns: request.cols, rows: request.rows) { factory in
             primaryStorage.withResizeFields(request, report: reportReflow) { primary in
                 func apply(_ alternate: UnsafeMutablePointer<ScreenResizeFields>?) -> GridResizeResult {

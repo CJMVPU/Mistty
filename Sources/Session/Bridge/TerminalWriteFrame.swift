@@ -53,7 +53,7 @@ nonisolated struct TerminalWriteFrame {
                                      keyboard: resources.keyboard, previous: state.pointee.previous_scalar,
                                      visible: state.pointee.flags & TerminalGridFlags.visible != 0,
                                      clipboard: frame.pointee.parser?.dispatch.settings.current.writable ?? false, linefeed_cr: false)
-        frame.pointee.screen = .init(context: frame, cursor: cursor, scroll: scroll, charset: resources.charset,
+        frame.pointee.screen = .init(cursor: cursor, scroll: scroll, charset: resources.charset,
                                      terminal_revision: revision, screen_revision: resources.scroll.revision,
                                      failure: frame.pointer(to: \.failure), last_scalar: .max, columns: geometry.cols,
                                      left: geometry.scrolling_region.left, right: geometry.scrolling_region.right,
@@ -73,7 +73,7 @@ nonisolated struct TerminalWriteFrame {
 
     private static func writer(_ storage: Storage) -> TerminalScalarWriter {
         bind(storage)
-        storage.pointee.operations = .init(access: storage.pointee.native.edit.access, link_error: { _, status in
+        storage.pointee.operations = .init(access: storage.pointee.native.edit.access, link_error: { status in
             TerminalRuntime.logger.warning("Failed to grow terminal hyperlink storage \(status)")
         }, invalid_combining: { TerminalRuntime.logger.warning("Ignoring combining scalar without a base") })
         return TerminalScalarWriter(screen: storage.pointer(to: \.screen)!, operations: UnsafePointer(storage.pointer(to: \.operations)!))
@@ -83,13 +83,12 @@ nonisolated struct TerminalWriteFrame {
         let writer = writer(storage)
         defer { publish(storage) }
         let screen = storage.pointer(to: \.screen)!
-        var batch = GroundTextBatch(stream: storage, native: storage.pointer(to: \.native), scalars: scalars) { raw, _, input, count, reason in
-            let frame = raw!.assumingMemoryBound(to: TerminalWriteFrame.self)
+        var batch = GroundTextBatch(native: storage.pointer(to: \.native), scalars: scalars) { [frame = storage] input, count, reason in
             TerminalWriteFrame.publish(frame)
             if reason == GroundBoundary.linefeed.rawValue { TerminalRuntime.logger.warning("Terminal line feed failed") }
             for index in 0..<count {
                 let parser = frame.pointee.parser!
-                parser.dispatch.groundControl(input![index], publication: parser.publication)
+                parser.dispatch.groundControl(input[index], publication: parser.publication)
             }
             TerminalWriteFrame.bind(frame)
         }

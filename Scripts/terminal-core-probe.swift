@@ -74,7 +74,7 @@ struct TerminalCoreProbe {
         precondition(found?.text == "AbA" && found?.span.start.node == first && found?.span.end.node == first.pointee.next)
         let cached = links.lookup(found!.span.end, host: host) { _, _ in preconditionFailure("lost cached wrapped link") }
         precondition(cached?.text == "AbA")
-        let miss = links.lookup(cursor.cursor.pointee.page_pin.pointee, host: host) { _, _ in preconditionFailure("miss rebuilt the line") }
+        let miss = links.lookup(cursor.cursor.pointee.page_pin.pointee.coordinates, host: host) { _, _ in preconditionFailure("miss rebuilt the line") }
         precondition(miss == nil)
         links.invalidate()
         precondition(links.lookup(target, host: host) { _, _ in true } == nil)

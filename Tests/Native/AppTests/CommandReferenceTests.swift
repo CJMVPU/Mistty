@@ -82,12 +82,10 @@ struct CommandReferenceTests {
 extension CommandReferenceTests {
     @Test func processArgumentsKeepRawChildBytesAndDiagnosticPositions() throws {
         var config = try ConfigurationStorage.openGeneration(dark: false)
-        defer { ConfigurationStorage.disposeGeneration(config) }
         let arguments: [[UInt8]] = ["mistty", "+ignored", "--font-size=19", "wrong", "-e", "", "+child", "--"].map { Array($0.utf8) } + [[0xff]]
         try apply(arguments: arguments, to: &config)
-        let buffers = ConfigurationSessionBuffers()
-        defer { withExtendedLifetime(buffers) {} }
-        let projection = try ConfigurationStorage.project(config, buffers: buffers)
+        defer { withExtendedLifetime(config) {} }
+        let projection = ConfigurationStorage.project(config)
         #expect(projection.session.layout.points == 19)
         let diagnostics = try #require(projection.metadata.diagnostics)
         #expect(projection.metadata.count == 1 && diagnostics.pointee.line == 3)
@@ -101,7 +99,6 @@ extension CommandReferenceTests {
     @Test(arguments: [true, false])
     func argumentOverridesHaveTheirOwnFontAndReplayScope(keepDefaults: Bool) throws {
         var config = try ConfigurationStorage.openGeneration(dark: false)
-        defer { ConfigurationStorage.disposeGeneration(config) }
         let source = Array("font-family = Old Family\nfont-size = 29\n".utf8)
         let path = Array("/tmp/mistty-option-test".utf8)
         try path.withUnsafeBufferPointer { path in
@@ -112,16 +109,15 @@ extension CommandReferenceTests {
         var args = ["mistty", "--font-family=First CLI", "--font-family=Second CLI"]
         if !keepDefaults { args.append("--config-default-files=false") }
         try apply(arguments: args.map { Array($0.utf8) }, to: &config)
-        let buffers = ConfigurationSessionBuffers()
-        defer { withExtendedLifetime(buffers) {} }
-        let projection = try ConfigurationStorage.project(config, buffers: buffers)
+        defer { withExtendedLifetime(config) {} }
+        let projection = ConfigurationStorage.project(config)
         #expect((projection.session.layout.points == 29) == keepDefaults)
         let families = try #require(SettingsValues(config, projection.metadata).formatted("font-family"))
         #expect(families.contains("First CLI") && families.contains("Second CLI"))
         #expect(!families.contains("Old Family"))
     }
 
-    private func apply(arguments: [[UInt8]], to config: inout UnsafeMutableRawPointer) throws {
+    private func apply(arguments: [[UInt8]], to config: inout OptionGeneration) throws {
         let storage = arguments.map { bytes in
             (bytes + [0]).withUnsafeBytes { strdup($0.baseAddress!.assumingMemoryBound(to: CChar.self)) }
         }

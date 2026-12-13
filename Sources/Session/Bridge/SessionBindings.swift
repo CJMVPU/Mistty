@@ -129,8 +129,7 @@
     }
 
     private func deliverBinding(_ tag: ActionKind, _ value: ActionPayload = .init()) -> Bool {
-        let target = ApplicationActionTarget(tag: TargetTag.surface, target: .init(surface: unsafeCValue),
-                                      surface_userdata: Unmanaged.passUnretained(callbackContext).toOpaque())
+        let target = ApplicationActionTarget(callbackContext)
         return TerminalRuntime.App.action(app, target: target, action: .init(tag: tag, action: value))
     }
 }

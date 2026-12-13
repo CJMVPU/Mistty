@@ -14,7 +14,7 @@ nonisolated extension UnsafeMutablePointer where Pointee == ScreenGridStorage {
     func growth(dimensions: Int, mode: HistoryPageLifetime.ReturnMode) -> HistoryTail {
         let edges = edges(mode: mode)
         let limits = pointee.limits
-        let viewport = UnsafeMutableRawPointer(pointee.viewport_pin!).assumingMemoryBound(to: PagePosition.self)
+        let viewport = pointee.viewport_pin!.pointer(to: \.coordinates)!
         return HistoryTail(edges: edges, viewport: viewport, modeStorage: pointer(to: \.viewport)!,
                            viewportOffset: pointee.viewport_pin_row_offset.valid ? pointer(to: \.viewport_pin_row_offset.value) : nil,
                            serial: pointer(to: \.page_serial)!, count: rowCount,
@@ -77,9 +77,9 @@ nonisolated extension HistoryRowEdit {
         let store = edges.pins.pointee
         for index in 0..<store.count {
             let pin = store.items[index]!
-            guard pin.pointee.node == UnsafeMutableRawPointer(node), pin.pointee.y <= last else { continue }
+            guard pin.pointee.node == node, pin.pointee.y <= last else { continue }
             if pin.pointee.y == 0 {
-                pin.pointee.node = UnsafeMutableRawPointer(previous)
+                pin.pointee.node = previous
                 pin.pointee.y = tail
             } else { pin.pointee.y -= 1 }
         }
@@ -87,7 +87,7 @@ nonisolated extension HistoryRowEdit {
 
     func shift(from first: PagePosition, following: UInt?) {
         HistoryRowCount.mark(&grid.pointee.page_compression.activity_serial)
-        let anchor = UnsafeMutableRawPointer(grid.pointee.viewport_pin!).assumingMemoryBound(to: PagePosition.self)
+        let anchor = grid.pointee.viewport_pin!.pointer(to: \.coordinates)!
         var viewport = ScreenViewport(chain: grid.pointee.pages, anchor: anchor, reader: nil, dimensions: dimensions,
                                       total: grid.pointee.total_rows, height: Int(grid.pointee.rows), offset: grid.pointee.viewport_pin_row_offset.value,
                                       mode: grid.pointee.viewport, cached: grid.pointee.viewport_pin_row_offset.valid)
@@ -159,12 +159,12 @@ nonisolated extension HistoryRowEdit {
         let pins = edges.pins.pointee
         for index in 0..<pins.count {
             let pin = pins.items[index]!
-            guard pin.pointee.node == UnsafeMutableRawPointer(node), pin.pointee.y >= start else { continue }
+            guard pin.pointee.node == node, pin.pointee.y >= start else { continue }
             if pin.pointee.y >= end {
                 pin.pointee.y -= count
             } else {
                 if start == kept, let next = node.pointee.next {
-                    pin.pointee.node = UnsafeMutableRawPointer(next)
+                    pin.pointee.node = next
                     pin.pointee.y = 0
                 } else { pin.pointee.y = min(start, kept - 1) }
                 pin.pointee.x = 0

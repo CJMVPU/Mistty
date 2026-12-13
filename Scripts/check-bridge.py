@@ -27,9 +27,26 @@ for path in sorted(path for adapter in adapters for path in adapter.glob("*.swif
         if re.search(r"\bConfigView\b", code) and path.name not in {"ConfigurationDisplay.swift", "ConfigSnapshot.swift"}:
             errors.append(f"{path.relative_to(ROOT)}:{number}: config values belong in snapshot decoding")
 
+# pthread_create carries one context pointer. CFArray returns untyped elements.
+# Keep Swift-to-Swift calls typed, including calls within the adapters themselves.
+opaque_boundaries = {
+    "Renderer/TerminalRenderWorker.swift": ("Unmanaged.passUnretained(self).toOpaque()", "Unmanaged<TerminalRenderWorker>.fromOpaque(context)"),
+    "Renderer/CoreTextFontRegistry.swift": ("Unmanaged<CTFontDescriptor>.fromOpaque(CFArrayGetValueAtIndex(",),
+    "Renderer/CoreTextShaper.swift": ("Unmanaged<CTRun>.fromOpaque(CFArrayGetValueAtIndex(",),
+}
 for path in SOURCES.rglob("*.swift"):
-    if re.search(r"\bghostty_\w+_(?:s|u|e|t|fn)\b", path.read_text()):
+    source = path.read_text()
+    if re.search(r"\bghostty_\w+_(?:s|u|e|t|fn)\b", source):
         errors.append(f"{path.relative_to(ROOT)}: use native Swift types")
+    code = re.sub(r"//[^\n]*", "", source)
+    if path.parent == SOURCES / "App/Bridge" and re.search(r"\bUnmanaged\b", code):
+        errors.append(f"{path.relative_to(ROOT)}: keep Swift app and configuration references under ARC")
+    if path.relative_to(SOURCES).parts[0] in {"Session", "Renderer", "TerminalCore"} and re.search(r"\bOptionGeneration\b", code):
+        errors.append(f"{path.relative_to(ROOT)}: pass a projection instead of the app configuration generation")
+    for allowed in opaque_boundaries.get(path.relative_to(SOURCES).as_posix(), ()):
+        code = code.replace(allowed, "", 1)
+    if re.search(r"\.\s*(?:toOpaque|fromOpaque)\s*\(|@convention\s*\(\s*c\s*\)", code):
+        errors.append(f"{path.relative_to(ROOT)}: pass typed references and closures between Swift owners")
 for path in (ROOT / "include").glob("*.h"):
     if path.name not in {"MisttyGPU.h", "MisttyRegex.h", "PlatformSupport.h"}:
         errors.append(f"{path.name}: keep business data in Swift")

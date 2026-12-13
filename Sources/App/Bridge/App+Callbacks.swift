@@ -3,16 +3,18 @@ import UniformTypeIdentifiers
 import UserNotifications
 import AppKit
 
-// Borrowed C callback values are decoded/copied here before dispatch to native UI.
-// Core invokes these callbacks synchronously on the main actor, except wakeup.
-extension TerminalRuntime.App {
-    // MARK: Terminal callbacks (macOS)
+/// A target never extends the lifetime of a closing session.
+@MainActor struct ApplicationActionTarget {
+    let tag: TargetTag
+    private(set) weak var context: TerminalRuntime.SurfaceCallbackContext?
 
-    nonisolated static func wakeup(_ userdata: UnsafeMutableRawPointer?) {
-        guard let userdata else { return }
-        Unmanaged<TerminalRuntime.App>.fromOpaque(userdata).takeUnretainedValue().requestTick()
+    init(_ context: TerminalRuntime.SurfaceCallbackContext? = nil) {
+        tag = context == nil ? .app : .surface
+        self.context = context
     }
+}
 
+extension TerminalRuntime.App {
     nonisolated func requestTick() {
         guard wakeupGate.request() else { return }
         // Clear before draining: a producer racing with the drain can queue
@@ -24,15 +26,6 @@ extension TerminalRuntime.App {
         }
     }
 
-    static func surfaceContext(from userdata: UnsafeMutableRawPointer?) -> TerminalRuntime.SurfaceCallbackContext? {
-        guard let userdata else { return nil }
-        return Unmanaged<TerminalRuntime.SurfaceCallbackContext>.fromOpaque(userdata).takeUnretainedValue()
-    }
-
-    static func surfaceUserdata(from userdata: UnsafeMutableRawPointer?) -> TerminalRuntime.SurfaceView? {
-        surfaceContext(from: userdata)?.view
-    }
-
     /// Decode surface-only action targets once; callers keep their own handling
     /// result and payload semantics. Borrowed payloads stay in this synchronous call.
     static func surfaceView(for target: ApplicationActionTarget, action: String = #function) -> TerminalRuntime.SurfaceView? {
@@ -40,7 +33,7 @@ extension TerminalRuntime.App {
             TerminalRuntime.logger.warning("\(action, privacy: .public) requires a surface target")
             return nil
         }
-        return surfaceUserdata(from: target.surface_userdata)
+        return target.context?.view
     }
 
     // MARK: Actions (macOS)

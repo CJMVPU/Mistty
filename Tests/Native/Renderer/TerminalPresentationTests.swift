@@ -147,7 +147,7 @@ struct TerminalPresentationTests {
         #expect(lines.first?.hasPrefix("input_ready,") == true)
         #expect(lines.first?.hasSuffix(",493,17,0") == true)
         #expect(lines.last?.hasPrefix("trace_drop,") == true)
-        #expect(lines.last?.hasSuffix(",44,0,0") == true)
+        #expect(lines.last?.hasSuffix(",44,0,44") == true)
     }
 
     @Test func traceRetainsTheOriginatingTickWhenOrdinaryProducersFillTheBuffer() throws {

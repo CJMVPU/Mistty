@@ -1020,8 +1020,7 @@ extension TerminalRuntime {
 
         override func mouseDown(with event: NSEvent) {
             guard let surface = self.surfaceModel else { return }
-            let mods = TerminalRuntime.Input.Mods(nsFlags: event.modifierFlags)
-            surface.sendMouseButton(.init(action: .press, button: .left, mods: mods))
+            surface.sendMouseButton(event.terminalButton(.press, .left))
         }
 
         override func mouseUp(with event: NSEvent) {
@@ -1037,8 +1036,7 @@ extension TerminalRuntime {
 
             // If we have an active surface, report the event
             guard let surface = self.surfaceModel else { return }
-            let mods = TerminalRuntime.Input.Mods(nsFlags: event.modifierFlags)
-            surface.sendMouseButton(.init(action: .release, button: .left, mods: mods))
+            surface.sendMouseButton(event.terminalButton(.release, .left))
 
             // Release pressure
             surface.sendPressure(stage: 0, pressure: 0)
@@ -1046,23 +1044,18 @@ extension TerminalRuntime {
 
         override func otherMouseDown(with event: NSEvent) {
             guard let surface = self.surfaceModel else { return }
-            let mods = TerminalRuntime.Input.Mods(nsFlags: event.modifierFlags)
-            let button = TerminalRuntime.Input.MouseButton(fromNSEventButtonNumber: event.buttonNumber)
-            surface.sendMouseButton(.init(action: .press, button: button, mods: mods))
+            surface.sendMouseButton(event.terminalButton(.press))
         }
 
         override func otherMouseUp(with event: NSEvent) {
             guard let surface = self.surfaceModel else { return }
-            let mods = TerminalRuntime.Input.Mods(nsFlags: event.modifierFlags)
-            let button = TerminalRuntime.Input.MouseButton(fromNSEventButtonNumber: event.buttonNumber)
-            surface.sendMouseButton(.init(action: .release, button: button, mods: mods))
+            surface.sendMouseButton(event.terminalButton(.release))
         }
 
         override func rightMouseDown(with event: NSEvent) {
             guard let surface = self.surfaceModel else { return super.rightMouseDown(with: event) }
 
-            let mods = TerminalRuntime.Input.Mods(nsFlags: event.modifierFlags)
-            if surface.sendMouseButton(.init(action: .press, button: .right, mods: mods)) {
+            if surface.sendMouseButton(event.terminalButton(.press, .right)) {
                 // Consumed
                 return
             }
@@ -1074,8 +1067,7 @@ extension TerminalRuntime {
         override func rightMouseUp(with event: NSEvent) {
             guard let surface = self.surfaceModel else { return super.rightMouseUp(with: event) }
 
-            let mods = TerminalRuntime.Input.Mods(nsFlags: event.modifierFlags)
-            if surface.sendMouseButton(.init(action: .release, button: .right, mods: mods)) {
+            if surface.sendMouseButton(event.terminalButton(.release, .right)) {
                 // Handled
                 return
             }
@@ -1088,21 +1080,7 @@ extension TerminalRuntime {
             mouseOverSurface = true
             super.mouseEntered(with: event)
 
-            let pos = self.convert(event.locationInWindow, from: nil)
-            mouseLocationInSurface = pos
-
-            guard let surfaceModel else { return }
-
-            // On mouse enter we need to reset our cursor position. This is
-            // super important because we set it to -1/-1 on mouseExit and
-            // lots of mouse logic (i.e. whether to send mouse reports) depend
-            // on the position being in the viewport if it is.
-            let mouseEvent = TerminalRuntime.Input.MousePosEvent(
-                x: pos.x,
-                y: frame.height - pos.y,
-                mods: .init(nsFlags: event.modifierFlags)
-            )
-            surfaceModel.sendMousePos(mouseEvent)
+            _ = updatePointer(event)
         }
 
         override func mouseExited(with event: NSEvent) {
@@ -1118,27 +1096,11 @@ extension TerminalRuntime {
             }
 
             // Negative values indicate cursor has left the viewport
-            let mouseEvent = TerminalRuntime.Input.MousePosEvent(
-                x: -1,
-                y: -1,
-                mods: .init(nsFlags: event.modifierFlags)
-            )
-            surfaceModel.sendMousePos(mouseEvent)
+            surfaceModel.sendMousePos(event.terminalPosition(nil, height: frame.height))
         }
 
         override func mouseMoved(with event: NSEvent) {
-            let pos = self.convert(event.locationInWindow, from: nil)
-            mouseLocationInSurface = pos
-
-            guard let surfaceModel else { return }
-
-            // Convert window position to view position. Note (0, 0) is bottom left.
-            let mouseEvent = TerminalRuntime.Input.MousePosEvent(
-                x: pos.x,
-                y: frame.height - pos.y,
-                mods: .init(nsFlags: event.modifierFlags)
-            )
-            surfaceModel.sendMousePos(mouseEvent)
+            guard updatePointer(event) else { return }
 
             // Handle focus-follows-mouse
             if let window,
@@ -1166,24 +1128,15 @@ extension TerminalRuntime {
         override func scrollWheel(with event: NSEvent) {
             guard let surfaceModel else { return }
 
-            var x = event.scrollingDeltaX
-            var y = event.scrollingDeltaY
-            let precision = event.hasPreciseScrollingDeltas
+            surfaceModel.sendMouseScroll(event.terminalScroll)
+        }
 
-            if precision {
-                // We do a 2x speed multiplier. This is subjective, it "feels" better to me.
-                x *= 2
-                y *= 2
-
-                // TODO(mitchellh): do we have to scale the x/y here by window scale factor?
-            }
-
-            let scrollEvent = TerminalRuntime.Input.MouseScrollEvent(
-                x: x,
-                y: y,
-                mods: .init(precision: precision, momentum: .init(event.momentumPhase))
-            )
-            surfaceModel.sendMouseScroll(scrollEvent)
+        private func updatePointer(_ event: NSEvent) -> Bool {
+            let point = convert(event.locationInWindow, from: nil)
+            mouseLocationInSurface = point
+            guard let surfaceModel else { return false }
+            surfaceModel.sendMousePos(event.terminalPosition(point, height: frame.height))
+            return true
         }
 
         override func pressureChange(with event: NSEvent) {
@@ -1229,160 +1182,11 @@ extension TerminalRuntime {
         }
 
         override func menu(for event: NSEvent) -> NSMenu? {
-            // We only support right-click menus
-            switch event.type {
-            case .rightMouseDown:
-                // Good
-                break
-
-            case .leftMouseDown:
-                if !event.modifierFlags.contains(.control) {
-                    return nil
-                }
-
-                // In this case, AppKit calls menu BEFORE calling any mouse events.
-                // If mouse capturing is enabled then we never show the context menu
-                // so that we can handle ctrl+left-click in the terminal app.
-                guard let surfaceModel else { return nil }
-                if surfaceModel.mouseCaptured {
-                    return nil
-                }
-
-                // If we return a non-nil menu then mouse events will never be
-                // processed by the core, so we need to manually send a right
-                // mouse down event.
-                //
-                // Note this never sounds a right mouse up event but that's the
-                // same as normal right-click with capturing disabled from AppKit.
-                surfaceModel.sendMouseButton(.init(
-                    action: .press,
-                    button: .right,
-                    mods: .init(nsFlags: event.modifierFlags)))
-
-            default:
-                return nil
-            }
-
-            let menu = NSMenu()
-
-            // We just use a floating var so we can easily setup metadata on each item
-            // in a row without storing it all.
-            var item: NSMenuItem
-
-            // If we have a selection, add copy
-            if let text = self.accessibilitySelectedText(), text.count > 0 {
-                menu.addItem(withTitle: "Copy", action: #selector(copy(_:)), keyEquivalent: "")
-            }
-            menu.addItem(withTitle: "Paste", action: #selector(paste(_:)), keyEquivalent: "")
-
-            menu.addItem(.separator())
-            item = menu.addItem(withTitle: "Split Right", action: #selector(splitRight(_:)), keyEquivalent: "")
-            item.setImageIfDesired(systemSymbolName: "rectangle.righthalf.inset.filled")
-            item = menu.addItem(withTitle: "Split Left", action: #selector(splitLeft(_:)), keyEquivalent: "")
-            item.setImageIfDesired(systemSymbolName: "rectangle.leadinghalf.inset.filled")
-            item = menu.addItem(withTitle: "Split Down", action: #selector(splitDown(_:)), keyEquivalent: "")
-            item.setImageIfDesired(systemSymbolName: "rectangle.bottomhalf.inset.filled")
-            item = menu.addItem(withTitle: "Split Up", action: #selector(splitUp(_:)), keyEquivalent: "")
-            item.setImageIfDesired(systemSymbolName: "rectangle.tophalf.inset.filled")
-
-            menu.addItem(.separator())
-            item = menu.addItem(withTitle: "Reset Terminal", action: #selector(resetTerminal(_:)), keyEquivalent: "")
-            item.setImageIfDesired(systemSymbolName: "arrow.trianglehead.2.clockwise")
-            item = menu.addItem(withTitle: "Terminal Read-only", action: #selector(toggleReadonly(_:)), keyEquivalent: "")
-            item.setImageIfDesired(systemSymbolName: "eye.fill")
-            item.state = readonly ? .on : .off
-            menu.addItem(.separator())
-            item = menu.addItem(withTitle: "Change Tab Title...", action: #selector(BaseTerminalController.changeTabTitle(_:)), keyEquivalent: "")
-            item.setImageIfDesired(systemSymbolName: "pencil.line")
-            item = menu.addItem(withTitle: "Change Terminal Title...", action: #selector(changeTitle(_:)), keyEquivalent: "")
-
-            return menu
-        }
-
-        // MARK: Menu Handlers
-
-        private func performMenuCommand(_ command: TerminalRuntime.Surface.Command) {
-            guard let surface = surfaceModel else { return }
-            if !surface.perform(command) {
-                AppDelegate.logger.warning("action failed action=\(String(describing: command), privacy: .public)")
-            }
-        }
-
-        @IBAction func copy(_ sender: Any?) {
-            performMenuCommand(.copy)
-        }
-
-        @IBAction func paste(_ sender: Any?) {
-            performMenuCommand(.paste)
-        }
-
-        @IBAction func pasteAsPlainText(_ sender: Any?) {
-            performMenuCommand(.paste)
-        }
-
-        @IBAction func pasteSelection(_ sender: Any?) {
-            performMenuCommand(.pasteSelection)
+            contextMenu(for: event)
         }
 
         @IBAction override func selectAll(_ sender: Any?) {
             performMenuCommand(.selectAll)
-        }
-
-        @IBAction func find(_ sender: Any?) {
-            performMenuCommand(.startSearch)
-        }
-
-        @IBAction func selectionForFind(_ sender: Any?) {
-            performMenuCommand(.searchSelection)
-        }
-
-        @IBAction func scrollToSelection(_ sender: Any?) {
-            performMenuCommand(.scrollToSelection)
-        }
-
-        @IBAction func findNext(_ sender: Any?) {
-            _ = self.navigateSearchToNext()
-        }
-
-        @IBAction func findPrevious(_ sender: Any?) {
-            _ = navigateSearchToPrevious()
-        }
-
-        @IBAction func findHide(_ sender: Any?) {
-            surfaceModel?.endSearch()
-        }
-
-        @IBAction func toggleReadonly(_ sender: Any?) {
-            performMenuCommand(.toggleReadonly)
-        }
-
-        func split(_ direction: SplitTree<TerminalRuntime.SurfaceView>.NewDirection) {
-            guard let owner = windowRegistry.owner(of: self), let config = surfaceModel?.splitConfiguration else { return }
-            owner.newSplit(at: self, direction: direction, baseConfig: config)
-        }
-
-        @IBAction func splitRight(_ sender: Any) {
-            split(.right)
-        }
-
-        @IBAction func splitLeft(_ sender: Any) {
-            split(.left)
-        }
-
-        @IBAction func splitDown(_ sender: Any) {
-            split(.down)
-        }
-
-        @IBAction func splitUp(_ sender: Any) {
-            split(.up)
-        }
-
-        @objc func resetTerminal(_ sender: Any) {
-            performMenuCommand(.reset)
-        }
-
-        @IBAction func changeTitle(_ sender: Any) {
-            promptTitle()
         }
 
         struct DerivedConfig {
@@ -1502,37 +1306,6 @@ extension TerminalRuntime.SurfaceView: NSServicesMenuRequestor {
         surfaceModel?.sendText(str)
 
         return true
-    }
-}
-
-// MARK: NSMenuItemValidation
-
-extension TerminalRuntime.SurfaceView: NSMenuItemValidation {
-    func validateMenuItem(_ item: NSMenuItem) -> Bool {
-        switch item.action {
-        case #selector(pasteSelection):
-            let pb = NSPasteboard.misttySelection
-            guard let str = pb.getOpinionatedStringContents() else { return false }
-            return !str.isEmpty
-
-        case #selector(findHide):
-            return searchState != nil
-
-        case #selector(toggleReadonly):
-            item.state = readonly ? .on : .off
-            return true
-
-        case #selector(copy(_:)):
-            // We only enable copy menu item when there're actual selected text
-            if let text = self.accessibilitySelectedText(), text.count > 0 {
-                return true
-            } else {
-                return false
-            }
-
-        default:
-            return true
-        }
     }
 }
 

@@ -1,16 +1,17 @@
 import Darwin
 
-/// The native worker and its producers exchange opaque, move-only messages.
-/// The consumer handles or disposes each accepted payload exactly once.
-nonisolated final class SessionMailbox: @unchecked Sendable {
+nonisolated enum MailboxLimits {
     static let capacity = 64
     static let batchSize = 32
     static let byteBudget = 256 * 1024
-    private var costs = [UInt](repeating: 0, count: capacity)
-    // Each queue has a single consumer that borrows this batch until synchronous delivery returns.
-    var delivery: UnsafeMutableRawPointer { storage.advanced(by: Self.capacity * stride) }
-    let stride: Int
-    private let storage: UnsafeMutableRawPointer
+}
+
+/// Multiple producers enqueue values under the mutex. A single consumer
+/// moves them to its own buffer before running callbacks or releasing owners.
+nonisolated final class SessionMailbox<Message>: @unchecked Sendable {
+    private var costs = [UInt](repeating: 0, count: MailboxLimits.capacity)
+    private let storage: UnsafeMutablePointer<Message>
+    private var delivery: UnsafeMutablePointer<Message> { storage + MailboxLimits.capacity }
     private let mutex: UnsafeMutablePointer<pthread_mutex_t>
     private let space: UnsafeMutablePointer<pthread_cond_t>
     private var head = 0
@@ -18,8 +19,9 @@ nonisolated final class SessionMailbox: @unchecked Sendable {
     private var waiters = 0
     private var closed = false
 
-    init?(stride: Int) {
-        let slots = Self.capacity + Self.batchSize
+    init?() {
+        let stride = MemoryLayout<Message>.stride
+        let slots = MailboxLimits.capacity + MailboxLimits.batchSize
         guard stride > 0, stride <= Int.max / slots, let bytes = malloc(stride * slots) else { return nil }
         let mutex = UnsafeMutablePointer<pthread_mutex_t>.allocate(capacity: 1)
         let space = UnsafeMutablePointer<pthread_cond_t>.allocate(capacity: 1)
@@ -33,11 +35,10 @@ nonisolated final class SessionMailbox: @unchecked Sendable {
         }
         self.mutex = mutex
         self.space = space
-        self.stride = stride
-        storage = bytes
+        storage = bytes.bindMemory(to: Message.self, capacity: slots)
     }
 
-    func push(_ message: UnsafeRawPointer, cost: UInt = 0, wait: Bool) -> Bool {
+    func push(_ message: Message, cost: UInt = 0, wait: Bool) -> Bool {
         pushCount(message, cost: cost, timeout: wait ? .max : 0, cancellation: nil) > 0
     }
 
@@ -48,12 +49,12 @@ nonisolated final class SessionMailbox: @unchecked Sendable {
         pthread_mutex_unlock(mutex)
     }
 
-    func pushCount(_ message: UnsafeRawPointer, cost: UInt, timeout: UInt64,
+    func pushCount(_ message: Message, cost: UInt, timeout: UInt64,
                    cancellation: UnsafePointer<Bool>?) -> Int {
         let start = timeout > 0 && timeout < .max ? clock_gettime_nsec_np(CLOCK_UPTIME_RAW) : 0
         pthread_mutex_lock(mutex)
         defer { pthread_mutex_unlock(mutex) }
-        while count == Self.capacity && !closed && cancellation?.pointee != true {
+        while count == MailboxLimits.capacity && !closed && cancellation?.pointee != true {
             guard timeout > 0 else { return 0 }
             waiters += 1
             defer { waiters -= 1 }
@@ -68,30 +69,36 @@ nonisolated final class SessionMailbox: @unchecked Sendable {
             }
         }
         guard !closed && cancellation?.pointee != true else { return 0 }
-        let tail = (head + count) % Self.capacity
+        let tail = (head + count) % MailboxLimits.capacity
         costs[tail] = cost
-        memcpy(storage.advanced(by: tail * stride), message, stride)
+        (storage + tail).initialize(to: message)
         count += 1
         return count
     }
 
     /// Move a bounded FIFO prefix in at most two copies. The first message that
     /// reaches the byte budget is accepted whole; its successors stay queued.
-    func take(into target: UnsafeMutableRawPointer, limit: Int) -> Int {
+    func withBatch<Result>(limit: Int = MailboxLimits.batchSize, _ consume: (UnsafeBufferPointer<Message>) throws -> Result) rethrows -> Result {
+        let moved = take(limit: limit)
+        defer { delivery.deinitialize(count: moved) }
+        return try consume(.init(start: delivery, count: moved))
+    }
+
+    private func take(limit: Int) -> Int {
         pthread_mutex_lock(mutex)
         defer { pthread_mutex_unlock(mutex) }
-        let maximum = min(count, limit, Self.batchSize)
-        var remaining = UInt(Self.byteBudget)
+        let maximum = min(count, limit, MailboxLimits.batchSize)
+        var remaining = UInt(MailboxLimits.byteBudget)
         var moved = 0
         while moved < maximum && remaining > 0 {
-            remaining -= min(remaining, costs[(head + moved) % Self.capacity])
+            remaining -= min(remaining, costs[(head + moved) % MailboxLimits.capacity])
             moved += 1
         }
         guard moved > 0 else { return 0 }
-        let first = min(moved, Self.capacity - head)
-        memcpy(target, storage.advanced(by: head * stride), first * stride)
-        if first < moved { memcpy(target.advanced(by: first * stride), storage, (moved - first) * stride) }
-        head = (head + moved) % Self.capacity
+        let first = min(moved, MailboxLimits.capacity - head)
+        delivery.moveInitialize(from: storage + head, count: first)
+        if first < moved { (delivery + first).moveInitialize(from: storage, count: moved - first) }
+        head = (head + moved) % MailboxLimits.capacity
         count -= moved
         if waiters > 0 {
             if waiters > 1 && moved >= waiters {
@@ -133,6 +140,9 @@ nonisolated final class SessionMailbox: @unchecked Sendable {
         pthread_mutex_destroy(mutex)
         space.deallocate()
         mutex.deallocate()
+        let first = min(count, MailboxLimits.capacity - head)
+        (storage + head).deinitialize(count: first)
+        storage.deinitialize(count: count - first)
         free(storage)
     }
 }

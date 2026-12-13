@@ -18,16 +18,16 @@ nonisolated enum ConfigurationSchema {
         return nil
     }
 
-    static func assign(_ input: ConfigFieldInput, value: Bytes?, config: UnsafeMutableRawPointer, context: UnsafeMutableRawPointer) -> Int32 {
+    static func assign(_ input: ConfigFieldInput, value: Bytes?, config: OptionGeneration) -> Int32 {
         if input.kind == ConfigFieldKind.text {
             guard let value else { return 2 }
-            let destination = (config + input.offset).assumingMemoryBound(to: LaunchArg.self)
+            let destination = (config.bytes + input.offset).assumingMemoryBound(to: LaunchArg.self)
             if value.isEmpty {
                 destination.pointee = input.default_text
                 return 0
             }
-            let write = context.assumingMemoryBound(to: OptionWrite.self)
-            guard let copy = write.pointee.allocate_text(context, value.count + 1) else { return 7 }
+            guard let bytes = config.arena.allocate(value.count + 1, alignment: 1) else { return 7 }
+            let copy = bytes.bindMemory(to: UInt8.self, capacity: value.count + 1)
             copy.initialize(from: value.baseAddress!, count: value.count)
             copy[value.count] = 0
             destination.pointee = .init(bytes: UnsafePointer(copy), count: value.count)
@@ -40,13 +40,13 @@ nonisolated enum ConfigurationSchema {
                 word &= UInt64.max >> (64 - Int(input.width))
             }
             withUnsafeBytes(of: &word) {
-                config.advanced(by: input.offset).copyMemory(from: $0.baseAddress!, byteCount: Int(input.scalar_bytes))
+                config.bytes.advanced(by: input.offset).copyMemory(from: $0.baseAddress!, byteCount: Int(input.scalar_bytes))
             }
             return 0
         }
         if let value, value.isEmpty { return store(reset: true) }
         if input.kind == ConfigFieldKind.blur {
-            let slot = config.advanced(by: input.offset).assumingMemoryBound(to: Int16.self)
+            let slot = config.bytes.advanced(by: input.offset).assumingMemoryBound(to: Int16.self)
             if let blur = WindowBackgroundBlur.parse(value) { slot.pointee = blur.rawValue; return 0 }
             slot.pointee = max(0, slot.pointee)
             return 3
@@ -184,12 +184,8 @@ nonisolated enum ConfigurationSchema {
         return negative ? 0 &- number : number
     }
 
-    private static func appendFontAxis(_ bytes: Bytes, into slot: UnsafeMutablePointer<ConfigAxes>) -> Int32 {
-        if bytes.isEmpty {
-            free(slot.pointee.axes)
-            slot.pointee = .init()
-            return 0
-        }
+    private static func appendFontAxis(_ bytes: Bytes, into axes: inout [RasterFontAxis]) -> Int32 {
+        if bytes.isEmpty { axes.removeAll(); return 0 }
         guard let equal = bytes.firstIndex(of: 61) else { return 3 }
         func trimmed(_ field: Slice<Bytes>) -> Bytes {
             var value = field
@@ -199,17 +195,8 @@ nonisolated enum ConfigurationSchema {
         }
         let tag = trimmed(bytes[..<equal])
         guard tag.count == 4, let number = floatText(trimmed(bytes[(equal + 1)...])), let value = Double(number) else { return 3 }
-        if slot.pointee.count == slot.pointee.capacity {
-            let stride = MemoryLayout<RasterFontAxis>.stride
-            guard slot.pointee.capacity <= Int.max / stride / 2 else { return 7 }
-            let capacity = max(4, 2 * slot.pointee.capacity)
-            guard let raw = realloc(slot.pointee.axes, capacity * stride) else { return 7 }
-            slot.pointee.axes = raw.bindMemory(to: RasterFontAxis.self, capacity: capacity)
-            slot.pointee.capacity = capacity
-        }
         let id = tag.reduce(UInt32(0)) { ($0 << 8) | UInt32($1) }
-        slot.pointee.axes[slot.pointee.count] = .init(id: id, value: value.isNaN ? .nan : value)
-        slot.pointee.count += 1
+        axes.append(.init(id: id, value: value.isNaN ? .nan : value))
         return 0
     }
 
@@ -240,7 +227,7 @@ nonisolated enum ConfigurationSchema {
 
 nonisolated extension ConfigurationSchema {
     static func assign(key: Bytes, value: Bytes?, fields: UnsafeBufferPointer<ConfigField>,
-                       palette: UnsafePointer<ConfigPaletteTarget>?, config: UnsafeMutableRawPointer, context: UnsafeMutableRawPointer) -> Int32 {
+                       palette: UnsafePointer<ConfigPaletteTarget>?, config: OptionGeneration) -> Int32 {
         if let palette, key.elementsEqual("palette".utf8) {
             guard let value else { return 2 }
             let target = palette.pointee
@@ -256,58 +243,57 @@ nonisolated extension ConfigurationSchema {
             }
             return 0
         }
-        guard let input = field(key, in: fields)?.input else { return 1 }
+        guard let descriptor = field(key, in: fields) else { return 1 }
+        let input = descriptor.input
         if input.kind == ConfigFieldKind.bindings {
             guard let value else { return 2 }
-            let slot = (config + input.offset).assumingMemoryBound(to: NativeBindingSet.Handle.self)
-            return NativeBindingSet.configure(value, slot: slot)
+            return NativeBindingSet.configure(value, in: config)
         }
         if input.kind == ConfigFieldKind.link {
             guard let value, value.isEmpty else { return 13 }
-            (config + input.offset).storeBytes(of: false, as: Bool.self)
+            (config.bytes + input.offset).storeBytes(of: false, as: Bool.self)
             return 0
         }
         if input.kind == ConfigFieldKind.directory || input.kind == ConfigFieldKind.theme {
             guard let value else { return 2 }
-            let field = config + input.offset
+            let field = config.bytes + input.offset
             if input.kind == ConfigFieldKind.directory { return field.assumingMemoryBound(to: ConfigDirectory.self).pointee.assign(value) }
             return field.assumingMemoryBound(to: ConfigTheme.self).pointee.assign(value)
         }
         if input.kind == ConfigFieldKind.keyRemaps {
-            let slot = (config + input.offset).assumingMemoryBound(to: ConfigKeyRemaps.self)
+            let slot = (config.bytes + input.offset).assumingMemoryBound(to: ConfigKeyRemaps.self)
             guard let value, !value.isEmpty else { slot.pointee = .init(); return 0 }
             return slot.pointee.assign(value) == 0 ? 0 : 3
         }
         if input.kind == ConfigFieldKind.sources {
             guard let value else { return 2 }
-            return ConfigurationInitialInputs.assign(value, into: (config + input.offset).assumingMemoryBound(to: ConfigSourcesField.self))
+            return config.inputs.assign(value)
         }
         if input.kind == ConfigFieldKind.boundaries {
             guard let value else { return 2 }
-            return (config + input.offset).assumingMemoryBound(to: ConfigBoundaries.self).pointee.assign(value)
+            return config.boundaries.assign(value)
         }
         if input.kind == ConfigFieldKind.env {
             guard let value else { return 2 }
-            return ConfigurationEnvironment.assign(value, into: (config + input.offset).assumingMemoryBound(to: UnsafeMutableRawPointer?.self))
+            return config.environment.assign(value)
         }
         if input.kind == ConfigFieldKind.fontMap || input.kind == ConfigFieldKind.clipboardMap {
             guard let value else { return 2 }
-            return CodepointMapping.assign(value, clipboard: input.kind == ConfigFieldKind.clipboardMap,
-                                           into: (config + input.offset).assumingMemoryBound(to: ConfigMappings.self))
+            if input.kind == .clipboardMap { return CodepointMapping.assign(value, clipboard: true, into: &config.clipboardMappings) }
+            return CodepointMapping.assign(value, clipboard: false, into: &config.fontMappings)
         }
         if input.kind == ConfigFieldKind.path || input.kind == ConfigFieldKind.paths {
             guard let value else { return 2 }
-            let slot = config.advanced(by: input.offset).assumingMemoryBound(to: ConfigPaths.self)
-            ConfigurationPathList.set(value, multiple: input.kind == ConfigFieldKind.paths, into: slot)
+            ConfigurationPathList.set(value, multiple: input.kind == .paths, into: &config.paths[descriptor.order])
             return 0
         }
         if input.kind == ConfigFieldKind.fontAxes {
             guard let value else { return 2 }
-            return appendFontAxis(value, into: config.advanced(by: input.offset).assumingMemoryBound(to: ConfigAxes.self))
+            return appendFontAxis(value, into: &config.fontAxes[descriptor.order, default: []])
         }
         if input.kind == ConfigFieldKind.quickSize {
             guard let value else { return 2 }
-            let slot = config.advanced(by: input.offset).assumingMemoryBound(to: ConfigQuickTerminalSize.self)
+            let slot = config.bytes.advanced(by: input.offset).assumingMemoryBound(to: ConfigQuickTerminalSize.self)
             if value.isEmpty { slot.pointee = .init(); return 0 }
             switch configParseQuickTerminalSize(value.baseAddress!, value.count, slot) {
             case 0: return 0
@@ -319,28 +305,29 @@ nonisolated extension ConfigurationSchema {
         }
         if input.kind == ConfigFieldKind.command {
             guard let value else { return 2 }
-            return (config + input.offset).assumingMemoryBound(to: LaunchCommand.self).pointee.assign(value)
+            return (config.bytes + input.offset).assumingMemoryBound(to: LaunchCommand.self).pointee.assign(value)
         }
         if input.kind == ConfigFieldKind.scrollMultiplier {
             guard let value else { return 2 }
-            let slot = (config + input.offset).assumingMemoryBound(to: ScrollMultiplier.self)
+            let slot = (config.bytes + input.offset).assumingMemoryBound(to: ScrollMultiplier.self)
             if value.isEmpty { slot.pointee = .init(precision: 1, discrete: 3); return 0 }
             return slot.pointee.assign(value)
         }
         if input.kind == ConfigFieldKind.fontMetric {
             guard let value else { return 2 }
             guard let adjustment = fontMetric(value) else { return 4 }
-            config.advanced(by: input.offset).assumingMemoryBound(to: ConfigMetric.self).pointee = adjustment
+            config.bytes.advanced(by: input.offset).assumingMemoryBound(to: ConfigMetric.self).pointee = adjustment
             return 0
         }
         if input.kind == ConfigFieldKind.strings {
             guard let value else { return 2 }
-            let slot = config.advanced(by: input.offset).assumingMemoryBound(to: ConfigStrings.self)
-            setConfigurationString(slot, value.baseAddress!, value.count)
-            if value.isEmpty { slot.pointee.overwrite_next = false }
+            let replace = config.replaceFamilies.remove(descriptor.order) != nil
+            if value.isEmpty { config.strings[descriptor.order] = nil } else {
+                config.strings[descriptor.order, default: .init()].append(value, replacing: replace)
+            }
             return 0
         }
-        return assign(input, value: value, config: config, context: context)
+        return assign(input, value: value, config: config)
     }
 }
 

@@ -581,7 +581,7 @@ float smooth_cursor_coverage(float2 p, constant Uniforms& u) {
     float tail_distance = length(normalized - start - segment * t) - mix(start_radius, end_radius, t);
     float tail_aa = max(0.5 * fwidth(tail_distance), 0.0001);
     float tail_coverage = 1 - smoothstep(-tail_aa, tail_aa, tail_distance);
-    coverage = max(coverage, tail_coverage * u.smooth_trail[i].w);
+    coverage = max(coverage, tail_coverage);
     start = end;
     start_radius = end_radius;
   }
@@ -765,10 +765,12 @@ fragment float4 cell_text_fragment(
   texture2d<float> textureColor [[texture(1)]],
   constant Uniforms& uniforms [[buffer(1)]]
 ) {
+  const bool smooth_block = uniforms.scroll_mode != 1 && uniforms.smooth_effect > 0 && uniforms.smooth_block != 0;
+  const float coverage = smooth_block ? smooth_cursor_coverage(in.position.xy - uniforms.target_origin, uniforms) : 0;
   if (uniforms.scroll_mode == 2 && !in.cursor_glyph) {
     if (!scroll_contains(in.position.xy - uniforms.target_origin, in.scroll_clip)) discard_fragment();
     if (uniforms.smooth_effect > 0) {
-      if (uniforms.smooth_block == 0 || smooth_cursor_coverage(in.position.xy - uniforms.target_origin, uniforms) == 0)
+      if (coverage == 0)
         discard_fragment();
     } else if (!in.cursor_cell) discard_fragment();
   }
@@ -783,8 +785,7 @@ fragment float4 cell_text_fragment(
     case ATLAS_GRAYSCALE: {
       // Our input color is always linear.
       float4 color = in.color;
-      if (uniforms.scroll_mode != 1 && uniforms.smooth_effect > 0 && uniforms.smooth_block != 0) {
-        float coverage = smooth_cursor_coverage(in.position.xy - uniforms.target_origin, uniforms);
+      if (smooth_block) {
         float4 cursor_text = load_color(uniforms.cursor_color, uniforms.use_display_p3, true);
         color = mix(color, cursor_text, coverage * uniforms.smooth_block);
       }

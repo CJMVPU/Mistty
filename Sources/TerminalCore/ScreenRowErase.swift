@@ -233,7 +233,7 @@ nonisolated extension ClearHistory {
         let success = scrollClear()
         // Growth may have made progress before a later page allocation failed.
         if active.pin.node != previous {
-            active.cursor.pointee.page_pin.pointee.garbage = false
+            active.cursor.pointee.page_pin.pointee.coordinates.garbage = false
             active.restoreReferences()
         }
         active.reload(tail: grid.pointer(to: \.pages.last)!, visibleRows: grid.pointee.rows)

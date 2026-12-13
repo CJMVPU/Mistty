@@ -176,7 +176,6 @@ enum SearchRegression {
         let history = screen.scroll.history
         let storage = history.storage
         var compression = HistoryCompression(pools: storage.pools,
-            allocator: screen.page_allocator.assumingMemoryBound(to: HistoryBlockAllocator.self).pointee,
             layout: storage.layout, simulate_reclaim: !storage.advise, allow_discard: nil)
         _ = scanColdHistory(history.grid, using: &compression, dimensions: screen.scroll.access.pointee.dimensions, mode: 2)
         func cold() -> Int {
@@ -191,7 +190,11 @@ enum SearchRegression {
         try check(before == cold() && second < first, "Search must preserve and reuse cold pages")
         try check(search.navigate(-1, grid: grid) && search.selected == lines - 2, "Navigate into history")
         try check(search.paint().selected.last?.last == true, "Publish offscreen selection")
+        let stale = try index("key")
+        stale.refresh(grid)
+        defer { stale.close(grid) }
         replay.feed(Data("\u{1b}[3J\u{1b}[2J".utf8))
+        try check(stale.capture(grid) == nil, "Cleared history invalidates pending page addresses")
         try scan(search, grid, expected: 0)
         try check(search.selected == nil && search.paint().matches.isEmpty, "History was erased")
     }

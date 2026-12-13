@@ -16,7 +16,6 @@ nonisolated public struct SessionIOOperation: RawRepresentable, Hashable, Sendab
     static let linefeedMode = Self(10)
     static let focused = Self(11)
     static let writeSmall = Self(12)
-    static let writeStable = Self(13)
     static let writeAlloc = Self(14)
 }
 
@@ -30,22 +29,12 @@ nonisolated public struct SurfaceContext: RawRepresentable, Hashable, Sendable {
     static let split = Self(2)
 }
 
-nonisolated public struct IOContext {
-    var userdata: UnsafeMutableRawPointer! = nil
-    var vtable: UnsafeRawPointer! = nil
-}
-
 nonisolated public struct SurfaceInput {
     var pointer: UnsafeMutablePointer<FramePointer>! = nil
-    var preedit: UnsafeMutablePointer<UnsafeMutableRawPointer?>! = nil
+    var preedit: UnsafeMutablePointer<TerminalPreedit?>! = nil
     var word_chars: UnsafePointer<UInt32>! = nil
     var word_count: Int = 0
     var baseline: UInt32 = 0
-}
-
-nonisolated public struct OwnedIOBuffer {
-    var bytes: UnsafeMutablePointer<UInt8>! = nil
-    var count: Int = 0
 }
 
 nonisolated public struct PanePadding {
@@ -59,55 +48,6 @@ nonisolated public struct PaneGeometry {
     var screen: SessionCellSize = .init()
     var cell: SessionCellSize = .init()
     var padding: PanePadding = .init()
-}
-
-nonisolated public struct SessionIOCommandPayload {
-    private enum Value {
-        case empty
-        case small(InlineArray<38, UInt8>)
-        case buffer(OwnedIOBuffer)
-        case configuration(UnsafeMutableRawPointer?)
-        case offset(Int)
-        case size(PaneGeometry)
-    }
-    private var value: Value = .empty
-    init() {}
-
-    init(small: InlineArray<38, UInt8>) { value = .small(small) }
-    var small: InlineArray<38, UInt8> {
-        get { if case let .small(item) = value { return item }; return .init(repeating: 0) }
-        set { value = .small(newValue) }
-    }
-
-    init(buffer: OwnedIOBuffer) { value = .buffer(buffer) }
-    var buffer: OwnedIOBuffer {
-        get { if case let .buffer(item) = value { return item }; return .init() }
-        set { value = .buffer(newValue) }
-    }
-
-    init(configuration: UnsafeMutableRawPointer?) { value = .configuration(configuration) }
-    var configuration: UnsafeMutableRawPointer! {
-        get { if case let .configuration(item) = value { return item }; return nil }
-        set { value = .configuration(newValue) }
-    }
-
-    init(offset: Int) { value = .offset(offset) }
-    var offset: Int {
-        get { if case let .offset(item) = value { return item }; return 0 }
-        set { value = .offset(newValue) }
-    }
-
-    init(size: PaneGeometry) { value = .size(size) }
-    var size: PaneGeometry {
-        get { if case let .size(item) = value { return item }; return .init() }
-        set { value = .size(newValue) }
-    }
-}
-
-nonisolated public struct SessionIOCommand {
-    var kind: SessionIOOperation = .init()
-    var flags: UInt8 = 0
-    var payload: SessionIOCommandPayload = .init()
 }
 
 nonisolated public struct SurfaceTextView {
@@ -202,43 +142,26 @@ nonisolated public struct SessionDefaults {
     var grid: SessionGridDefaults = .init()
     var term: LaunchArg = .init()
     var trace_directory: LaunchArg = .init()
-    var enquiry: LaunchArg = .init()
+    var enquiry = [UInt8]()
     var clipboard_write_limit: Int = 0
     var color_depth: UInt8 = 0
     var scroll_on_output: Bool = false
-    var environment: UnsafePointer<LaunchVariable>! = nil
-    var environment_count: Int = 0
+    var environment = [LaunchVariable]()
     var shell_integration: Int32 = 0
     var shell_features: UInt8 = 0
     var cursor_blink: Bool = false
-    var inputs: UnsafePointer<ConfigInput>! = nil
-    var input_count: Int = 0
+    var inputs = [ConfigInput]()
     var directory: UnsafePointer<UInt8>! = nil
     var directory_len: Int = 0
     var wait_after_command: Bool = false
     var policy: SessionPolicy = .init()
 }
 
-nonisolated public struct RuntimeConfig {
-    var mailbox: UnsafeMutableRawPointer! = nil
-    var fonts: FontRegistry = .init()
-}
-
 nonisolated public struct SessionIO {
     var grid: UnsafeMutablePointer<NativeTerminalGrid>! = nil
-    var lock: UnsafeMutableRawPointer! = nil
     var geometry: PaneGeometry = .init()
     var revision: UInt64 = 0
     var input: SurfaceInput = .init()
-}
-
-nonisolated public struct SessionHost {
-    var app: UnsafeMutablePointer<RuntimeConfig>! = nil
-    var userdata: UnsafeMutableRawPointer! = nil
-    var pane_font: FontGridRef = .init()
-    var io: UnsafeMutablePointer<SessionIO>! = nil
-    var status: UnsafeMutablePointer<SessionStatus>! = nil
-    var mailbox_cancel: Bool = false
 }
 
 nonisolated public struct PanePlayback {

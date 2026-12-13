@@ -44,6 +44,8 @@ osascript -e 'tell application "/Applications/Mistty.app" to get {name, count of
 
 默认字体为 LXGW WenKai Mono Medium，字号 16 pt。窗口默认 157 列、43 行，平滑光标和平滑滚动默认开启。
 
+终端光标只保留平滑移动和拖尾效果。可在设置中搜索 `cursor-effect` 关闭动画，平滑滚动由 `smooth-scroll` 单独控制。开启系统“减少动态效果”也会停用光标动画。
+
 在 `Settings…` 中可以搜索字体和主题、预览颜色、逐行编辑快捷键与环境变量。复杂语法可在 `Advanced` 中编辑。非法值会阻止保存，保存失败时会保留草稿。点击 `Save` 后重启应用生效，`Restore Defaults` 可恢复默认值。
 
 设置界面使用内置字体和英文控件。普通窗口尺寸由启动设置决定，屏幕空间不足时会自动收缩。分屏可以调整，外层窗口不支持手动缩放、最大化或全屏。普通终端和快速终端均关闭系统外侧阴影，以避免台前调度恢复时出现透明暗框。

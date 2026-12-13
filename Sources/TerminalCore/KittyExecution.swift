@@ -262,8 +262,8 @@ nonisolated extension KittyExecution {
     private func display(_ command: KittyDisplay) {
         let cursor = screen.scroll.cursor.pointee
         let region = geometry.scrolling_region
-        let state = KittyDisplayState(page_pin: UnsafeRawPointer(cursor.page_pin!).assumingMemoryBound(to: TrackedPinSlot.self),
-            pin_context: UnsafeMutableRawPointer(mutating: screen.page_allocator), cell: cell,
+        let state = KittyDisplayState(page_pin: UnsafePointer(cursor.page_pin!),
+            cell: cell,
             screen: .init(cols: UInt32(geometry.cols), rows: UInt32(geometry.rows)),
             margins: .init(top: UInt32(region.top), bottom: UInt32(region.bottom), left: UInt32(region.left), right: UInt32(region.right)),
             cursor: .init(x: UInt32(cursor.x), y: UInt32(cursor.y)))

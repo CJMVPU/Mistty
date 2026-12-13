@@ -1,3 +1,11 @@
+nonisolated struct SessionHost {
+    var mailbox: AppEventMailbox?
+    var font: RenderFontGrid?
+    var io: UnsafeMutablePointer<SessionIO>!
+    var status: UnsafeMutablePointer<SessionStatus>!
+    var mailbox_cancel = false
+}
+
 import Foundation
 
 extension TerminalRuntime {
@@ -111,10 +119,7 @@ extension TerminalRuntime {
             self.workers = nil
             self.storage = nil
             defer {
-                if let key = host.pointee.pane_font.key {
-                    fontRegistry?.release(key)
-                    host.pointee.pane_font = .init()
-                }
+                host.pointee.font = nil
                 fontRegistry = nil
                 fontPlan = nil
                 status.pointee.policy = .init()
@@ -131,7 +136,7 @@ extension TerminalRuntime {
             }
             guard host.pointee.io != nil else { return }
             presentation.reader.withLock { $0 = nil }
-            cancelAppEvents(host.pointee.app.pointee.mailbox, &host.pointee.mailbox_cancel)
+            host.pointee.mailbox?.cancel(&host.pointee.mailbox_cancel)
             // A PTY resize can be waiting for space after the render consumer stops.
             storage?.renderMailbox.close()
             search?.stop()
@@ -193,11 +198,10 @@ extension TerminalRuntime {
             }
         }
 
-        func open(app: TerminalRuntime.App, runtime: UnsafeMutablePointer<RuntimeConfig>,
-                  source: UnsafeMutableRawPointer, font: (plan: FontGridPlan, size: Float), launch: inout SessionLaunch,
+        func open(app: TerminalRuntime.App, mailbox: AppEventMailbox,
+                  style: PaneStyleUpdate, font: (plan: FontGridPlan, size: Float), launch: inout SessionLaunch,
                   traceDirectory: LaunchArg) -> TerminalRuntime.Surface? {
-            host.pointee.app = runtime
-            host.pointee.userdata = Unmanaged.passUnretained(self).toOpaque()
+            host.pointee.mailbox = mailbox
             host.pointee.status = status
             guard let workers else { return nil }
             waitAfterCommand = launch.waitAfterCommand
@@ -209,7 +213,7 @@ extension TerminalRuntime {
                 return nil
             }
             fontRegistry = app.fontRegistry
-            host.pointee.pane_font = lease
+            host.pointee.font = lease
             status.pointee.layout.geometry.cell = lease.cell
             status.pointee.layout.layoutPadding()
             guard let storage = TerminalStorage(settings: launch.settings) else {
@@ -232,7 +236,7 @@ extension TerminalRuntime {
             app.onTerminalEngineForTesting?(self)
             #endif
             guard workers.io.prepareCommands(grid: storage.controls(renderer: workers.renderer, worker: workers.io, pty: pty)),
-                  let drawing = presentation.attachRenderer(host: host, channel: storage.channel, config: source, worker: workers.renderer, compression: launch.grid.scrollback_compression,
+                  let drawing = presentation.attachRenderer(host: host, channel: storage.channel, style: style, worker: workers.renderer, compression: launch.grid.scrollback_compression,
                                                              traceDirectory: traceDirectory) else {
                 closeResources()
                 return nil
@@ -247,7 +251,7 @@ extension TerminalRuntime {
             let size = winsize(ws_row: grid.rows, ws_col: grid.columns,
                                ws_xpixel: UInt16(clamping: UInt64(grid.columns) * UInt64(geometry.cell.width)),
                                ws_ypixel: UInt16(clamping: UInt64(grid.rows) * UInt64(geometry.cell.height)))
-            let events = SessionEvents(destination: Unmanaged<AppEventMailbox>.fromOpaque(runtime.pointee.mailbox).takeUnretainedValue(),
+            let events = SessionEvents(destination: mailbox,
                                        sessionID: status.pointee.session_id, cancellation: UnsafePointer(host.pointer(to: \.mailbox_cancel)!),
                                        clipboardGrants: clipboardGrants, wake: { [weak app] in app?.requestTick() })
             let output = storage.output(worker: workers.io, renderer: workers.renderer, events: events, trace: drawing.trace)
@@ -268,7 +272,7 @@ extension TerminalRuntime {
                 }
             }
             status.pointee.core_started = true
-            let surface = TerminalRuntime.Surface(cSurface: UnsafeMutableRawPointer(host), app: app, callbackContext: self)
+            let surface = TerminalRuntime.Surface(app: app, callbackContext: self)
             surface.publishMetrics(defaultWindowSize: layout.initialWindowSize)
             if let titleStorage, let title = String(data: titleStorage, encoding: .utf8) { view?.setTitle(title) }
             return surface

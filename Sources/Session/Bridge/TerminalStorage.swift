@@ -156,9 +156,9 @@ private nonisolated final class TerminalOutput: SessionOutput, @unchecked Sendab
     }
 
     func install(_ input: SessionInput, on writer: SessionWriter) {
-        writer.install(input, context: Unmanaged.passUnretained(worker).toOpaque()) { context, code in
+        writer.install(input) { [weak worker] code in
             TerminalRuntime.logger.warning("Configured input failed with errno \(code)")
-            Unmanaged<SessionWorker>.fromOpaque(context).takeUnretainedValue().publishFailure(.init(errorCode: "InputFailed"))
+            worker?.publishFailure(.init(errorCode: "InputFailed"))
         }
     }
 }
@@ -179,12 +179,12 @@ private nonisolated struct TerminalControls: SessionGridControls, @unchecked Sen
         renderer.notify()
     }
 
-    func apply(_ command: UnsafePointer<SessionIOCommand>) {
-        let kind = command.pointee.kind
+    func apply(_ command: SessionIOCommand) {
+        let kind = command.kind
         if kind == SessionIOOperation.clearScreen {
             var atPrompt = false
             channel.withOutput {
-                atPrompt = grid.clearScreen(history: command.pointee.flags != 0)
+                atPrompt = grid.clearScreen(history: command.flags != 0)
                 return true
             }
             if atPrompt {
@@ -198,7 +198,6 @@ private nonisolated struct TerminalControls: SessionGridControls, @unchecked Sen
             assertionFailure("Unexpected grid command")
             return
         }
-        let command = command.pointee
         channel.withOutput {
             let offset = command.payload.offset
             let navigation = grid.navigation

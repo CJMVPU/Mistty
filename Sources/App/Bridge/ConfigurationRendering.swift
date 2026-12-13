@@ -4,18 +4,16 @@ import Darwin
 /// Font feature bytes and paths are copied before the generation can close.
 nonisolated extension ConfigurationDisplay {
     func openTypeFeatures() throws -> [OpenTypeFeature] {
-        guard let owner = slot("font-feature", as: ConfigStrings.self).owner else { return [] }
-        let strings = ConfigurationStrings.borrow(owner)
+        guard let strings = config.strings[field("font-feature").order] else { return [] }
         var features: [OpenTypeFeature] = []
-        for index in 0..<strings.count {
-            try OpenTypeFeature.read(strings.bytes(at: index), into: &features)
+        for bytes in strings.items {
+            try bytes.withUnsafeBufferPointer { try OpenTypeFeature.read($0, into: &features) }
         }
         return features
     }
 
     func wallpaper() -> TerminalWallpaper.Style {
-        let owner = slot("background-image", as: ConfigPaths.self).owner
-        let first = owner.flatMap { ConfigurationPathList.borrow($0).entries.first }
+        let first = config.paths[field("background-image").order]?.entries.first
         return .init(path: first.flatMap { String(bytes: $0.bytes, encoding: .utf8) }, optional: first?.optional ?? false,
                      opacity: slot("background-image-opacity", as: Float.self),
                      position: slot("background-image-position", as: UInt8.self),
@@ -44,7 +42,6 @@ nonisolated extension ConfigurationDisplay {
         style.linear_correction = blending == 2
         style.compress = bits("scrollback-compression") != 0
         style.link_url = slot("link", as: Bool.self)
-        style.effect_mode = slot("cursor-effect-mode", as: UInt8.self)
         style.cursor_effect = bits("cursor-effect") != 0
         style.scroll_output = bits("scroll-to-bottom") & 2 != 0
         style.smooth_scroll = bits("smooth-scroll") != 0
@@ -70,5 +67,13 @@ nonisolated extension ConfigurationDisplay {
         defaults.cursor.opacity = min(1, max(0, slot("cursor-opacity", as: Double.self)))
         style.defaults = defaults
         return style
+    }
+}
+
+nonisolated extension PaneStyleUpdate {
+    convenience init?(_ source: OptionGeneration) {
+        let view = ConfigurationDisplay(config: source, fields: ConfigurationStorage.optionFields)
+        guard let features = try? view.openTypeFeatures() else { return nil }
+        self.init(compiled: view.renderOptions(), wallpaper: view.wallpaper(), features: features)
     }
 }

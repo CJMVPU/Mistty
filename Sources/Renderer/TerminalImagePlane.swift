@@ -1,3 +1,6 @@
+#if !MISTTY_REPLAY
+import Metal
+#endif
 /// A plane owns its placements and pixels. Only a live plane can own Metal textures.
 nonisolated final class TerminalImagePlane {
     private struct Geometry: Equatable {
@@ -49,11 +52,13 @@ nonisolated final class TerminalImagePlane {
         .init(start: placements.items, count: placements.count)
     }
 
-    func upload(device: UnsafeMutableRawPointer, resources: RenderImageResources) {
+    #if !MISTTY_REPLAY
+    func upload(device: any MTLDevice) {
         guard needsUpload else { return }
         uploadRevision &+= 1
-        needsUpload = !slots.upload(device: device, resources: resources)
+        needsUpload = !slots.upload(device: device)
     }
+    #endif
 
     func snapshot() -> TerminalImagePlane? {
         let result = TerminalImagePlane()

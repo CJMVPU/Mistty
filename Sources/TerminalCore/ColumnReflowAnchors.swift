@@ -26,7 +26,7 @@ nonisolated struct ReflowAnchorGrid {
     }
 
     private func position(of slot: PinSlot) -> PagePosition {
-        PagePosition(node: slot.pointee.node!.assumingMemoryBound(to: ScreenPageLinks.self),
+        PagePosition(node: slot.pointee.node,
                      y: slot.pointee.y, x: slot.pointee.x, garbage: slot.pointee.garbage)
     }
 
@@ -61,8 +61,8 @@ nonisolated struct ReflowAnchorGrid {
         guard !grid.pull_scrollback || grid.has_cursor else { return result }
         let top = active
         func track(_ position: PagePosition) -> PinSlot? {
-            let slot = TrackedPins.create(store, grid.allocator)
-            slot?.pointee.setPosition(position)
+            let slot = TrackedPins.create(store)
+            slot?.pointee.coordinates = position
             return slot
         }
         if !grid.pull_scrollback {

@@ -46,10 +46,6 @@ nonisolated final class BindingChildren {
 
     deinit { free(rows) }
 
-    static func borrow(_ pointer: UnsafeMutableRawPointer) -> BindingChildren {
-        Unmanaged<Self>.fromOpaque(pointer).takeUnretainedValue()
-    }
-
     func reserve(_ minimum: Int, stride: Int) -> Bool {
         if minimum <= capacity { return true }
         let next = max(4, minimum, capacity &* 2)
@@ -136,4 +132,4 @@ nonisolated final class BindingChildren {
     }
 }
 
-typealias BindingCodepointFold = @convention(c) (UInt32) -> UInt64
+typealias BindingCodepointFold = @Sendable (UInt32) -> UInt64

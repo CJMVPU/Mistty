@@ -140,8 +140,8 @@ nonisolated struct HistoryPageChain {
             let pins = edges.pins.pointee
             for index in 0..<pins.count {
                 let pin = pins.items![index]!
-                if pin.pointee.node == UnsafeMutableRawPointer(first) {
-                    pin.pointee.node = UnsafeMutableRawPointer(chain.pointee.first!)
+                if pin.pointee.node == first {
+                    pin.pointee.node = chain.pointee.first!
                     pin.pointee.x = 0
                     pin.pointee.y = 0
                     pin.pointee.garbage = UnsafeMutableRawPointer(pin) != UnsafeMutableRawPointer(state.viewport)
@@ -176,12 +176,11 @@ nonisolated struct HistoryPageChain {
     }
 
     func remove(_ node: Node, state: HistoryEdges, expired: Bool, reanchor: Node) {
-        let destination = UnsafeMutableRawPointer(reanchor)
         let pins = state.pins.pointee
         for index in 0..<pins.count {
             let pin = pins.items![index]!
-            guard pin.pointee.node == UnsafeMutableRawPointer(node) else { continue }
-            pin.pointee.node = destination
+            guard pin.pointee.node == node else { continue }
+            pin.pointee.node = reanchor
             pin.pointee.x = 0
             pin.pointee.y = 0
             if expired { pin.pointee.garbage = true }
@@ -272,6 +271,7 @@ nonisolated struct HistoryPageChain {
             var history = ScreenPageChain(first: chain.pointee.first, last: previous)
             previous.pointee.next = nil
             node.pointee.prev = nil
+            PageChain.changed(chain)
             chain.pointee.first = node
             release(&history)
         }
@@ -287,7 +287,6 @@ nonisolated struct HistoryPageChain {
 nonisolated struct HistoryGridClone {
     let grid: UnsafeMutablePointer<ScreenGridStorage>
     let source: HistoryClone
-    let allocator: UnsafeMutableRawPointer
 }
 
 nonisolated extension HistoryPageChain {
@@ -332,7 +331,7 @@ nonisolated extension HistoryPageChain {
             page.pointee.size.rows += UInt16(extra)
             state.grid.pointee.total_rows += extra
         }
-        state.grid.pointee.viewport_pin.pointee.node = UnsafeMutableRawPointer(state.grid.pointee.pages.first!)
+        state.grid.pointee.viewport_pin.pointee.node = state.grid.pointee.pages.first!
         state.grid.pointee.viewport_pin.pointee.x = 0
         state.grid.pointee.viewport_pin.pointee.y = 0
         state.grid.pointee.viewport_pin.pointee.garbage = false
@@ -346,18 +345,18 @@ nonisolated extension HistoryPageChain {
     }
 
     private func clonePins(_ state: HistoryGridClone, source: Node, target: Node, rows: Range<UInt16>) -> Bool {
-        guard let remap = state.source.remap else { return true }
+        guard let record = state.source.record else { return true }
         let pins = state.source.source.pointee.tracked_pins
         for index in 0..<pins.count {
             let original = pins.items![index]!
             let value = original.pointee
-            guard value.node == UnsafeMutableRawPointer(source), rows.contains(value.y) else { continue }
-            guard let slot = TrackedPins.create(&state.grid.pointee.tracked_pins, state.allocator) else { return false }
-            slot.pointee.node = UnsafeMutableRawPointer(target)
+            guard value.node == source, rows.contains(value.y) else { continue }
+            guard let slot = TrackedPins.create(&state.grid.pointee.tracked_pins) else { return false }
+            slot.pointee.node = target
             slot.pointee.y = value.y - rows.lowerBound
             slot.pointee.x = value.x
             slot.pointee.garbage = value.garbage
-            guard state.source.record(remap, original, slot) else { return false }
+            guard record(original, slot) else { return false }
         }
         return true
     }

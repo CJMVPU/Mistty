@@ -327,7 +327,7 @@
     "user": true,
     "help": "Force one or a range of Unicode codepoints to map to a specific named font.\nThis is useful if you want to support special symbols or if you want to use\nspecific glyphs that render better for your specific font.\n\nThe syntax is `codepoint=fontname` where `codepoint` is either a single\ncodepoint or a range. Codepoints must be specified as full Unicode\nhex values, such as `U+ABCD`. Codepoints ranges are specified as\n`U+ABCD-U+DEFG`. You can specify multiple ranges for the same font separated\nby commas, such as `U+ABCD-U+DEFG,U+1234-U+5678=fontname`. The font name is\nthe same value as you would use for `font-family`.\n\nThis configuration can be repeated multiple times to specify multiple\ncodepoint mappings.\n\nConfiguration file changes take effect after restarting Mistty.\nRuntime actions such as keyboard shortcuts do not reload the file.",
     "setting": {
-      "order": 163,
+      "order": 162,
       "group": 8,
       "title": "Fonts for Unicode character ranges",
       "guideTitle": "按字符范围指定字体",
@@ -348,7 +348,7 @@
     "user": true,
     "help": "Map specific Unicode codepoints to replacement values when copying text\nto clipboard.\n\nThis configuration allows you to replace specific Unicode characters with\nother characters or strings when copying terminal content to the clipboard.\nThis is useful for converting special terminal symbols to more compatible\ncharacters for pasting into other applications.\n\nThe syntax is similar to `font-codepoint-map`:\n- Single codepoint: `U+1234=U+ABCD` or `U+1234=replacement_text`\n- Codepoint range: `U+1234-U+5678=U+ABCD`\n\nExamples:\n- `clipboard-codepoint-map = U+2500=U+002D` (box drawing horizontal → hyphen)\n- `clipboard-codepoint-map = U+2502=U+007C` (box drawing vertical → pipe)\n- `clipboard-codepoint-map = U+03A3=SUM` (Greek sigma → \"SUM\")\n\nThis configuration can be repeated multiple times to specify multiple\nmappings. Later entries take priority over earlier ones for overlapping\nranges.\n\nNote: This only applies to text copying operations, not URL copying.",
     "setting": {
-      "order": 133,
+      "order": 132,
       "group": 5,
       "title": "Character replacements when copying",
       "guideTitle": "复制时字符映射",
@@ -735,7 +735,7 @@
     "user": true,
     "help": "The method to use for calculating the cell width of a grapheme cluster.\nThe default value is `unicode` which uses the Unicode standard to determine\ngrapheme width. This results in correct grapheme width but may result in\ncursor-desync issues with some programs (such as shells) that may use a\nlegacy method such as `wcswidth`.\n\nValid values are:\n\n* `legacy` - Use a legacy method to determine grapheme width, such as\n  wcswidth This maximizes compatibility with legacy programs but may result\n  in incorrect grapheme width for certain graphemes such as skin-tone\n  emoji, non-English characters, etc.\n\n  This is called \"legacy\" and not something more specific because the\n  behavior is undefined and we want to retain the ability to modify it.\n  For example, we may or may not use libc `wcswidth` now or in the future.\n\n* `unicode` - Use the Unicode standard to determine grapheme width.\n\nIf a running program explicitly enables terminal mode 2027, then `unicode`\nwidth will be forced regardless of this configuration. When mode 2027 is\nreset, this configuration will be used again.\n\nConfiguration file changes take effect after restarting Mistty.\nRuntime actions such as keyboard shortcuts do not reload the file.",
     "setting": {
-      "order": 164,
+      "order": 163,
       "group": 8,
       "title": "Grapheme width method",
       "guideTitle": "Unicode 字素宽度计算策略",
@@ -940,7 +940,7 @@
     "user": true,
     "help": "The foreground and background color for selection. If this is not set, then\nthe selection color is just the inverted window background and foreground\n(note: not to be confused with the cell bg/fg).\nSpecified as either hex (`#RRGGBB` or `RRGGBB`) or a named X11 color.\nSince version 1.2.0, this can also be set to `cell-foreground` to match\nthe cell foreground color, or `cell-background` to match the cell\nbackground color.",
     "setting": {
-      "order": 73,
+      "order": 72,
       "group": 2,
       "title": "Selection foreground",
       "guideTitle": "选中文字色",
@@ -961,7 +961,7 @@
     "user": true,
     "help": null,
     "setting": {
-      "order": 74,
+      "order": 73,
       "group": 2,
       "title": "Selection background",
       "guideTitle": "选区背景色",
@@ -982,7 +982,7 @@
     "user": true,
     "help": "Whether to clear selected text when typing. This defaults to `true`.\nThis is typical behavior for most terminal emulators as well as\ntext input fields. If you set this to `false`, then the selected text\nwill not be cleared when typing.\n\n\"Typing\" is specifically defined as any non-modifier (shift, control,\nalt, etc.) keypress that produces data to be sent to the application\nrunning within the terminal (e.g. the shell). Additionally, selection\nis cleared when any preedit or composition state is started (e.g.\nwhen typing languages such as Japanese).\n\nIf this is `false`, then the selection can still be manually\ncleared by clicking once or by pressing `escape`.\n\nAvailable since: 1.2.0",
     "setting": {
-      "order": 130,
+      "order": 129,
       "group": 5,
       "title": "Selection clear on typing",
       "guideTitle": "输入时清除选区",
@@ -1003,7 +1003,7 @@
     "user": true,
     "help": "Whether to clear selected text after copying. This defaults to `false`.\n\nWhen set to `true`, the selection will be automatically cleared after\nany copy operation that invokes the `copy_to_clipboard` keyboard binding.\nImportantly, this will not clear the selection if the copy operation\nwas invoked via `copy-on-select`.\n\nWhen set to `false`, the selection remains visible after copying, allowing\nto see what was copied and potentially perform additional operations\non the same selection.",
     "setting": {
-      "order": 131,
+      "order": 130,
       "group": 5,
       "title": "Selection clear on copy",
       "guideTitle": "复制后清除选区",
@@ -1024,7 +1024,7 @@
     "user": true,
     "help": "Characters that mark word boundaries during text selection operations such\nas double-clicking. When selecting a word, the selection will stop at any\nof these characters.\n\nThis is similar to the `WORDCHARS` environment variable in zsh, except this\nspecifies the boundary characters rather than the word characters. The\ndefault includes common delimiters and punctuation that typically separate\nwords in code and prose, including common Chinese punctuation and fullwidth\nspace. This groups text between delimiters; it does not perform linguistic\nword segmentation.\n\nEach character in this string becomes a word boundary. Multi-byte UTF-8\ncharacters are supported, but only single codepoints can be specified.\nMulti-codepoint sequences (e.g. emoji) are not supported.\n\nThe null character (U+0000) is always treated as a boundary and does not\nneed to be included in this configuration.\n\nDefault: ``\\t '\"│`|:;,()[]{}<>$，。；：！？、（）【】「」『』《》〈〉“”‘’　``\n\nTo add or remove specific characters, you can set this to a custom value.\nFor example, to treat semicolons as part of words:\n\n    selection-word-chars = \"\\t '\\\"│`|:,()[]{}<>$，。；：！？、（）【】「」『』《》〈〉“”‘’　\"\n\nAvailable since: 1.3.0",
     "setting": {
-      "order": 132,
+      "order": 131,
       "group": 5,
       "title": "Selection word chars",
       "guideTitle": "双击选词字符规则",
@@ -1227,7 +1227,7 @@
     "user": true,
     "help": "Enables the ability to move the cursor at prompts by clicking on a\nlocation in the prompt text.\n\nThis feature requires prompt marking via `OSC 133`. Some shells like Fish\n(v4.1+) and Nu (0.111+) natively support this while others may require\nadditional configuration or Mistty's shell integration features to be\nenabled.\n\nDepending on the shell, this works either by translating your click\nposition into a series of synthetic arrow key movements or by sending\na click event directly to the shell. In either case, some unexpected\nbehavior around edge cases is possible.",
     "setting": {
-      "order": 117,
+      "order": 116,
       "group": 5,
       "title": "Click to move the shell cursor",
       "guideTitle": "点击移动命令行光标",
@@ -1248,7 +1248,7 @@
     "user": true,
     "help": "Hide the mouse immediately when typing. The mouse becomes visible again\nwhen the mouse is used (button, movement, etc.). Platform-specific behavior\nmay dictate other scenarios where the mouse is shown. For example on macOS,\nthe mouse is shown again when a new window, tab, or split is created.",
     "setting": {
-      "order": 121,
+      "order": 120,
       "group": 5,
       "title": "Mouse hide while typing",
       "guideTitle": "输入时隐藏鼠标",
@@ -1272,7 +1272,7 @@
     "user": true,
     "help": "When to scroll the surface to the bottom. The format of this is a list of\noptions to enable separated by commas. If you prefix an option with `no-`\nthen it is disabled. If you omit an option, its default value is used.\n\nAvailable options:\n\n- `keystroke` If set, scroll the surface to the bottom when the user\n  presses a key that results in data being sent to the PTY (basically\n  anything but modifiers or keybinds that are processed by Mistty).\n\n- `output` If set, scroll the surface to the bottom if there is new data\n  to display (e.g., when new lines are printed to the terminal).\n\nThe default is `keystroke, no-output`.",
     "setting": {
-      "order": 136,
+      "order": 135,
       "group": 6,
       "title": "Events that scroll to the bottom",
       "guideTitle": "自动回到底部的触发条件",
@@ -1298,7 +1298,7 @@
     "user": true,
     "help": "Determines whether running programs can detect the shift key pressed with a\nmouse click. Typically, the shift key is used to extend mouse selection.\n\nThe default value of `false` means that the shift key is not sent with\nthe mouse protocol and will extend the selection. This value can be\nconditionally overridden by the running program with the `XTSHIFTESCAPE`\nsequence.\n\nThe value `true` means that the shift key is sent with the mouse protocol\nbut the running program can override this behavior with `XTSHIFTESCAPE`.\n\nThe value `never` is the same as `false` but the running program cannot\noverride this behavior with `XTSHIFTESCAPE`. The value `always` is the\nsame as `true` but the running program cannot override this behavior with\n`XTSHIFTESCAPE`.\n\nIf you always want shift to extend mouse selection even if the program\nrequests otherwise, set this to `never`.\n\nValid values are:\n\n  * `true`\n  * `false`\n  * `always`\n  * `never`",
     "setting": {
-      "order": 122,
+      "order": 121,
       "group": 5,
       "title": "Mouse shift capture",
       "guideTitle": "Shift 与终端鼠标捕获策略",
@@ -1319,7 +1319,7 @@
     "user": true,
     "help": "Enable or disable mouse reporting. When set to `false`, mouse events will\nnot be reported to terminal applications even if they request it. This\nallows you to always use the mouse for selection and other terminal UI\ninteractions without applications capturing mouse input.\n\nWhen set to `true` (the default), terminal applications can request mouse\nreporting and will receive mouse events according to their requested mode.\n\nThis can be toggled at runtime using the `toggle_mouse_reporting` keybind\naction.",
     "setting": {
-      "order": 123,
+      "order": 122,
       "group": 5,
       "title": "Mouse reporting",
       "guideTitle": "允许终端程序接收鼠标事件",
@@ -1340,7 +1340,7 @@
     "user": true,
     "help": "Multiplier for scrolling distance with the mouse wheel.\n\nA prefix of `precision:` or `discrete:` can be used to set the multiplier\nonly for scrolling with the specific type of devices. These can be\ncomma-separated to set both types of multipliers at the same time, e.g.\n`precision:0.1,discrete:3`. If no prefix is used, the multiplier applies\nto all scrolling devices.\n\nThe value will be clamped to [0.01, 10,000]. Both of these are extreme\nand you're likely to have a bad experience if you set either extreme.\n\nThe default value is \"3\" for discrete devices and \"1\" for precision devices.",
     "setting": {
-      "order": 125,
+      "order": 124,
       "group": 5,
       "title": "Mouse scroll multiplier",
       "guideTitle": "触控板／滚轮滚动倍数",
@@ -1424,7 +1424,7 @@
     "user": true,
     "help": "The opacity level (opposite of transparency) of an unfocused split.\nUnfocused splits by default are slightly faded out to make it easier to see\nwhich split is focused. To disable this feature, set this value to 1.\n\nA value of 1 is fully opaque and a value of 0 is fully transparent. Because\n\"0\" is not useful (it makes the window look very weird), the minimum value\nis 0.15. This value still looks weird but you can at least see what's going\non. A value outside of the range 0.15 to 1 will be clamped to the nearest\nvalid value.",
     "setting": {
-      "order": 103,
+      "order": 102,
       "group": 3,
       "title": "Unfocused split opacity",
       "guideTitle": "未聚焦分屏不透明度",
@@ -1445,7 +1445,7 @@
     "user": true,
     "help": "The color to dim the unfocused split. Unfocused splits are dimmed by\nrendering a semi-transparent rectangle over the split. This sets the color of\nthat rectangle and can be used to carefully control the dimming effect.\n\nThis will default to the background color.\n\nSpecified as either hex (`#RRGGBB` or `RRGGBB`) or a named X11 color.",
     "setting": {
-      "order": 104,
+      "order": 103,
       "group": 3,
       "title": "Unfocused split fill",
       "guideTitle": "未聚焦分屏填充色",
@@ -1466,7 +1466,7 @@
     "user": true,
     "help": "The color of the split divider. If this is not set, a default will be chosen.\nSpecified as either hex (`#RRGGBB` or `RRGGBB`) or a named X11 color.\n\nAvailable since: 1.1.0",
     "setting": {
-      "order": 105,
+      "order": 104,
       "group": 3,
       "title": "Split divider color",
       "guideTitle": "分隔线颜色",
@@ -1489,7 +1489,7 @@
     "user": true,
     "help": "Control when Mistty preserves a zoomed split. Under normal circumstances,\nany operation that changes focus or layout of the split tree in a window\nwill unzoom any zoomed split. This configuration allows you to control\nthis behavior.\n\nThis can be set to `navigation` to preserve the zoomed split state\nwhen navigating to another split (e.g. via `goto_split`). This will\nchange the zoomed split to the newly focused split instead of unzooming.\n\nAny options can also be prefixed with `no-` to disable that option.\n\nExample: `split-preserve-zoom = navigation`\n\nAvailable since: 1.3.0",
     "setting": {
-      "order": 106,
+      "order": 105,
       "group": 3,
       "title": "Split preserve zoom",
       "guideTitle": "执行分屏操作时保留放大状态",
@@ -1510,7 +1510,7 @@
     "user": true,
     "help": "The foreground and background color for search matches. This only applies\nto non-focused search matches, also known as candidate matches.\n\nValid values:\n\n  - Hex (`#RRGGBB` or `RRGGBB`)\n  - Named X11 color\n  - \"cell-foreground\" to match the cell foreground color\n  - \"cell-background\" to match the cell background color\n\nThe default value is black text on a golden yellow background.",
     "setting": {
-      "order": 75,
+      "order": 74,
       "group": 2,
       "title": "Search foreground",
       "guideTitle": "普通搜索结果文字色",
@@ -1531,7 +1531,7 @@
     "user": true,
     "help": null,
     "setting": {
-      "order": 76,
+      "order": 75,
       "group": 2,
       "title": "Search background",
       "guideTitle": "普通搜索结果背景色",
@@ -1552,7 +1552,7 @@
     "user": true,
     "help": "The foreground and background color for the currently selected search match.\nThis is the focused match that will be jumped to when using next/previous\nsearch navigation.\n\nValid values:\n\n  - Hex (`#RRGGBB` or `RRGGBB`)\n  - Named X11 color\n  - \"cell-foreground\" to match the cell foreground color\n  - \"cell-background\" to match the cell background color\n\nThe default value is black text on a soft peach background.",
     "setting": {
-      "order": 77,
+      "order": 76,
       "group": 2,
       "title": "Search selected foreground",
       "guideTitle": "当前搜索结果文字色",
@@ -1573,7 +1573,7 @@
     "user": true,
     "help": null,
     "setting": {
-      "order": 78,
+      "order": 77,
       "group": 2,
       "title": "Search selected background",
       "guideTitle": "当前搜索结果背景色",
@@ -1640,7 +1640,7 @@
     "user": true,
     "help": "Controls when command finished notifications are sent. There are\nthree options:\n\n* `never` - Never send notifications (the default).\n* `unfocused` - Only send notifications if the surface that the command is\n  running in is not focused.\n* `always` - Always send notifications.\n\nCommand finished notifications requires that either shell integration is\nenabled, or that your shell sends OSC 133 escape sequences to mark the start\nand end of commands.\n\nAvailable since 1.3.0.",
     "setting": {
-      "order": 149,
+      "order": 148,
       "group": 7,
       "title": "Notify on command finish",
       "guideTitle": "命令完成时何时通知",
@@ -1664,7 +1664,7 @@
     "user": true,
     "help": "If command finished notifications are enabled, this controls how the user is\nnotified.\n\nAvailable options:\n\n* `bell` - enabled by default\n* `notify` - disabled by default\n\nOptions can be combined by listing them as a comma separated list. Options\ncan be negated by prefixing them with `no-`. For example `no-bell,notify`.\n\nAvailable since 1.3.0.",
     "setting": {
-      "order": 150,
+      "order": 149,
       "group": 7,
       "title": "Notify on command finish action",
       "guideTitle": "命令完成通知动作",
@@ -1685,7 +1685,7 @@
     "user": true,
     "help": "If command finished notifications are enabled, this controls how long a\ncommand must have been running before a notification will be sent. The\ndefault is five seconds.\n\nThe duration is specified as a series of numbers followed by time units.\nWhitespace is allowed between numbers and units. Each number and unit will\nbe added together to form the total duration.\n\nThe allowed time units are as follows:\n\n  * `y` - 365 SI days, or 8760 hours, or 31536000 seconds. No adjustments\n    are made for leap years or leap seconds.\n  * `d` - one SI day, or 86400 seconds.\n  * `h` - one hour, or 3600 seconds.\n  * `m` - one minute, or 60 seconds.\n  * `s` - one second.\n  * `ms` - one millisecond, or 0.001 second.\n  * `us` or `µs` - one microsecond, or 0.000001 second.\n  * `ns` - one nanosecond, or 0.000000001 second.\n\nExamples:\n  * `1h30m`\n  * `45s`\n\nUnits can be repeated and will be added together. This means that\n`1h1h` is equivalent to `2h`. This is confusing and should be avoided.\nA future update may disallow this.\n\nThe maximum value is `584y 49w 23h 34m 33s 709ms 551µs 615ns`. Any\nvalue larger than this will be clamped to the maximum value.\n\nAvailable since 1.3.0",
     "setting": {
-      "order": 151,
+      "order": 150,
       "group": 7,
       "title": "Notify on command finish after",
       "guideTitle": "通知所需最短命令运行时间",
@@ -1790,7 +1790,7 @@
     "user": true,
     "help": "The size of the scrollback buffer in bytes. This also includes the active\nscreen. No matter what this is set to, enough memory will always be\nallocated for the visible screen and anything leftover is the limit for\nthe scrollback.\n\nWhen this limit is reached, the oldest lines are removed from the\nscrollback.\n\nScrollback is stored in memory and allocated lazily up to this limit, so\nsetting a very large limit does not immediately consume that amount of\nmemory. On supported systems with scrollback compression enabled, Mistty\nattempts to compress fully historical pages which are not currently visible\nwhile the terminal is idle. This can reduce physical memory usage, depending\non the contents of the scrollback.\n\nThis limit always measures the uncompressed logical size of the terminal\npages. Compression does not allow Mistty to retain more history than the\nconfigured limit. Accessing compressed history restores it transparently\nand may increase the terminal's physical memory usage again.\n\nThis size is per terminal surface, not for the entire application.\n\nA separate maximum can be set with `scrollback-limit-lines`; if both limits\nare set, then the first one reached will determine when scrollback is\nremoved.\n\nThe default is 50 MB. Set this to `unlimited` to remove the byte limit.\n\nConfiguration file changes take effect after restarting Mistty.\nRuntime actions such as keyboard shortcuts do not reload the file.",
     "setting": {
-      "order": 137,
+      "order": 136,
       "group": 6,
       "title": "Scrollback limit bytes",
       "guideTitle": "滚动历史字节上限",
@@ -1811,7 +1811,7 @@
     "user": true,
     "help": "The maximum number of lines of scrollback to retain. This excludes\nthe active screen. Soft-wrapped lines count as multiple lines.\n\nThis limit is an estimate. Internally, Mistty will only trim lines\nup to the minimum allocation unit that is used internally (called a\n\"page\"). The size of a page depends on how many styles, graphemes, etc.\ntake up the screen. In practice, this can be anywhere from a handful to\na couple hundred lines. Importantly, memory is capped either way.\nThis means that the actual limited lines will likely be slightly\nhigher in practice.\n\nThe default is `unlimited`. A separate maximum can be set with\n`scrollback-limit-bytes`; if both limits are set, then the first one reached\nwill determine when scrollback is removed.\n\nConfiguration file changes take effect after restarting Mistty.\nRuntime actions such as keyboard shortcuts do not reload the file.",
     "setting": {
-      "order": 138,
+      "order": 137,
       "group": 6,
       "title": "Scrollback limit lines",
       "guideTitle": "滚动历史行数上限",
@@ -1832,7 +1832,7 @@
     "user": true,
     "help": "Whether to compress scrollback pages while the terminal is idle.\n\nMistty does its best to only compress when idle and decompress\nas needed. This means that compression doesn't lower IO throughput.\nWe recommend you keep it on.\n\nThe scrollback limit remains an uncompressed logical limit regardless of\nthis setting, so disabling compression can increase physical memory usage\nbut does not change how much history is retained.\n\nText-heavy terminal history generally compresses to approximately 10% to\n30% of its uncompressed page memory, corresponding to a 70% to 90% reduction\nin physical memory for pages which are compressed. Compression savings are\ncontent-dependent.\n\nNote that the way Mistty works is that we compress and discard the\nphysical/resident memory but we retain virtual mappings. You will not\nsee a decrease in virtual memory usage, but you will see a decrease\nin physical/memory usage.\n\nConfiguration file changes take effect after restarting Mistty.\nRuntime actions such as keyboard shortcuts do not reload the file.",
     "setting": {
-      "order": 139,
+      "order": 138,
       "group": 6,
       "title": "Scrollback compression",
       "guideTitle": "滚动历史压缩",
@@ -1856,7 +1856,7 @@
     "user": true,
     "help": "Control when the scrollbar is shown to scroll the scrollback buffer.\n\nThe default value is `system`.\n\nValid values:\n\n  * `system` - Respect the system settings for when to show scrollbars.\n    On macOS, we only show scrollbars while actively scrolling or hovering\n    the gutter. If the system setting is set to \"Always\", the scrollbar\n    will be shown when the mouse is over the gutter area.\n\n  * `never` - Never show a scrollbar. You can still scroll using the mouse,\n    keybind actions, etc. but you will not have a visual UI widget showing\n    a scrollbar.",
     "setting": {
-      "order": 140,
+      "order": 139,
       "group": 6,
       "title": "Scrollbar visibility",
       "guideTitle": "滚动条显示策略",
@@ -1886,7 +1886,7 @@
     "user": true,
     "help": "Enable URL matching. Hold Command while hovering to highlight URLs and open\nthem using the default system application.\n\nThe URL matcher is always lowest priority of any configured links (see\n`link`). If you want to customize URL matching, use `link` and disable this.",
     "setting": {
-      "order": 141,
+      "order": 140,
       "group": 6,
       "title": "Link URL",
       "guideTitle": "自动识别 URL",
@@ -1907,7 +1907,7 @@
     "user": true,
     "help": "Enable hyperlinks created with the OSC 8 escape sequence. When disabled,\nOSC 8 hyperlinks are not highlighted, previewed, copied, or opened.\n\nThis does not affect URL matching controlled by `link-url`.\n\nAvailable since: 1.4.0",
     "setting": {
-      "order": 142,
+      "order": 141,
       "group": 6,
       "title": "Link OSC 8",
       "guideTitle": "允许终端程序声明 OSC 8 链接",
@@ -1932,7 +1932,7 @@
     "user": true,
     "help": "Show link previews for a matched URL.\n\nWhen true, link previews are shown for all matched URLs. When false, link\npreviews are never shown. When set to \"osc8\", link previews are only shown\nfor hyperlinks created with the OSC 8 sequence (in this case, the link text\ncan differ from the link destination).\n\nAvailable since: 1.2.0",
     "setting": {
-      "order": 143,
+      "order": 142,
       "group": 6,
       "title": "Link address previews",
       "guideTitle": "链接地址预览",
@@ -1953,7 +1953,7 @@
     "user": true,
     "help": "Compatibility setting. Mistty uses fixed window sizes and ignores maximize.\nSet window-width and window-height, then restart the application instead.",
     "setting": {
-      "order": 79,
+      "order": 78,
       "group": 3,
       "title": "Maximize (ignored)",
       "guideTitle": "最大化（兼容项，不生效）",
@@ -1980,7 +1980,7 @@
     "user": true,
     "help": "Compatibility setting. Fullscreen is disabled for fixed-size terminal windows.\nSet window-width and window-height, then restart the application instead.",
     "setting": {
-      "order": 80,
+      "order": 79,
       "group": 3,
       "title": "Fullscreen (ignored)",
       "guideTitle": "全屏（兼容项，不生效）",
@@ -2001,7 +2001,7 @@
     "user": true,
     "help": "The title Mistty will use for the window. This will force the title of the\nwindow to be this title at all times and Mistty will ignore any set title\nescape sequences programs (such as Neovim) may send.\n\nIf you want a blank title, set this to one or more spaces by quoting\nthe value. For example, `title = \" \"`. This effectively hides the title.\nThis is necessary because setting a blank value resets the title to the\ndefault value of the running program.\n\nConfiguration file changes take effect after restarting Mistty.\nRuntime actions such as keyboard shortcuts do not reload the file.",
     "setting": {
-      "order": 81,
+      "order": 80,
       "group": 3,
       "title": "Fixed terminal title",
       "guideTitle": "固定终端标题",
@@ -2043,7 +2043,7 @@
     "user": true,
     "help": "Key bindings. The format is `trigger=action`. Duplicate triggers will\noverwrite previously set values. The list of actions is available in\nthe documentation or using the `mistty +list-actions` command.\n\nTrigger: `+`-separated list of keys and modifiers. Example: `ctrl+a`,\n`ctrl+shift+b`, `up`.\n\nIf the key is a single Unicode codepoint, the trigger will match\nany presses that produce that codepoint. These are impacted by\nkeyboard layouts. For example, `a` will match the `a` key on a\nQWERTY keyboard, but will match the `q` key on a AZERTY keyboard\n(assuming US physical layout).\n\nFor Unicode codepoints, matching is done by comparing the set of\nmodifiers with the unmodified codepoint. The unmodified codepoint is\nsometimes called an \"unshifted character\" in other software, but all\nmodifiers are considered, not only shift. For example, `ctrl+a` will match\n`a` but not `ctrl+shift+a` (which is `A` on a US keyboard).\n\nFurther, codepoint matching is case-insensitive and the unmodified\ncodepoint is always case folded for comparison. As a result,\n`ctrl+A` configured will match when `ctrl+a` is pressed. Note that\nthis means some key combinations are impossible depending on keyboard\nlayout. For example, `ctrl+_` is impossible on a US keyboard because\n`_` is `shift+-` and `ctrl+shift+-` is not equal to `ctrl+_` (because\nthe modifiers don't match!). More details on impossible key combinations\ncan be found at this excellent source written by Qt developers:\nhttps://doc.qt.io/qt-6/qkeysequence.html#keyboard-layout-issues\n\nPhysical key codes can be specified by using any of the key codes\nas specified by the [W3C specification](https://www.w3.org/TR/uievents-code/).\nFor example, `KeyA` will match the physical `a` key on a US standard\nkeyboard regardless of the keyboard layout. These are case-sensitive.\n\nFor aesthetic reasons, the w3c codes also support snake case. For\nexample, `key_a` is equivalent to `KeyA`. The only exceptions are\nfunction keys, e.g. `F1` is `f1` (no underscore). This is a consequence\nof our internal code using snake case but is purposely supported\nand tested so it is safe to use. It allows an all-lowercase binding\nwhich I find more aesthetically pleasing.\n\nFunction keys such as `insert`, `up`, `f5`, etc. are also specified\nusing the keys as specified by the previously linked W3C specification.\n\nPhysical keys always match with a higher priority than Unicode codepoints,\nso if you specify both `a` and `KeyA`, the physical key will always be used\nregardless of what order they are configured.\n\nThe special key `catch_all` can be used to match any key that is not\notherwise bound. This can be combined with modifiers, for example\n`ctrl+catch_all` will match any key pressed with `ctrl` that is not\notherwise bound. When looking up a binding, Mistty first tries to match\n`catch_all` with modifiers. If no match is found and the event has\nmodifiers, it falls back to `catch_all` without modifiers.\n\nValid modifiers are `shift`, `ctrl` (alias: `control`), `alt` (alias: `opt`,\n`option`), and `super` (alias: `cmd`, `command`). You may use the modifier\nor the alias. When debugging keybinds, the non-aliased modifier will always\nbe used in output.\n\nNote: The fn or \"globe\" key on keyboards are not supported as a\nmodifier. This is a limitation of the operating systems and GUI toolkits\nthat Mistty uses.\n\nSome additional notes for triggers:\n\n  * modifiers cannot repeat, `ctrl+ctrl+a` is invalid.\n\n  * modifiers and keys can be in any order, `shift+a+ctrl` is *weird*,\n    but valid.\n\n  * only a single key input is allowed, `ctrl+a+b` is invalid.\n\nYou may also specify multiple triggers separated by `>` to require a\nsequence of triggers to activate the action. For example,\n`ctrl+a>n=new_window` will only trigger the `new_window` action if the\nuser presses `ctrl+a` followed separately by `n`. In other software, this\nis sometimes called a leader key, a key chord, a key table, etc. There\nis no hardcoded limit on the number of parts in a sequence.\n\nWarning: If you define a sequence as a CLI argument to `mistty`,\nyou probably have to quote the keybind since `>` is a special character\nin most shells. Example: mistty --keybind='ctrl+a>n=new_window'\n\nA trigger sequence has some special handling:\n\n  * Mistty will wait an indefinite amount of time for the next key in\n    the sequence. There is no way to specify a timeout. The only way to\n    force the output of a prefix key is to assign another keybind to\n    specifically output that key (e.g. `ctrl+a>ctrl+a=text:foo`) or\n    press an unbound key which will send both keys to the program.\n\n  * If an unbound key is pressed during a sequence and a `catch_all`\n    binding exists that would `ignore` the input, the entire sequence\n    is dropped and nothing happens. Otherwise, the entire sequence is\n    encoded and sent to the running program as if no keybind existed.\n\n  * If a prefix in a sequence is previously bound, the sequence will\n    override the previous binding. For example, if `ctrl+a` is bound to\n    `new_window` and `ctrl+a>n` is bound to `new_tab`, pressing `ctrl+a`\n    will do nothing.\n\n  * Adding to the above, if a previously bound sequence prefix is\n    used in a new, non-sequence binding, the entire previously bound\n    sequence will be unbound. For example, if you bind `ctrl+a>n` and\n    `ctrl+a>t`, and then bind `ctrl+a` directly, both `ctrl+a>n` and\n    `ctrl+a>t` will become unbound.\n\n  * Trigger sequences are not allowed for `global:` or `all:`-prefixed\n    triggers. This is a limitation we could remove in the future.\n\nAction is the action to take when the trigger is satisfied. It takes the\nformat `action` or `action:param`. The latter form is only valid if the\naction requires a parameter.\n\n  * `ignore` - Do nothing, ignore the key input. This can be used to\n    black hole certain inputs to have no effect.\n\n  * `unbind` - Remove the binding. This makes it so the previous action\n    is removed, and the key will be sent through to the child command\n    if it is printable. Unbind will remove any matching trigger,\n    including `physical:`-prefixed triggers without specifying the\n    prefix.\n\n  * `csi:text` - Send a CSI sequence. e.g. `csi:A` sends \"cursor up\".\n\n  * `esc:text` - Send an escape sequence. e.g. `esc:d` deletes to the\n    end of the word to the right.\n\n  * `text:text` - Send a string. Uses Zig string literal syntax.\n    e.g. `text:\\x15` sends Ctrl-U.\n\n  * All other actions can be found in the documentation or by using the\n    `mistty +list-actions` command.\n\nSome notes for the action:\n\n  * The parameter is taken as-is after the `:`. Double quotes or\n    other mechanisms are included and NOT parsed. If you want to\n    send a string value that includes spaces, wrap the entire\n    trigger/action in double quotes. Example: `--keybind=\"up=csi:A B\"`\n\nThere are some additional special values that can be specified for\nkeybind:\n\n  * `keybind=clear` will clear all set keybindings. Warning: this\n    removes ALL keybindings up to this point, including the default\n    keybindings.\n\nThe keybind trigger can be prefixed with some special values to change\nthe behavior of the keybind. These are:\n\n * `all:`\n\n   Make the keybind apply to all terminal surfaces. By default,\n   keybinds only apply to the focused terminal surface. If this is true,\n   then the keybind will be sent to all terminal surfaces. This only\n   applies to actions that are surface-specific. For actions that\n   are already global (e.g. `quit`), this prefix has no effect.\n\n   Available since: 1.0.0\n\n * `global:`\n\n   Make the keybind global. By default, keybinds only work within Mistty\n   and under the right conditions (application focused, sometimes terminal\n   focused, etc.). If you want a keybind to work globally across your system\n   (e.g. even when Mistty is not focused), specify this prefix.\n   This prefix implies `all:`.\n\n   Note: this does not work in all environments; see the additional notes\n   below for more information.\n\n * `unconsumed:`\n\n   Do not consume the input. By default, a keybind will consume the input,\n   meaning that the associated encoding (if any) will not be sent to the\n   running program in the terminal. If you wish to send the encoded value\n   to the program, specify the `unconsumed:` prefix before the entire\n   keybind. For example: `unconsumed:ctrl+a=new_window`. `global:` and\n   `all:`-prefixed keybinds will always consume the input regardless of\n   this setting. Since they are not associated with a specific terminal\n   surface, they're never encoded.\n\n   Available since: 1.0.0\n\n * `performable:`\n\n   Only consume the input if the action is able to be performed.\n   For example, the `copy_to_clipboard` action will only consume the input\n   if there is a selection to copy. If there is no selection, Mistty\n   behaves as if the keybind was not set. This has no effect with `global:`\n   or `all:`-prefixed keybinds. For key sequences, this will reset the\n   sequence if the action is not performable (acting identically to not\n   having a keybind set at all).\n\n   Performable keybinds will not appear as menu shortcuts in the\n   application menu. This is because the menu shortcuts force the\n   action to be performed regardless of the state of the terminal.\n   Performable keybinds will still work, they just won't appear as\n   a shortcut label in the menu.\n\n   Available since: 1.1.0\n\nKeybind triggers are not unique per prefix combination. For example,\n`ctrl+a` and `global:ctrl+a` are not two separate keybinds. The keybind\nset later will overwrite the keybind set earlier. In this case, the\n`global:` keybind will be used.\n\nMultiple prefixes can be specified. For example,\n`global:unconsumed:ctrl+a=new_window` makes the binding global while allowing\nthe application receiving the key to process it too.\n\nGlobal bindings require Accessibility permission. Mistty requests it at\nlaunch when a `global:` binding is configured. Grant it in System Settings\n> Privacy & Security > Accessibility. Without permission the binding will\nnot work.\n\n## Chained Actions\n\nA keybind can have multiple actions by using the `chain` keyword for\nsubsequent actions. When a keybind is activated, all chained actions are\nexecuted in order. The syntax is:\n\n```ini\nkeybind = ctrl+a=new_window\nkeybind = chain=goto_split:left\n```\n\nThis binds `ctrl+a` to first open a new window, then move focus to the\nleft split. Each `chain` entry appends an action to the most recently\ndefined keybind. You can chain as many actions as you want:\n\n```ini\nkeybind = ctrl+a=new_window\nkeybind = chain=goto_split:left\nkeybind = chain=toggle_fullscreen\n```\n\nChained actions cannot have prefixes like `global:` or `unconsumed:`.\nThe flags from the original keybind apply to the entire chain.\n\nChained actions work with key sequences as well. For example:\n\n```ini\nkeybind = ctrl+a>n=new_window\nkeybind = chain=goto_split:left\n````\n\nChains with key sequences apply to the most recent binding in the\nsequence.\n\n## Key Tables\n\nYou may also create a named set of keybindings known as a \"key table.\"\nA key table must be explicitly activated for the bindings to become\navailable. This can be used to implement features such as a\n\"copy mode\", \"vim mode\", etc. Generically, this can implement modal\nkeyboard input.\n\nKey tables are defined using the syntax `<table>/<binding>`. The\n`<binding>` value is everything documented above for keybinds. The\n`<table>` value is the name of the key table. Table names can contain\nanything except `/`, `=`, `+`, and `>`. The characters `+` and `>` are\nreserved for keybind syntax (modifier combinations and key sequences).\nFor example `foo/ctrl+a=new_window` defines a binding within a table\nnamed `foo`.\n\nTables are activated and deactivated using the binding actions\n`activate_key_table:<name>` and `deactivate_key_table`. Other table\nrelated binding actions also exist; see the documentation for a full list.\nThese are the primary way to interact with key tables.\n\nBinding lookup proceeds from the innermost table outward, so keybinds in\nthe default table remain available unless explicitly unbound in an inner\ntable.\n\nA key table has some special syntax and handling:\n\n  * `<name>/` (with no binding) defines and clears a table, resetting all\n    of its keybinds and settings.\n\n  * You cannot activate a table that is already the innermost table; such\n    attempts are ignored. However, the same table can appear multiple times\n    in the stack as long as it is not innermost (e.g., `A -> B -> A -> B`\n    is valid, but `A -> B -> B` is not).\n\n  * A table can be activated in one-shot mode using\n    `activate_key_table_once:<name>`. A one-shot table is automatically\n    deactivated when any non-catch-all binding is invoked.\n\n  * Key sequences work within tables: `foo/ctrl+a>ctrl+b=new_window`.\n    If an invalid key is pressed, the sequence ends but the table remains\n    active.\n\n  * Chain actions work within tables, the `chain` keyword applies to\n    the most recently defined binding in the table. e.g. if you set\n    `table/ctrl+a=new_window` you can chain by using `chain=text:hello`.\n    Important: chain itself doesn't get prefixed with the table name,\n    since it applies to the most recent binding in any table.\n\n  * Prefixes like `global:` work within tables:\n    `foo/global:ctrl+a=new_window`.",
     "setting": {
-      "order": 118,
+      "order": 117,
       "group": 5,
       "title": "Keyboard shortcuts, sequences and tables",
       "guideTitle": "快捷键、组合键序列、键表及全局快捷键",
@@ -2064,7 +2064,7 @@
     "user": true,
     "help": "Remap modifier keys within Mistty. This allows you to swap or reassign\nmodifier keys at the application level without affecting system-wide\nsettings.\n\nThe format is `from=to` where both `from` and `to` are modifier key names.\nYou can use generic names like `ctrl`, `alt`, `shift`, `super` (macOS:\n`cmd`/`command`) or sided names like `left_ctrl`, `right_alt`, etc.\n\nThis will NOT change keyboard layout or key encodings outside of Mistty.\nFor example, on macOS, `option+a` may still produce `å` even if `option` is\nremapped to `ctrl`. Desktop environments usually handle key layout long\nbefore Mistty receives the key events.\n\nExample:\n\n    key-remap = ctrl=super\n    key-remap = left_control=right_alt\n\nImportant notes:\n\n* This is a one-way remap. If you remap `ctrl=super`, then the physical\n  Ctrl key acts as Super, but the Super key remains Super.\n\n* Remaps are not transitive. If you remap `ctrl=super` and `alt=ctrl`,\n  pressing Alt will produce Ctrl, NOT Super.\n\n* This affects both keybind matching and terminal input encoding.\n  This does NOT impact keyboard layout or how keys are interpreted\n  prior to Mistty receiving them. For example, `option+a` on macOS\n  may still produce `å` even if `option` is remapped to `ctrl`.\n\n* Generic modifiers (e.g. `ctrl`) match both left and right physical keys.\n  Use sided names (e.g. `left_ctrl`) to remap only one side.\n\nThere are other edge case scenarios that may not behave as expected\nbut are working as intended the way this feature is designed:\n\n* On macOS, bindings in the main menu will trigger before any remapping\n  is done. This is because macOS itself handles menu activation and\n  this happens before Mistty receives the key event. To workaround\n  this, you should unbind the menu items and rebind them using your\n  desired modifier.\n\nThis configuration can be repeated to specify multiple remaps.",
     "setting": {
-      "order": 119,
+      "order": 118,
       "group": 5,
       "title": "Modifier key remapping",
       "guideTitle": "修饰键重映射",
@@ -2085,7 +2085,7 @@
     "user": true,
     "help": "Horizontal window padding. This applies padding between the terminal cells\nand the left and right window borders. The value is in points, meaning that\nit will be scaled appropriately for screen DPI.\n\nIf this value is set too large, the screen will render nothing, because the\ngrid will be completely squished by the padding. It is up to you as the user\nto pick a reasonable value. If you pick an unreasonable value, a warning\nwill appear in the logs.\n\nConfiguration file changes take effect after restarting Mistty.\nRuntime actions such as keyboard shortcuts do not reload the file.\n\nTo set a different left and right padding, specify two numerical values\nseparated by a comma. For example, `window-padding-x = 2,4` will set the\nleft padding to 2 and the right padding to 4. If you want to set both\npaddings to the same value, you can use a single value. For example,\n`window-padding-x = 2` will set both paddings to 2.",
     "setting": {
-      "order": 82,
+      "order": 81,
       "group": 3,
       "title": "Horizontal window padding",
       "guideTitle": "水平内边距",
@@ -2106,7 +2106,7 @@
     "user": true,
     "help": "Vertical window padding. This applies padding between the terminal cells and\nthe top and bottom window borders. The value is in points, meaning that it\nwill be scaled appropriately for screen DPI.\n\nIf this value is set too large, the screen will render nothing, because the\ngrid will be completely squished by the padding. It is up to you as the user\nto pick a reasonable value. If you pick an unreasonable value, a warning\nwill appear in the logs.\n\nConfiguration file changes take effect after restarting Mistty.\nRuntime actions such as keyboard shortcuts do not reload the file.\n\nTo set a different top and bottom padding, specify two numerical values\nseparated by a comma. For example, `window-padding-y = 2,4` will set the\ntop padding to 2 and the bottom padding to 4. If you want to set both\npaddings to the same value, you can use a single value. For example,\n`window-padding-y = 2` will set both paddings to 2.",
     "setting": {
-      "order": 83,
+      "order": 82,
       "group": 3,
       "title": "Vertical window padding",
       "guideTitle": "垂直内边距",
@@ -2131,7 +2131,7 @@
     "user": true,
     "help": "The viewport dimensions are usually not perfectly divisible by the cell\nsize. In this case, some extra padding on the end of a column and the bottom\nof the final row may exist. If this is `true`, then this extra padding\nis automatically balanced between all four edges to minimize imbalance on\none side. If this is `false`, the top left grid cell will always hug the\nedge with zero padding other than what may be specified with the other\n`window-padding` options.\n\nIf other `window-padding` fields are set and this is `true`, this will still\napply. The other padding is applied first and may affect how many grid cells\nactually exist, and this is applied last in order to balance the padding\ngiven a certain viewport size and grid cell size.\n\nValid values are:\n\n* `false` - No balancing is applied.\n* `true` - Balance the padding, but cap the top padding to avoid\n  excessive space above the first row. Any excess is shifted to the\n  bottom.\n* `equal` - Balance the padding equally on all sides without any\n  top-padding cap. (Available since: 1.4.0)",
     "setting": {
-      "order": 84,
+      "order": 83,
       "group": 3,
       "title": "Window padding balance",
       "guideTitle": "内边距平衡",
@@ -2156,7 +2156,7 @@
     "user": true,
     "help": "The color of the padding area of the window. Valid values are:\n\n* `background` - The background color specified in `background`.\n* `extend` - Extend the background color of the nearest grid cell.\n* `extend-always` - Same as \"extend\" but always extends without applying\n  any of the heuristics that disable extending noted below.\n\nThe \"extend\" value will be disabled in certain scenarios. On primary\nscreen applications (e.g. not something like Neovim), the color will not\nbe extended vertically if any of the following are true:\n\n* The nearest row has any cells that have the default background color.\n  The thinking is that in this case, the default background color looks\n  fine as a padding color.\n* The nearest row is a prompt row (requires shell integration). The\n  thinking here is that prompts often contain powerline glyphs that\n  do not look good extended.\n* The nearest row contains a perfect fit powerline character. These\n  don't look good extended.",
     "setting": {
-      "order": 85,
+      "order": 84,
       "group": 3,
       "title": "Window padding color",
       "guideTitle": "内边距颜色策略",
@@ -2180,7 +2180,7 @@
     "user": true,
     "help": "Preferred window compositor latency, in frames (1 or 2).\nThis is a scheduling preference, not a guarantee of end-to-end latency.\nRestart required.",
     "setting": {
-      "order": 166,
+      "order": 165,
       "group": 3,
       "title": "MisttyGPU frame latency",
       "guideTitle": "MisttyGPU 呈现延迟偏好",
@@ -2201,7 +2201,7 @@
     "user": true,
     "help": "Enable local renderer timing diagnostics. Disabled by default. Records only\ntiming/counters, never terminal text or input. Enabling adds diagnostic\noverhead; producers drop records rather than wait for the background writer.\nChanges take effect after restarting Mistty.",
     "setting": {
-      "order": 167,
+      "order": 166,
       "group": 8,
       "title": "Renderer timing diagnostics",
       "guideTitle": "渲染性能诊断记录",
@@ -2222,7 +2222,7 @@
     "user": true,
     "help": "Absolute directory for renderer CSV diagnostics when `render-trace` is true.\nCreated automatically if needed; files are readable/writable only by the\ncurrent user. Setting this directory alone does not enable diagnostics.\nChanges take effect after restarting Mistty.",
     "setting": {
-      "order": 168,
+      "order": 167,
       "group": 8,
       "title": "Renderer trace directory",
       "guideTitle": "渲染诊断输出目录",
@@ -2306,7 +2306,7 @@
     "user": true,
     "help": "If true, new windows and tabs will inherit the font size of the previously\nfocused window. If no window was previously focused, the default font size\nwill be used. If this is false, the default font size specified in the\nconfiguration `font-size` will be used.",
     "setting": {
-      "order": 86,
+      "order": 85,
       "group": 3,
       "title": "Window inherit font size",
       "guideTitle": "新窗口／标签继承字号",
@@ -2332,7 +2332,7 @@
     "user": true,
     "help": "Configure a preference for window decorations. This setting specifies\na _preference_; the actual OS, desktop environment, window manager, etc.\nmay override this preference. Mistty will do its best to respect this\npreference but it may not always be possible.\n\nValid values:\n\n * `none`\n\n   All window decorations will be disabled. Titlebar, borders, etc. will\n   not be shown. On macOS, this will also disable tabs (enforced by the\n   system).\n\n * `auto`\n\n   Automatically decide to use either client-side or server-side\n   decorations based on the detected preferences of the current OS and\n   desktop environment. This option usually makes Mistty look the most\n   \"native\" for your desktop.\n\n * `client`\n\n   Prefer client-side decorations.\n\n   Available since: 1.1.0\n\n * `server`\n\n   Compatibility value: native window decorations are used.\n\n   Available since: 1.1.0\n\nThe default value is `auto`.\n\nFor the sake of backwards compatibility and convenience, this setting also\naccepts boolean true and false values. If set to `true`, this is equivalent\nto `auto`. If set to `false`, this is equivalent to `none`.\n\nmacOS: To hide the titlebar without removing the native window borders\n       or rounded corners, use `macos-titlebar-style = hidden` instead.",
     "setting": {
-      "order": 87,
+      "order": 86,
       "group": 3,
       "title": "Window decoration",
       "guideTitle": "窗口装饰",
@@ -2353,7 +2353,7 @@
     "user": true,
     "help": "The font that will be used for the application's window and tab titles.\n\nIf this setting is left unset, the system default font will be used.\n\nNote: any font available on the system may be used, this font is not\nrequired to be a fixed-width font.\n",
     "setting": {
-      "order": 88,
+      "order": 87,
       "group": 3,
       "title": "Window title font family",
       "guideTitle": "窗口与标签标题字体",
@@ -2380,7 +2380,7 @@
     "user": true,
     "help": "The theme to use for the windows. Valid values:\n\n  * `auto` - Determine the theme based on the configured terminal\n     background color. This has no effect if the \"theme\" configuration\n     has separate light and dark themes. In that case, the behavior\n     of \"auto\" is equivalent to \"system\".\n  * `system` - Use the system theme.\n  * `light` - Use the light theme regardless of system theme.\n  * `dark` - Use the dark theme regardless of system theme.\n  * `mistty` - Use the background and foreground colors specified in the\n    configuration. Compatibility value; uses the native appearance on macOS.\n\nOn macOS, if `macos-titlebar-style` is `tabs` or `transparent`, the window theme will be\nautomatically set based on the luminosity of the terminal background color.\nThis only applies to terminal windows. This setting will still apply to\nnon-terminal windows within Mistty.\n\nThis setting controls the native macOS window appearance.",
     "setting": {
-      "order": 89,
+      "order": 88,
       "group": 3,
       "title": "Window theme",
       "guideTitle": "窗口明暗外观",
@@ -2404,7 +2404,7 @@
     "user": true,
     "help": "The color space to use when interpreting terminal colors. \"Terminal colors\"\nrefers to colors specified in your configuration and colors produced by\ndirect-color SGR sequences.\n\nValid values:\n\n  * `srgb` - Interpret colors in the sRGB color space. This is the default.\n  * `display-p3` - Interpret colors in the Display P3 color space.\n\nThis setting is currently only supported on macOS.",
     "setting": {
-      "order": 90,
+      "order": 89,
       "group": 3,
       "title": "Window colorspace",
       "guideTitle": "窗口色彩空间",
@@ -2425,7 +2425,7 @@
     "user": true,
     "help": "The fixed window size in terminal grid cells: 157 columns by 43 rows.\nThe first surface converts the startup grid to a logical content size shared\nby normal windows. Font changes and split layouts do not resize the window.\nEdit these settings and restart the application to change window size.\nSaved window dimensions, maximize, and fullscreen do not override this size.\n\nBoth effective values must be positive. If either is zero, normal windows use\na fixed 800 by 600 point content area. Omitted values keep their defaults.\nPositive values smaller than 10 columns by 4 rows are clamped to that minimum.\nWindows larger than the available display area are constrained to fit.\nMoving between displays still updates the rendering resolution as needed.\nQuick Terminal uses quick-terminal-size instead.",
     "setting": {
-      "order": 91,
+      "order": 90,
       "group": 3,
       "title": "Window height",
       "guideTitle": "固定窗口行数",
@@ -2446,7 +2446,7 @@
     "user": true,
     "help": null,
     "setting": {
-      "order": 92,
+      "order": 91,
       "group": 3,
       "title": "Window width",
       "guideTitle": "固定窗口列数",
@@ -2467,7 +2467,7 @@
     "user": true,
     "help": "The starting window position. This position is in pixels and is relative\nto the top-left corner of the primary monitor. Both values must be set to take\neffect. If only one value is set, it is ignored.\n\nNote that the window manager may put limits on the position or override\nthe position. For example, a tiling window manager may force the window\nto be a certain position to fit within the grid. There is nothing Mistty\nwill do about this, but it will make an effort.\n\nAlso note that negative values are also up to the operating system and\nwindow manager. Some window managers may not allow windows to be placed\noff-screen.\n\nInvalid positions are runtime-specific, but generally the positions are\nclamped to the nearest valid position.\n\nOn macOS, the window position is relative to the top-left corner of\nthe visible screen area. This means that if the menu bar is visible, the\nwindow will be placed below the menu bar.\n",
     "setting": {
-      "order": 93,
+      "order": 92,
       "group": 3,
       "title": "Window position x",
       "guideTitle": "初始水平位置",
@@ -2488,7 +2488,7 @@
     "user": true,
     "help": null,
     "setting": {
-      "order": 94,
+      "order": 93,
       "group": 3,
       "title": "Window position y",
       "guideTitle": "初始垂直位置",
@@ -2513,7 +2513,7 @@
     "user": true,
     "help": "Whether to enable saving and restoring window state. Window state includes\ntheir position, size, tabs, splits, etc. Some window state requires shell\nintegration, such as preserving working directories. See `shell-integration`\nfor more information.\n\nThere are three valid values for this configuration:\n\n  * `default` will use the default system behavior. On macOS, this\n    will only save state if the application is forcibly terminated\n    or if it is configured systemwide via Settings.app.\n\n  * `never` will never save window state.\n\n  * `always` will always save window state whenever Mistty is exited.\n\nIf you change this value to `never` while Mistty is not running, the next\nMistty launch will NOT restore the window state.\n\nIf you change this value to `default` while Mistty is not running and the\nprevious exit saved state, the next Mistty launch will still restore the\nwindow state. This is because Mistty cannot know if the previous exit was\ndue to a forced save or not (macOS doesn't provide this information).\n\nIf you change this value so that window state is saved while Mistty is not\nrunning, the previous window state will not be restored because Mistty only\nsaves state on exit if this is enabled.\n\nThe default value is `default`.\n",
     "setting": {
-      "order": 95,
+      "order": 94,
       "group": 3,
       "title": "Window save state",
       "guideTitle": "窗口状态恢复策略",
@@ -2534,7 +2534,7 @@
     "user": true,
     "help": "Resize the window in discrete increments of the focused surface's cell size.\nIf this is disabled, surfaces are resized in pixel increments. Currently\nonly supported on macOS.",
     "setting": {
-      "order": 96,
+      "order": 95,
       "group": 3,
       "title": "Window step resize",
       "guideTitle": "按字符尺寸步进缩放",
@@ -2558,7 +2558,7 @@
     "user": true,
     "help": "The position where new tabs are created. Valid values:\n\n  * `current` - Insert the new tab after the currently focused tab,\n    or at the end if there are no focused tabs.\n\n  * `end` - Insert the new tab at the end of the tab list.",
     "setting": {
-      "order": 97,
+      "order": 96,
       "group": 3,
       "title": "Window new tab position",
       "guideTitle": "新标签插入位置",
@@ -2583,7 +2583,7 @@
     "user": true,
     "help": "Controls when drag handles are shown over splits,\nallowing splits to be rearranged with mouse controls.\n\nValid values:\n\n - `always`\n\n   Always display the drag handle, even when there's only one split.\n\n - `auto` *(default)*\n\n   Automatically show and hide the drag handle.\n\n   On macOS, the handle is only hidden when there's one split\n   in **fullscreen** mode, otherwise it's shown when hovered.\n\n - `never`\n\n   Never show the drag handle. Splits then cannot be rearranged with\n   mouse controls.\n\nAvailable since: 1.4.0.",
     "setting": {
-      "order": 107,
+      "order": 106,
       "group": 3,
       "title": "Drag handle",
       "guideTitle": "分屏拖动手柄显示策略",
@@ -2608,7 +2608,7 @@
     "user": true,
     "help": "This controls when resize overlays are shown. Resize overlays are a\ntransient popup that shows the size of the terminal while the surfaces are\nbeing resized. The possible options are:\n\n  * `always` - Always show resize overlays.\n  * `never` - Never show resize overlays.\n  * `after-first` - The resize overlay will not appear when the surface\n                    is first created, but will show up if the surface is\n                    subsequently resized.\n\nThe default is `after-first`.",
     "setting": {
-      "order": 108,
+      "order": 107,
       "group": 3,
       "title": "Resize overlay",
       "guideTitle": "缩放时显示行列数的策略",
@@ -2637,7 +2637,7 @@
     "user": true,
     "help": "If resize overlays are enabled, this controls the position of the overlay.\nThe possible options are:\n\n  * `center`\n  * `top-left`\n  * `top-center`\n  * `top-right`\n  * `bottom-left`\n  * `bottom-center`\n  * `bottom-right`\n\nThe default is `center`.",
     "setting": {
-      "order": 109,
+      "order": 108,
       "group": 3,
       "title": "Resize overlay position",
       "guideTitle": "缩放提示位置",
@@ -2658,7 +2658,7 @@
     "user": true,
     "help": "If resize overlays are enabled, this controls how long the overlay is\nvisible on the screen before it is hidden. The default is ¾ of a second or\n750 ms.\n\nThe duration is specified as a series of numbers followed by time units.\nWhitespace is allowed between numbers and units. Each number and unit will\nbe added together to form the total duration.\n\nThe allowed time units are as follows:\n\n  * `y` - 365 SI days, or 8760 hours, or 31536000 seconds. No adjustments\n    are made for leap years or leap seconds.\n  * `d` - one SI day, or 86400 seconds.\n  * `h` - one hour, or 3600 seconds.\n  * `m` - one minute, or 60 seconds.\n  * `s` - one second.\n  * `ms` - one millisecond, or 0.001 second.\n  * `us` or `µs` - one microsecond, or 0.000001 second.\n  * `ns` - one nanosecond, or 0.000000001 second.\n\nExamples:\n  * `1h30m`\n  * `45s`\n\nUnits can be repeated and will be added together. This means that\n`1h1h` is equivalent to `2h`. This is confusing and should be avoided.\nA future update may disallow this.\n\nThe maximum value is `584y 49w 23h 34m 33s 709ms 551µs 615ns`. Any\nvalue larger than this will be clamped to the maximum value.\n\nAvailable since 1.0.0",
     "setting": {
-      "order": 110,
+      "order": 109,
       "group": 3,
       "title": "Resize overlay duration",
       "guideTitle": "缩放提示持续时间",
@@ -2679,7 +2679,7 @@
     "user": true,
     "help": "If true, when there are multiple split panes, the mouse selects the pane\nthat is focused. This only applies to the currently focused window; e.g.\nmousing over a split in an unfocused window will not focus that split\nand bring the window to front.\n\nDefault is false.",
     "setting": {
-      "order": 129,
+      "order": 128,
       "group": 5,
       "title": "Focus follows mouse",
       "guideTitle": "焦点跟随鼠标",
@@ -2704,7 +2704,7 @@
     "user": true,
     "help": "Whether to allow programs running in the terminal to read/write to the\nsystem clipboard (OSC 52, for googling). The default is to allow clipboard\nreading after prompting the user and allow writing unconditionally.\n\nValid values are:\n\n  * `ask`\n  * `allow`\n  * `deny`\n",
     "setting": {
-      "order": 144,
+      "order": 143,
       "group": 7,
       "title": "Clipboard read",
       "guideTitle": "终端程序读取剪贴板的策略",
@@ -2729,7 +2729,7 @@
     "user": true,
     "help": null,
     "setting": {
-      "order": 145,
+      "order": 144,
       "group": 7,
       "title": "Clipboard write",
       "guideTitle": "终端程序写入剪贴板的策略",
@@ -2750,7 +2750,7 @@
     "user": true,
     "help": "The maximum size in bytes of a single clipboard write by a program\nrunning in the terminal via the Kitty clipboard protocol (OSC 5522).\nThis doesn't apply to OSC 52, which is limited by the maximum length\nof an escape sequence hardcoded into Mistty for now.\n\nData beyond the limit fails the entire write with an `EFBIG` status,\ndiscards the transaction, and leaves the clipboard untouched. Later\nwrite-related packets are ignored until a new write begins.\n\nThe data is buffered in memory while the write is in progress, so\nthis limit bounds how much memory a program can make Mistty\nallocate per write. A future improvement will attempt to spool large\nwrites to disk.\n\nThe default is 64 MiB, the minimum a conforming implementation must\naccept. Set this to `unlimited` to remove the limit, allowing writes\nbounded only by available memory. A value of `0` rejects every non-empty\nwrite. To reject clipboard writes entirely, use `clipboard-write = deny`\ninstead.\n\nConfiguration file changes take effect after restarting Mistty.\nRuntime actions such as keyboard shortcuts do not reload the file.\n\nAvailable since: 1.4.0",
     "setting": {
-      "order": 146,
+      "order": 145,
       "group": 7,
       "title": "Clipboard write limit bytes",
       "guideTitle": "写入剪贴板大小限制",
@@ -2771,7 +2771,7 @@
     "user": true,
     "help": "Trims trailing whitespace on data that is copied to the clipboard. This does\nnot affect data sent to the clipboard via `clipboard-write`. This only\napplies to trailing whitespace on lines that have other characters.\nCompletely blank lines always have their whitespace trimmed.",
     "setting": {
-      "order": 134,
+      "order": 133,
       "group": 5,
       "title": "Clipboard trim trailing spaces",
       "guideTitle": "复制时移除行尾空格",
@@ -2792,7 +2792,7 @@
     "user": true,
     "help": "Require confirmation before pasting text that appears unsafe. This helps\nprevent a \"copy/paste attack\" where a user may accidentally execute unsafe\ncommands by pasting text with newlines.",
     "setting": {
-      "order": 147,
+      "order": 146,
       "group": 7,
       "title": "Clipboard paste protection",
       "guideTitle": "粘贴保护",
@@ -2813,7 +2813,7 @@
     "user": true,
     "help": "If true, bracketed pastes will be considered safe. By default, bracketed\npastes are considered safe. \"Bracketed\" pastes are pastes while the running\nprogram has bracketed paste mode enabled (a setting set by the running\nprogram, not the terminal emulator).",
     "setting": {
-      "order": 148,
+      "order": 147,
       "group": 7,
       "title": "Clipboard paste bracketed safe",
       "guideTitle": "括号粘贴视为安全的策略",
@@ -2834,7 +2834,7 @@
     "user": true,
     "help": "Enables or disabled title reporting (CSI 21 t). This escape sequence\nallows the running program to query the terminal title. This is a common\nsecurity issue and is disabled by default.\n\nWarning: This can expose sensitive information at best and enable\narbitrary code execution at worst (with a maliciously crafted title\nand a minor amount of user interaction).\n\nAvailable since: 1.0.1",
     "setting": {
-      "order": 161,
+      "order": 160,
       "group": 7,
       "title": "Allow programs to query window titles",
       "guideTitle": "允许程序读取窗口标题",
@@ -2855,7 +2855,7 @@
     "user": true,
     "help": "The total amount of bytes that can be used for image data (e.g. the Kitty\nimage protocol) per terminal screen. The maximum value is 4,294,967,295\n(4GiB). The default is 320MB. If this is set to zero, then all image\nprotocols will be disabled.\n\nThis value is separate for primary and alternate screens so the effective\nlimit per surface is double.",
     "setting": {
-      "order": 169,
+      "order": 168,
       "group": 8,
       "title": "Terminal image storage limit",
       "guideTitle": "终端图像存储上限",
@@ -2881,7 +2881,7 @@
     "user": true,
     "help": "Whether to automatically copy selected text to the clipboard.\n\nValid values:\n\n* `none` - Do not copy selected text automatically.\n\n* `primary` - Compatibility value; has no effect on macOS.\n\n* `clipboard` - Copy text to the system clipboard only.\n\n* `both` - Copy to the system clipboard, equivalent to `clipboard`.\n\nThe default value is `none`.",
     "setting": {
-      "order": 135,
+      "order": 134,
       "group": 5,
       "title": "Copy selected text automatically",
       "guideTitle": "选中即复制的策略",
@@ -2908,7 +2908,7 @@
     "user": true,
     "help": "The action to take when the user right-clicks on the terminal surface.\n\nValid values:\n  * `context-menu` - Show the context menu.\n  * `paste` - Paste the contents of the clipboard.\n  * `copy` - Copy the selected text to the clipboard.\n  * `copy-or-paste` - If there is a selection, copy the selected text to\n     the clipboard; otherwise, paste the contents of the clipboard.\n  * `ignore` - Do nothing, ignore the right-click.\n\nThe default value is `context-menu`.",
     "setting": {
-      "order": 126,
+      "order": 125,
       "group": 5,
       "title": "Right click action",
       "guideTitle": "右键动作",
@@ -2933,7 +2933,7 @@
     "user": true,
     "help": "The action to take when the user middle-clicks on the terminal surface.\n\nValid values:\n  * `primary-paste` - Compatibility value; does nothing on macOS.\n  * `clipboard-paste` - Paste from the system clipboard.\n  * `ignore` - Do nothing, ignore the middle click.\n\nThe default value is `primary-paste`.",
     "setting": {
-      "order": 127,
+      "order": 126,
       "group": 5,
       "title": "Middle click action",
       "guideTitle": "中键动作",
@@ -2954,7 +2954,7 @@
     "user": true,
     "help": "The time in milliseconds between clicks to consider a click a repeat\n(double, triple, etc.) or an entirely new single click. A value of zero will\nuse a platform-specific default. The default on macOS is determined by the\nOS settings. On every other platform it is 500ms.",
     "setting": {
-      "order": 128,
+      "order": 127,
       "group": 5,
       "title": "Click repeat interval",
       "guideTitle": "连续点击判定间隔",
@@ -2975,7 +2975,7 @@
     "user": true,
     "help": "Additional configuration files to read. This configuration can be repeated\nto read multiple configuration files. Configuration files themselves can\nload more configuration files. Paths are relative to the file containing the\n`config-file` directive. For command-line arguments, paths are relative to\nthe current working directory.\n\nPrepend a ? character to the file path to suppress errors if the file does\nnot exist. If you want to include a file that begins with a literal ?\ncharacter, surround the file path in double quotes (\").\n\nCycles are not allowed. If a cycle is detected, an error will be logged and\nthe configuration file will be ignored.\n\nConfiguration files are loaded after the configuration they're defined\nwithin in the order they're defined. **THIS IS A VERY SUBTLE BUT IMPORTANT\nPOINT.** To put it another way: configuration files do not take effect\nuntil after the entire configuration is loaded. For example, in the\nconfiguration below:\n\n```\nconfig-file = \"foo\"\na = 1\n```\n\nIf \"foo\" contains `a = 2`, the final value of `a` will be 2, because\n`foo` is loaded after the configuration file that configures the\nnested `config-file` value.",
     "setting": {
-      "order": 165,
+      "order": 164,
       "group": 8,
       "title": "Additional configuration files",
       "guideTitle": "包含其他配置文件",
@@ -3099,7 +3099,7 @@
     "user": true,
     "help": "The position of the \"quick\" terminal window. To learn more about the\nquick terminal, see the documentation for the `toggle_quick_terminal`\nbinding action.\n\nValid values are:\n\n  * `top` - Terminal appears at the top of the screen.\n  * `bottom` - Terminal appears at the bottom of the screen.\n  * `left` - Terminal appears at the left of the screen.\n  * `right` - Terminal appears at the right of the screen.\n  * `center` - Terminal appears at the center of the screen.\n\nOn macOS, changing this configuration requires restarting Mistty\ncompletely.\n\nNote: There is no default keybind for toggling the quick terminal.\nTo enable this feature, bind the `toggle_quick_terminal` action to a key.",
     "setting": {
-      "order": 111,
+      "order": 110,
       "group": 4,
       "title": "Quick terminal position",
       "guideTitle": "出现位置",
@@ -3120,7 +3120,7 @@
     "user": true,
     "help": "The size of the quick terminal.\n\nThe size can be specified either as a percentage of the screen dimensions\n(height/width), or as an absolute size in pixels. Percentage values are\nsuffixed with `%` (e.g. `20%`) while pixel values are suffixed with `px`\n(e.g. `300px`). A bare value without a suffix is a config error.\n\nWhen only one size is specified, the size parameter affects the size of\nthe quick terminal on its *primary axis*, which depends on its position:\nheight for quick terminals placed on the top or bottom, and width for left\nor right. The primary axis of a centered quick terminal depends on the\nmonitor's orientation: height when on a landscape monitor, and width when\non a portrait monitor.\n\nThe *secondary axis* would be maximized for non-center positioned\nquick terminals unless another size parameter is specified, separated\nfrom the first by a comma (`,`). Percentage and pixel sizes can be mixed\ntogether: for instance, a size of `50%,500px` for a top-positioned quick\nterminal would be half a screen tall, and 500 pixels wide.\n\nAvailable since: 1.2.0",
     "setting": {
-      "order": 112,
+      "order": 111,
       "group": 4,
       "title": "Quick terminal size",
       "guideTitle": "快捷终端尺寸",
@@ -3145,7 +3145,7 @@
     "user": true,
     "help": "The screen where the quick terminal should show up.\n\nValid values are:\n\n * `main` - The screen that the operating system recommends as the main\n   screen. On macOS, this is the screen that is currently receiving\n   keyboard input. This screen is defined by the operating system and\n   not chosen by Mistty.\n\n * `mouse` - The screen that the mouse is currently hovered over.\n\n * `macos-menu-bar` - The screen that contains the macOS menu bar as\n   set in the display settings on macOS. This is a bit confusing because\n   every screen on macOS has a menu bar, but this is the screen that\n   contains the primary menu bar.\n\nThe default value is `main` because this is the recommended screen\nby the operating system.\n\n`macos-menu-bar` uses the screen containing the menu bar.\n",
     "setting": {
-      "order": 113,
+      "order": 112,
       "group": 4,
       "title": "Quick terminal screen",
       "guideTitle": "目标显示器",
@@ -3166,7 +3166,7 @@
     "user": true,
     "help": "Duration (in seconds) of the quick terminal enter and exit animation.\nSet to 0 to disable animation. Configuration file changes apply after\nrestarting Mistty.\n\nOnly implemented on macOS.",
     "setting": {
-      "order": 114,
+      "order": 113,
       "group": 4,
       "title": "Quick terminal animation duration",
       "guideTitle": "显示／隐藏动画时长",
@@ -3187,7 +3187,7 @@
     "user": true,
     "help": "Automatically hide the quick terminal when focus shifts to another window.\nSet it to false for the quick terminal to remain open even when it loses focus.\n\nDefaults to true.",
     "setting": {
-      "order": 115,
+      "order": 114,
       "group": 4,
       "title": "Quick terminal autohide",
       "guideTitle": "失去焦点时自动隐藏",
@@ -3211,7 +3211,7 @@
     "user": true,
     "help": "This configuration option determines the behavior of the quick terminal\nwhen switching between macOS spaces. macOS spaces are virtual desktops\nthat can be manually created or are automatically created when an\napplication is in full-screen mode.\n\nValid values are:\n\n * `move` - When switching to another space, the quick terminal will\n   also moved to the current space.\n\n * `remain` - The quick terminal will stay only in the space where it\n   was originally opened and will not follow when switching to another\n   space.\n\nThe default value is `move`.\n\nAvailable since: 1.1.0",
     "setting": {
-      "order": 116,
+      "order": 115,
       "group": 4,
       "title": "Quick terminal space behavior",
       "guideTitle": "跨桌面空间行为",
@@ -3293,7 +3293,7 @@
     "user": true,
     "help": "Sets the reporting format for OSC sequences that request color information.\nMistty currently supports OSC 10 (foreground), OSC 11 (background), and\nOSC 4 (256 color palette) queries, and by default the reported values\nare scaled-up RGB values, where each component are 16 bits. This is how\nmost terminals report these values. However, some legacy applications may\nrequire 8-bit, unscaled, components. We also support turning off reporting\naltogether. The components are lowercase hex values.\n\nAllowable values are:\n\n  * `none` - OSC 4/10/11 queries receive no reply\n\n  * `8-bit` - Color components are return unscaled, e.g. `rr/gg/bb`\n\n  * `16-bit` - Color components are returned scaled, e.g. `rrrr/gggg/bbbb`\n\nThe default value is `16-bit`.",
     "setting": {
-      "order": 170,
+      "order": 169,
       "group": 8,
       "title": "Color query response format",
       "guideTitle": "OSC 颜色查询响应格式",
@@ -3314,7 +3314,7 @@
     "user": true,
     "help": "If true, allows the \"KAM\" mode (ANSI mode 2) to be used within\nthe terminal. KAM disables keyboard input at the request of the\napplication. This is not a common feature and is not recommended\nto be enabled. This will not be documented further because\nif you know you need KAM, you know. If you don't know if you\nneed KAM, you don't need it.",
     "setting": {
-      "order": 162,
+      "order": 161,
       "group": 7,
       "title": "Allow terminal keyboard locking",
       "guideTitle": "允许终端键盘锁定模式",
@@ -3333,41 +3333,17 @@
       "values": []
     },
     "user": true,
-    "help": "Enable the native cursor animation. It moves a stable body with a connected trailing\nfollower, uniformly enlarges the body by up to 12%, and softly rounds it.\nLong moves accelerate from rest; short input remains responsive. The\ntrail connects recent submitted draw positions without a length cap and\nnever compresses the body. Repeated input retains the shape across gaps;\nafter movement stops, the native size\nand shape return. Block, bar, and underline cursors share the effect.\nShape and size changes reset motion. Hidden cursors are not drawn, but\nretain motion across application redraws. Unfocused, hollow, and lock\ncursors use the normal cursor. Reduced Motion disables the effect.\nSet to `false` to disable. Enabled by default.",
+    "help": "Animate the terminal cursor. Movement takes 24–160 ms, with a tapered\n40 ms trail connecting recently submitted positions. Repeated input\nup to 120 ms apart gradually speeds up movement to 2.5× over 300 ms.\nTurns preserve velocity along each axis that continues in the same direction.\nThe cursor expands by up to 12% and rounds during movement, then\nreturns to its native shape over 80 ms after the hold period.\n\nBlock, bar, and underline cursors share the effect. Size and shape changes\nblend over 100 ms. Hidden cursors retain motion across redraws. Unfocused,\nhollow, and lock cursors use the normal cursor. Reduce Motion disables\nthe effect. Enabled by default.",
     "setting": {
       "order": 71,
       "group": 2,
       "title": "Cursor effect",
       "guideTitle": "光标动画：开启／关闭",
       "editable": true,
-      "note": "",
+      "note": "移动耗时 24～160 毫秒，拖尾持续 40 毫秒。连续输入时逐渐加速，最高可达 2.5 倍。 / Movement takes 24–160 ms with a 40 ms trail. Repeated input accelerates up to 2.5×.",
       "kind": "bool",
       "multiline": false,
       "defaults": "cursor-effect = true\n",
-      "example": ""
-    }
-  },
-  {
-    "option": {
-      "name": "cursor-effect-mode",
-      "kind": "enumeration",
-      "values": [
-        "responsive",
-        "instant"
-      ]
-    },
-    "user": true,
-    "help": "Select the native cursor animation when `cursor-effect` is enabled:\n\n  * `responsive`: 24–160ms movement, 40ms trail, 80ms recovery.\n  * `instant`: the body immediately follows the real cursor, retaining\n    the 12% expansion. Submitted positions leave a 40ms fading trail\n    at up to 35% opacity, with no distance cap or clearing on reversal.\n    Shape recovery takes 80ms.\n\n`responsive` gradually accelerates during repeated target\nupdates no more than 120ms apart, reaching up to 2.5x over 300ms.\nTravel stays at least 24ms; trail and recovery timings are unchanged.\nTurns discard contrary velocity per axis, preserving useful motion on\nthe other axis. The last segment retains its accelerated deadline when\ninput stops, then the next isolated jump starts at normal speed.\n\nAll modes retain the existing shape transition and accessibility behavior.\nConfiguration file changes apply after restarting Mistty.",
-    "setting": {
-      "order": 72,
-      "group": 2,
-      "title": "Cursor animation mode",
-      "guideTitle": "光标动画方案",
-      "editable": true,
-      "note": "responsive：24～160ms 移动、40ms 拖尾、80ms 恢复；responsive 连续操作渐进加速至最高 2.5 倍，分轴转向，松键后保持最后一段时长。instant：主体立即到位并保留膨胀，40ms 淡出尾迹，不限制长度、不因折返清除。需 cursor-effect=true，重启生效。 / responsive uses 24–160ms travel, 40ms trail and 80ms recovery. It gradually accelerate repeats up to 2.5x, handle turns per axis and preserve the final deadline. instant snaps the expanding body with a fading 40ms trail, without a distance cap or clearing on reversal. Requires cursor-effect=true; restart to apply.",
-      "kind": "enum",
-      "multiline": false,
-      "defaults": "cursor-effect-mode = responsive\n",
       "example": ""
     }
   },
@@ -3380,7 +3356,7 @@
     "user": true,
     "help": "Animate wheel scrolling and explicit alternate-screen scroll regions.\nPrecision trackpad input follows pixel deltas without adding inertia.",
     "setting": {
-      "order": 124,
+      "order": 123,
       "group": 5,
       "title": "Smooth terminal scrolling",
       "guideTitle": "终端平滑滚动",
@@ -3407,7 +3383,7 @@
     "user": true,
     "help": "Bell features to enable. The format of this is a list of\nfeatures to enable separated by commas. If you prefix a feature with `no-`\nthen it is disabled. If you omit a feature, its default value is used.\n\nValid values are:\n\n * `system`\n\n   Play the system alert sound, as configured in System Settings.\n\n * `audio`\n\n   Play a custom sound. (Available since 1.3.0 on macOS)\n\n * `attention` *(enabled by default)*\n\n   Request attention when Mistty is unfocused by bouncing the Dock icon.\n\n * `title` *(enabled by default)*\n\n   Prepend a bell emoji (🔔) to the title of the alerted surface until the\n   terminal is re-focused or interacted with (such as on keyboard input).\n\n * `border`\n\n   Display a border around the alerted surface until the terminal is\n   re-focused or interacted with (such as on keyboard input).\n\nExample: `audio`, `no-audio`, `system`, `no-system`\n\nAvailable since: 1.2.0",
     "setting": {
-      "order": 152,
+      "order": 151,
       "group": 7,
       "title": "Bell features",
       "guideTitle": "终端铃声引发的提示动作",
@@ -3428,7 +3404,7 @@
     "user": true,
     "help": "If `audio` is an enabled bell feature, this is a path to an audio file. If\nthe path is not absolute, it is considered relative to the directory of the\nconfiguration file that it is referenced from, or from the current working\ndirectory if this is used as a CLI flag. The path may be prefixed with `~/`\nto reference the user's home directory.\n",
     "setting": {
-      "order": 153,
+      "order": 152,
       "group": 7,
       "title": "Bell audio path",
       "guideTitle": "铃声音频文件",
@@ -3449,7 +3425,7 @@
     "user": true,
     "help": "If `audio` is an enabled bell feature, this is the volume to play the audio\nfile at (relative to the system volume). This is a floating point number\nranging from 0.0 (silence) to 1.0 (as loud as possible). The default is 0.5.\n",
     "setting": {
-      "order": 154,
+      "order": 153,
       "group": 7,
       "title": "Bell audio volume",
       "guideTitle": "铃声音量",
@@ -3475,7 +3451,7 @@
     "user": true,
     "help": "If anything other than false, fullscreen mode on macOS will not use the\nnative fullscreen, but make the window fullscreen without animations and\nusing a new space. It's faster than the native fullscreen mode since it\ndoesn't use animations.\n\nImportant: tabs DO NOT WORK in this mode. Non-native fullscreen removes\nthe titlebar and macOS native tabs require the titlebar. If you use tabs,\nyou should not use this mode.\n\nIf you fullscreen a window with tabs, the currently focused tab will\nbecome fullscreen while the others will remain in a separate window in\nthe background. You can switch to that window using normal window-switching\nkeybindings such as command+tilde. When you exit fullscreen, the window\nwill return to the tabbed state it was in before.\n\nAllowable values are:\n\n  * `true` - Use non-native macOS fullscreen, hide the menu bar\n  * `false` - Use native macOS fullscreen\n  * `visible-menu` - Use non-native macOS fullscreen, keep the menu bar\n    visible\n  * `padded-notch` - Use non-native macOS fullscreen, hide the menu bar,\n    but ensure the window is not obscured by the notch on applicable\n    devices. The area around the notch will remain transparent currently,\n    but in the future we may fill it with the window background color.\n\nConfiguration file changes take effect after restarting Mistty.\nRuntime actions such as keyboard shortcuts do not reload the file.",
     "setting": {
-      "order": 98,
+      "order": 97,
       "group": 3,
       "title": "macOS non native fullscreen",
       "guideTitle": "非原生全屏模式",
@@ -3499,7 +3475,7 @@
     "user": true,
     "help": "Whether the window buttons in the macOS titlebar are visible. The window\nbuttons are the colored buttons in the upper left corner of most macOS apps,\nalso known as the traffic lights, that allow you to close, miniaturize, and\nzoom the window.\n\nThis setting has no effect when `window-decoration = none` or\n`macos-titlebar-style = hidden`, as the window buttons are always hidden in\nthese modes.\n\nValid values are:\n\n  * `visible` - Show the window buttons.\n  * `hidden` - Hide the window buttons.\n\nThe default value is `visible`.\n\nConfiguration file changes take effect after restarting Mistty.\nRuntime actions such as keyboard shortcuts do not reload the file.\n\nAvailable since: 1.2.0",
     "setting": {
-      "order": 99,
+      "order": 98,
       "group": 3,
       "title": "macOS window buttons",
       "guideTitle": "窗口红黄绿按钮",
@@ -3525,7 +3501,7 @@
     "user": true,
     "help": "The style of the macOS titlebar. Available values are: \"native\",\n\"transparent\", \"tabs\", and \"hidden\".\n\nThe \"native\" style uses the native macOS titlebar with zero customization.\nThe titlebar will match your window theme (see `window-theme`).\n\nThe \"transparent\" style is the same as \"native\" but the titlebar will\nbe transparent and allow your window background color to come through.\nThis makes a more seamless window appearance but looks a little less\ntypical for a macOS application and may not work well with all themes.\n\nThe \"transparent\" style will also update in real-time to dynamic\nchanges to the window background color, e.g. via OSC 11. To make this\nmore aesthetically pleasing, this only happens if the terminal is\na window, tab, or split that borders the top of the window. This\navoids a disjointed appearance where the titlebar color changes\nbut all the topmost terminals don't match.\n\nThe \"tabs\" style is a completely custom titlebar that integrates the\ntab bar into the titlebar. This titlebar always matches the background\ncolor of the terminal. There are some limitations to this style:\nOn macOS 13 and below, saved window state will not restore tabs correctly.\nmacOS 14 does not have this issue and any other macOS version has not\nbeen tested.\n\nThe \"hidden\" style hides the titlebar. Unlike `window-decoration = none`,\nhowever, it does not remove the frame from the window or cause it to have\nsquared corners. Changing to or from this option at run-time may affect\nexisting windows in buggy ways.\n\nWhen \"hidden\", the top titlebar area can no longer be used for dragging\nthe window. To drag the window, you can use option+click on the resizable\nareas of the frame to drag the window. This is a standard macOS behavior\nand not something Mistty enables.\n\nThe default value is \"hidden\", preserving the frame and rounded corners.\n\nConfiguration file changes take effect after restarting Mistty.\nRuntime actions such as keyboard shortcuts do not reload the file.",
     "setting": {
-      "order": 100,
+      "order": 99,
       "group": 3,
       "title": "macOS titlebar style",
       "guideTitle": "标题栏样式",
@@ -3549,7 +3525,7 @@
     "user": true,
     "help": "Whether the proxy icon in the macOS titlebar is visible. The proxy icon\nis the icon that represents the folder of the current working directory.\nYou can see this very clearly in the macOS built-in Terminal.app\ntitlebar.\n\nThe proxy icon is only visible with the native macOS titlebar style.\n\nValid values are:\n\n  * `visible` - Show the proxy icon.\n  * `hidden` - Hide the proxy icon.\n\nThe default value is `visible`.\n\nConfiguration file changes take effect after restarting Mistty.\nRuntime actions such as keyboard shortcuts do not reload the file.",
     "setting": {
-      "order": 101,
+      "order": 100,
       "group": 3,
       "title": "macOS titlebar proxy icon",
       "guideTitle": "标题栏目录代理图标",
@@ -3594,7 +3570,7 @@
     "user": true,
     "help": "macOS doesn't have a distinct \"alt\" key and instead has the \"option\"\nkey which behaves slightly differently. On macOS by default, the\noption key plus a character will sometimes produce a Unicode character.\nFor example, on US standard layouts option-b produces \"∫\". This may be\nundesirable if you want to use \"option\" as an \"alt\" key for keybindings\nin terminal programs or shells.\n\nThis configuration lets you change the behavior so that option is treated\nas alt.\n\nThe default behavior (unset) will depend on your active keyboard\nlayout. If your keyboard layout is one of the keyboard layouts listed\nbelow, then the default value is \"true\". Otherwise, the default\nvalue is \"false\". Keyboard layouts with a default value of \"true\" are:\n\n  - U.S. Standard\n  - U.S. International\n\nNote that if an *Option*-sequence doesn't produce a printable character, it\nwill be treated as *Alt* regardless of this setting. (e.g. `alt+ctrl+a`).\n\nExplicit values that can be set:\n\nIf `true`, the *Option* key will be treated as *Alt*. This makes terminal\nsequences expecting *Alt* to work properly, but will break Unicode input\nsequences on macOS if you use them via the *Alt* key.\n\nYou may set this to `false` to restore the macOS *Alt* key unicode\nsequences but this will break terminal sequences expecting *Alt* to work.\n\nThe values `left` or `right` enable this for the left or right *Option*\nkey, respectively.",
     "setting": {
-      "order": 120,
+      "order": 119,
       "group": 5,
       "title": "macOS option as alt",
       "guideTitle": "Option 键作为 Alt 的策略",
@@ -3621,7 +3597,7 @@
     "user": true,
     "help": "Whether to enable the macOS window shadow. The default value is true.\nWith some window managers and window transparency settings, you may\nfind false more visually appealing.",
     "setting": {
-      "order": 102,
+      "order": 101,
       "group": 3,
       "title": "macOS window shadow",
       "guideTitle": "窗口阴影",
@@ -3666,7 +3642,7 @@
     "user": true,
     "help": "If true, Mistty on macOS will automatically enable the \"Secure Input\"\nfeature when it detects that a password prompt is being displayed.\n\n\"Secure Input\" is a macOS security feature that prevents applications from\nreading keyboard events. This can always be enabled manually using the\n`Mistty > Secure Keyboard Entry` menu item.\n\nNote that automatic password prompt detection is based on heuristics\nand may not always work as expected. Specifically, it does not work\nover SSH connections, but there may be other cases where it also\ndoesn't work.\n\nA reason to disable this feature is if you find that it is interfering\nwith legitimate accessibility software (or software that uses the\naccessibility APIs), since secure input prevents any application from\nreading keyboard events.",
     "setting": {
-      "order": 157,
+      "order": 156,
       "group": 7,
       "title": "Enable Secure Input for password prompts",
       "guideTitle": "密码输入时自动开启安全输入",
@@ -3687,7 +3663,7 @@
     "user": true,
     "help": "If true, Mistty will show a graphical indication when secure input is\nenabled. This indication is generally recommended to know when secure input\nis enabled.\n\nNormally, secure input is only active when a password prompt is displayed\nor it is manually (and typically temporarily) enabled. However, if you\nalways have secure input enabled, the indication can be distracting and\nyou may want to disable it.",
     "setting": {
-      "order": 158,
+      "order": 157,
       "group": 7,
       "title": "Show Secure Input status",
       "guideTitle": "安全输入状态提示",
@@ -3708,7 +3684,7 @@
     "user": true,
     "help": "If true, Mistty exposes and handles the built-in AppleScript dictionary\non macOS.\n\nIf false, all AppleScript interactions are disabled. This includes\nAppleScript commands and AppleScript object lookup for windows, tabs,\nand terminals.\n\nThe default is true.",
     "setting": {
-      "order": 159,
+      "order": 158,
       "group": 7,
       "title": "Allow AppleScript control",
       "guideTitle": "允许 AppleScript 控制",
@@ -3733,7 +3709,7 @@
     "user": true,
     "help": "Whether macOS Shortcuts are allowed to control Mistty.\n\nMistty exposes a number of actions that allow Shortcuts to\ncontrol and interact with Mistty. This includes creating new\nterminals, sending text to terminals, running commands, invoking\nany keybind action, etc.\n\nThis is a powerful feature but can be a security risk if a malicious\nshortcut is able to be installed and executed. Therefore, this\nconfiguration allows you to disable this feature.\n\nValid values are:\n\n* `ask` - Ask the user whether for permission. Mistty will remember\n  this choice and never ask again. This is similar to other macOS\n  permissions such as microphone access, camera access, etc.\n\n* `allow` - Allow Shortcuts to control Mistty without asking.\n\n* `deny` - Deny Shortcuts from controlling Mistty.\n\nAvailable since: 1.2.0",
     "setting": {
-      "order": 160,
+      "order": 159,
       "group": 7,
       "title": "Shortcuts app control permissions",
       "guideTitle": "快捷指令控制应用的许可策略",
@@ -3754,7 +3730,7 @@
     "user": true,
     "help": "If `true` (default), applications running in the terminal can show desktop\nnotifications using certain escape sequences such as OSC 9 or OSC 777.",
     "setting": {
-      "order": 155,
+      "order": 154,
       "group": 7,
       "title": "Desktop notifications",
       "guideTitle": "允许终端桌面通知",
@@ -3775,7 +3751,7 @@
     "user": true,
     "help": "If `true` (default), applications running in the terminal can show\ngraphical progress bars using the ConEmu OSC 9;4 escape sequence.\nIf `false`, progress bar sequences are silently ignored.",
     "setting": {
-      "order": 156,
+      "order": 155,
       "group": 7,
       "title": "System progress indicator",
       "guideTitle": "系统进度提示",
@@ -3838,7 +3814,7 @@
     "user": true,
     "help": "This will be used to set the `TERM` environment variable.\nHACK: We set this with an `xterm` prefix because vim uses that to enable key\nprotocols (specifically this will enable `modifyOtherKeys`), among other\nfeatures. An option exists in vim to modify this: `:set\nkeyprotocol=mistty:kitty`, however a bug in the implementation prevents it\nfrom working properly. https://github.com/vim/vim/pull/13211 fixes this.",
     "setting": {
-      "order": 171,
+      "order": 170,
       "group": 8,
       "title": "TERM environment identifier",
       "guideTitle": "TERM 环境标识",
@@ -3859,7 +3835,7 @@
     "user": true,
     "help": "String to send when we receive `ENQ` (`0x05`) from the command that we are\nrunning. Defaults to an empty string if not set.",
     "setting": {
-      "order": 172,
+      "order": 171,
       "group": 8,
       "title": "Response text for ENQ queries",
       "guideTitle": "ENQ 查询响应文本",

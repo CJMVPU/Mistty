@@ -132,7 +132,7 @@ nonisolated struct CoreTextShapingSession: ~Copyable {
             let text = layoutInput!.advanced(by: layoutCapacity * MemoryLayout<ShapingUnit>.stride).bindMemory(to: UInt16.self, capacity: layoutCapacity)
             let count = CoreTextRunPlanner.encode(.init(start: run.units, count: run.count), text: text, units: units)
             let written = CoreTextShaper.shape(text: .init(start: text, count: count), units: units,
-                                               attributes: Unmanaged<CFDictionary>.fromOpaque(attributes).takeUnretainedValue(),
+                                               attributes: attributes,
                                                releases: releases, storage: storage)
             guard written >= 0 else { return false }
         } else if run.count > 0 {

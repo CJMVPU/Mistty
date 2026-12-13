@@ -1,17 +1,12 @@
 import CoreText
+import Foundation
 
 nonisolated enum CoreTextShaper {
     // The terminal already establishes cell order. Force even embedding level
     // so Core Text cannot reorder a trailing space into a separate leading run.
     // Core Text queries this immutable CF dictionary on every run.
     private nonisolated(unsafe) static let options: CFDictionary? = {
-        var level: Int32 = 0
-        guard let number = CFNumberCreate(nil, .sInt32Type, &level) else { return nil }
-        var key: UnsafeRawPointer? = UnsafeRawPointer(Unmanaged.passUnretained(kCTTypesetterOptionForcedEmbeddingLevel).toOpaque())
-        var value: UnsafeRawPointer? = UnsafeRawPointer(Unmanaged.passUnretained(number).toOpaque())
-        var keys = kCFTypeDictionaryKeyCallBacks
-        var values = kCFTypeDictionaryValueCallBacks
-        return withExtendedLifetime(number) { CFDictionaryCreate(nil, &key, &value, 1, &keys, &values) }
+        [kCTTypesetterOptionForcedEmbeddingLevel: 0] as CFDictionary
     }()
 
     static func shape(

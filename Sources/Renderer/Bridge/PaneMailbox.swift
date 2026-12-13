@@ -1,27 +1,22 @@
 import Foundation
 import Synchronization
 
-/// Only Swift producers and the pane worker exchange these values. A successful
-/// font transfer keeps the previous grid alive until the scene stops using it.
+/// Each queued update and each active scene retains its own resources.
 nonisolated enum PaneCommand {
     case focus(Bool)
     case visible(Bool)
     case blink
     case resize(PaneGeometry)
-    case font(grid: UnsafeMutableRawPointer, previous: UnsafeRawPointer, registry: FontGridRegistry)
+    case font(RenderFontGrid)
     case style(PaneStyleUpdate)
     case crash
-
-    fileprivate func retire() {
-        if case let .font(_, previous, registry) = self { registry.release(previous) }
-    }
 }
 
 /// Bounded single-consumer ring. The driver runs without the condition lock,
-/// including when dropping an old style or returning a font to the registry.
+/// including when releasing a discarded style or font grid.
 nonisolated final class PaneMailbox: @unchecked Sendable {
     private let condition = NSCondition()
-    private var ring = [PaneCommand?](repeating: nil, count: SessionMailbox.capacity)
+    private var ring = [PaneCommand?](repeating: nil, count: MailboxLimits.capacity)
     private var head = 0
     private var count = 0
     private var waiters = 0
@@ -59,10 +54,9 @@ nonisolated final class PaneMailbox: @unchecked Sendable {
 
     /// Later arrivals and the suffix after a failed adoption get another wake.
     func drain(_ apply: (PaneCommand) -> Bool) -> Bool {
-        let budget = min(SessionMailbox.batchSize, pending)
+        let budget = min(MailboxLimits.batchSize, pending)
         for _ in 0..<budget {
             guard let command = pop() else { break }
-            defer { command.retire() }
             if !apply(command) { break }
         }
         return pending != 0
@@ -79,7 +73,7 @@ nonisolated final class PaneMailbox: @unchecked Sendable {
     /// using the grid referenced by the oldest transfer.
     func discard() {
         close()
-        while let command = pop() { command.retire() }
+        while pop() != nil {}
     }
 
     deinit { discard() }

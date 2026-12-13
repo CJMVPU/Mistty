@@ -16,7 +16,7 @@ nonisolated final class SessionSearch: @unchecked Sendable {
     private let pending = Mutex<Status?>(nil)
     private var previous: Status?
     private var index: TerminalSearchIndex?
-    private var navigation = [Int8]()
+    private var navigation = ArraySlice<Int8>()
     private var stalled = false
 
     init(channel: SessionGrid, redraw: @escaping @Sendable () -> Void, wake: @escaping @Sendable () -> Void) {
@@ -106,10 +106,11 @@ nonisolated final class SessionSearch: @unchecked Sendable {
                     index.refresh(channel.grid)
                     return false
                 }
-                return index.navigate(navigation[0], grid: channel.grid) || index.total == 0
+                return index.navigate(navigation[navigation.startIndex], grid: channel.grid) || index.total == 0
             }
             if applied {
                 navigation.removeFirst()
+                if navigation.isEmpty { navigation = [] }
             } else if index.complete {
                 stalled = true
                 return false

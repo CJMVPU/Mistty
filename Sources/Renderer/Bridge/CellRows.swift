@@ -1,10 +1,25 @@
 import MisttyGPU
 
 typealias RenderRGBA = ShaderUchar4
-typealias CellRowFrame = CellUploadInput
 
-private nonisolated extension UnsafeMutableRawPointer {
-    var cellRows: TerminalCellRows { Unmanaged<TerminalCellRows>.fromOpaque(self).takeUnretainedValue() }
+nonisolated struct CellRowSource {
+    var glyphs: UnsafePointer<TerminalGlyphInstance>! = nil
+    var len: Int = 0
+}
+
+nonisolated struct CellUploadInput {
+    var rows: UnsafePointer<CellRowSource>! = nil
+    var versions: UnsafePointer<UInt64>! = nil
+    var backgrounds: UnsafePointer<UInt32>! = nil
+    var cursor_before: UnsafePointer<TerminalGlyphInstance>! = nil
+    var cursor_after: UnsafePointer<TerminalGlyphInstance>! = nil
+    var row_count: Int = 0
+    var columns: Int = 0
+    var glyph_count: Int = 0
+    var revision: UInt64 = 0
+    var row_generation: UInt64 = 0
+    var background_revision: UInt64 = 0
+    var invalidate: Bool = false
 }
 
 /// A failed resize leaves the previous planes intact. A failed row keeps its
@@ -23,7 +38,7 @@ nonisolated extension TerminalCellRows {
         var marked: PreeditLayout?
         if let owner = batch.preedit, batch.columns > 0, batch.cursor_y < batch.rows,
            full || batch.dirty[Int(batch.cursor_y)] {
-            marked = layoutTerminalPreedit(owner, batch.cursor_x, batch.columns - 1)
+            marked = owner.layout(start: Int(batch.cursor_x), last: Int(batch.columns) - 1)
         }
         var complete = true
         for y in 0..<Int(batch.rows) where full || batch.dirty[y] {

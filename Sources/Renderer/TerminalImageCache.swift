@@ -1,3 +1,6 @@
+#if !MISTTY_REPLAY
+import Metal
+#endif
 import Darwin
 import OSLog
 
@@ -38,7 +41,7 @@ nonisolated extension RenderImageSlots {
             let target = replacement.position(keys[i])
             replacement.occupied[target] = 0x80
             replacement.keys[target] = keys[i]
-            replacement.entries[target] = entries[i]
+            (replacement.entries + target).moveInitialize(from: entries + i, count: 1)
         }
         free(entries)
         self = replacement
@@ -52,12 +55,13 @@ nonisolated extension RenderImageSlots {
         if occupied[slot] == 1 { removed -= 1 }
         occupied[slot] = 0x80
         keys[slot] = id
-        entries[slot] = value
+        (entries + slot).initialize(to: value)
         count += 1
         return true
     }
 
     mutating func erase(at slot: Int) {
+        (entries + slot).deinitialize(count: 1)
         occupied[slot] = 1
         count -= 1
         removed += 1
@@ -66,6 +70,7 @@ nonisolated extension RenderImageSlots {
     mutating func release() {
         for index in 0..<capacity where occupied[index] == 0x80 {
             withUnsafeMutablePointer(to: &entries[index].image) { TerminalImageTexture(record: $0).replace(with: nil) }
+            (entries + index).deinitialize(count: 1)
         }
         free(entries)
         self = .init()
@@ -99,19 +104,21 @@ nonisolated extension RenderImageSlots {
         return true
     }
 
-    mutating func upload(device: UnsafeMutableRawPointer, resources: RenderImageResources) -> Bool {
+    #if !MISTTY_REPLAY
+    mutating func upload(device: any MTLDevice) -> Bool {
         var success = true
         for index in 0..<capacity where occupied[index] == 0x80 {
-            let result = withUnsafeMutablePointer(to: &entries[index].image) { TerminalImageTexture(record: $0).sync(device: device, resources: resources) }
+            let result = withUnsafeMutablePointer(to: &entries[index].image) { TerminalImageTexture(record: $0).sync(device: device) }
             switch result {
             case RenderImageStatus.remove: erase(at: index)
             case RenderImageStatus.keep: break
             default:
                 let id = keys[index]
-                Logger(subsystem: "Mistty", category: "renderer_image").warning("Failed to upload image \(id) with status \(result)")
+                Logger(subsystem: "Mistty", category: "renderer_image").warning("Failed to upload image \(id) with status \(String(describing: result))")
                 success = false
             }
         }
         return success
     }
+    #endif
 }

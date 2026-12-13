@@ -1,88 +1,74 @@
 import Foundation
 import CoreText
 
-nonisolated extension FontRasterResources {
-    func grid(faces: UnsafeMutableRawPointer, releases: UnsafeMutableRawPointer?, metrics: FontCellMetrics) -> RenderFontGrid {
-        .init(resource_id: id, release_service: releases, codepoints: matches, glyphs: Unmanaged.passUnretained(glyphs).toOpaque(),
-              atlas_grayscale: Unmanaged.passUnretained(grayscale).toOpaque(), atlas_color: Unmanaged.passUnretained(color).toOpaque(),
-              faces: faces, lock: lock, metrics: metrics)
-    }
+nonisolated struct ShapingRun {
+    var hash: UInt64 = 0
+    var attributes: CFDictionary?
+    var units: UnsafePointer<ShapingUnit>!
+    var count = 0
 }
 
-/// Shared font grids are scoped to one App. Keys have content equality, including hash collisions.
+nonisolated struct RenderSceneSettings {
+    var grid: RenderFontGrid?
+    var geometry = PaneGeometry()
+    var visible = false
+    var focused = false
+}
+
+/// The resources own the lock and match table for the lifetime of the grid.
+/// Readers and writers synchronize mutable glyph state with this shared lock.
+nonisolated final class RenderFontGrid {
+    let resources: FontRasterResources
+    let faces: ConfiguredFontFaces
+    let releases: CoreTextReleaseQueue
+    let metrics: FontCellMetrics
+
+    init(resources: FontRasterResources, faces: ConfiguredFontFaces, releases: CoreTextReleaseQueue) {
+        self.resources = resources
+        self.faces = faces
+        self.releases = releases
+        metrics = faces.metrics
+    }
+
+    var cell: SessionCellSize { .init(width: metrics.cell_width, height: metrics.cell_height) }
+    var lock: UnsafeMutablePointer<pthread_rwlock_t> { resources.lock }
+}
+
+/// The registry shares live grids without extending the lifetime of a closed pane.
 nonisolated final class FontGridRegistry: @unchecked Sendable {
-    struct Key: Hashable {
+    private struct Key: Hashable {
         let settings: FontGridPlan.Settings
         let points: Float
         let xdpi, ydpi: UInt16
     }
 
-    private final class Entry {
-        let key: Key
-        let faces: ConfiguredFontFaces
-        let resources: FontRasterResources
-        let grid: UnsafeMutablePointer<RenderFontGrid>
-        var references = 1
-
-        init?(key: Key, source: FontGridPlan, size: RasterFontSize, releases: CoreTextReleaseQueue,
-              allocate: (Int) -> UnsafeMutableRawPointer?) {
-            self.key = key
-            faces = ConfiguredFontFaces(source, size: size, diagnostics: true)
-            guard (try? faces.populate()) != nil, let resources = FontRasterResources(),
-                  let memory = allocate(MemoryLayout<RenderFontGrid>.stride) else { return nil }
-            self.resources = resources
-            grid = memory.bindMemory(to: RenderFontGrid.self, capacity: 1)
-            grid.initialize(to: resources.grid(faces: Unmanaged.passUnretained(faces).toOpaque(),
-                                               releases: Unmanaged.passUnretained(releases).toOpaque(), metrics: faces.metrics))
-        }
-
-        var lease: FontGridRef {
-            let metrics = grid.pointee.metrics
-            return .init(key: Unmanaged.passUnretained(self).toOpaque(), grid: grid,
-                         cell: .init(width: metrics.cell_width, height: metrics.cell_height))
-        }
-
-        deinit { grid.deinitialize(count: 1); free(grid) }
+    private struct Entry {
+        weak var grid: RenderFontGrid?
     }
 
     private var entries: [Key: Entry] = [:]
     private let lock = NSLock()
     private let releases = CoreTextReleaseQueue()
+    private let makeResources: () -> FontRasterResources?
 
-    private let allocate: (Int) -> UnsafeMutableRawPointer?
+    init(makeResources: @escaping () -> FontRasterResources? = { FontRasterResources() }) {
+        self.makeResources = makeResources
+    }
 
-    init(allocateGrid: @escaping (Int) -> UnsafeMutableRawPointer? = malloc) { allocate = allocateGrid }
-
-    func acquire(_ source: FontGridPlan, size: RasterFontSize) -> FontGridRef? {
+    func acquire(_ source: FontGridPlan, size: RasterFontSize) -> RenderFontGrid? {
         let key = Key(settings: source.settings, points: size.points, xdpi: size.xdpi, ydpi: size.ydpi)
-        lock.lock()
-        defer { lock.unlock() }
-        if let entry = entries[key] {
-            entry.references += 1
-            return entry.lease
+        return lock.withLock {
+            if let grid = entries[key]?.grid { return grid }
+            entries = entries.filter { $0.value.grid != nil }
+            let faces = ConfiguredFontFaces(source, size: size, diagnostics: true)
+            guard (try? faces.populate()) != nil, let resources = makeResources() else { return nil }
+            let grid = RenderFontGrid(resources: resources, faces: faces, releases: releases)
+            entries[key] = Entry(grid: grid)
+            return grid
         }
-        guard let entry = Entry(key: key, source: source, size: size, releases: releases, allocate: allocate) else { return nil }
-        entries[key] = entry
-        return entry.lease
     }
 
-    func release(_ handle: UnsafeRawPointer) {
-        lock.lock()
-        defer { lock.unlock() }
-        let entry = Unmanaged<Entry>.fromOpaque(handle).takeUnretainedValue()
-        precondition(entries[entry.key] === entry && entry.references > 0)
-        entry.references -= 1
-        if entry.references == 0 { entries.removeValue(forKey: entry.key) }
-    }
+    var count: Int { lock.withLock { entries.values.count { $0.grid != nil } } }
 
-    var count: Int {
-        lock.lock()
-        defer { lock.unlock() }
-        return entries.count
-    }
-
-    deinit {
-        entries.removeAll()
-        releases.close()
-    }
+    deinit { releases.close() }
 }

@@ -10,7 +10,7 @@ nonisolated struct SessionBytes {
 nonisolated struct SessionCommandConfig {
     var surfaceID: UInt64 = 0
     var processEnvironment: UnsafePointer<UnsafePointer<CChar>?>?
-    var overrides: [(key: SessionBytes, value: SessionBytes)] = []
+    var overrides = [LaunchVariable]()
     var surfaceEnvironment: [String: String] = [:]
     var arguments: [SessionBytes] = []
     var resources = SessionBytes()

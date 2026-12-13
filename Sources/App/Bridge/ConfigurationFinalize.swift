@@ -1,4 +1,4 @@
-import Darwin
+import AppKit
 import OSLog
 
 nonisolated extension ConfigurationStorage {
@@ -22,7 +22,7 @@ nonisolated extension ConfigurationStorage {
     }
     static let launchEnvironment = LaunchEnvironment()
 
-    static func finalizeGeneration(_ value: inout UnsafeMutableRawPointer) throws {
+    static func finalizeGeneration(_ value: inout OptionGeneration) throws {
         try resolveTheme(&value)
         let reader = ConfigurationDisplay(config: value, fields: optionFields)
         func slot<T>(_ name: StaticString, _ type: T.Type) -> UnsafeMutablePointer<T> {
@@ -44,22 +44,27 @@ nonisolated extension ConfigurationStorage {
         if reader.bits("link-url") == 0 { slot("link", Bool.self).pointee = false }
         slot("key-remap", ConfigKeyRemaps.self).pointee.order()
 
-        var effective = OptionEffectiveValues()
-        typealias Families = ConfigStrings
-        effective.families = [slot("font-family", Families.self), slot("font-family-bold", Families.self),
-                              slot("font-family-italic", Families.self), slot("font-family-bold-italic", Families.self)]
+        if let regular = value.strings[descriptor("font-family").order] {
+            for name: StaticString in ["font-family-bold", "font-family-italic", "font-family-bold-italic"] {
+                let index = descriptor(name).order
+                if value.strings[index] == nil { value.strings[index] = regular }
+            }
+        }
+        func clamp(_ value: inout Double, _ lower: Double, _ upper: Double) {
+            value = fmin(upper, fmax(lower, value))
+        }
         let multiplier = slot("mouse-scroll-multiplier", ScrollMultiplier.self)
-        let precision = MemoryLayout<ScrollMultiplier>.offset(of: \.precision)!
-        let discrete = MemoryLayout<ScrollMultiplier>.offset(of: \.discrete)!
-        effective.scroll_precision = (UnsafeMutableRawPointer(multiplier) + precision).assumingMemoryBound(to: Double.self)
-        effective.scroll_discrete = (UnsafeMutableRawPointer(multiplier) + discrete).assumingMemoryBound(to: Double.self)
-        effective.split_opacity = slot("unfocused-split-opacity", Double.self)
-        effective.contrast = slot("minimum-contrast", Double.self)
-        effective.faint_opacity = slot("faint-opacity", Double.self)
-        effective.window_width = slot("window-width", UInt32.self)
-        effective.window_height = slot("window-height", UInt32.self)
-        effective.click_interval = slot("click-repeat-interval", UInt32.self)
-        finalizeEffectiveConfiguration(&effective)
+        clamp(&multiplier.pointee.precision, 0.01, 10_000)
+        clamp(&multiplier.pointee.discrete, 0.01, 10_000)
+        clamp(&slot("unfocused-split-opacity", Double.self).pointee, 0.15, 1)
+        clamp(&slot("minimum-contrast", Double.self).pointee, 1, 21)
+        clamp(&slot("faint-opacity", Double.self).pointee, 0, 1)
+        for (key, minSize): (StaticString, UInt32) in [("window-width", 10), ("window-height", 4)] {
+            let size = slot(key, UInt32.self)
+            if size.pointee > 0 { size.pointee = max(minSize, size.pointee) }
+        }
+        let interval = slot("click-repeat-interval", UInt32.self)
+        if interval.pointee == 0 { interval.pointee = UInt32(ceil(NSEvent.doubleClickInterval * 1000)) }
     }
 
     private static func logLaunch(_ status: Int32, command: LaunchCommand, directory: ConfigDirectory) {
@@ -83,12 +88,12 @@ nonisolated extension ConfigurationStorage {
         }
     }
 
-    private static func resolveTheme(_ value: inout UnsafeMutableRawPointer) throws {
+    private static func resolveTheme(_ value: inout OptionGeneration) throws {
         let slot = fieldAddress("theme", in: value).assumingMemoryBound(to: ConfigTheme.self)
         guard slot.pointee.light.bytes != nil else { return }
         guard expandConfigurationTheme(slot) else { throw ParseFailure(name: "OutOfMemory") }
         let light = Array(slot.pointee.light.configBytes), dark = Array(slot.pointee.dark.configBytes)
-        let appearance = (value + NativeOptions.shared.layout.appearance).load(as: UInt8.self) != 0
+        let appearance = value.dark
         var failure: Error?
         let success = ConfigurationTheme.load(appearance ? dark : light, directory: {
             $0.path.bytes(bundleIdentifier: configurationBundleIdentifier)
@@ -109,24 +114,22 @@ nonisolated extension ConfigurationStorage {
                 try assignOption(key: .init(start: key.utf8Start, count: key.utf8CodeUnitCount),
                                  value: .init(start: system.utf8Start, count: system.utf8CodeUnitCount), line: 0, path: nil, into: value)
             }
-            (value + NativeOptions.shared.layout.theme_dependent).storeBytes(of: true, as: Bool.self)
+            value.themeDependent = true
         }
     }
 
     /// Assemble the theme first, then replay the user's settings. Publish the
     /// replacement only after every step that can fail has succeeded.
-    private static func applyTheme(fd: Int32, path: InputBytes, dark: Bool, into value: inout UnsafeMutableRawPointer) throws {
-        var replacement = try openGeneration(dark: dark)
-        defer { disposeGeneration(replacement) }
+    private static func applyTheme(fd: Int32, path: InputBytes, dark: Bool, into value: inout OptionGeneration) throws {
+        let replacement = try openGeneration(dark: dark)
         let layout = NativeOptions.shared.layout
-        var palette = ConfigPaletteTarget(colors: (replacement + layout.palette_value).assumingMemoryBound(to: UInt32.self),
+        var palette = ConfigPaletteTarget(colors: (replacement.bytes + layout.palette_value).assumingMemoryBound(to: UInt32.self),
                                                        defaults: NativeOptions.shared.catalog.default_palette,
-                                                       mask: (replacement + layout.palette_mask).assumingMemoryBound(to: UInt64.self))
+                                                       mask: (replacement.bytes + layout.palette_mask).assumingMemoryBound(to: UInt64.self))
         try parseText(.init(start: nil, count: 0), fd: fd, path: path, into: replacement, palette: &palette)
-        let destination = journals(replacement), original = journals(value)
-        destination.replay.pointee = sealConfigurationTheme(destination.replay.pointee, dark, destination.palette, destination.palette_len)
-        if let log = original.replay.pointee { try restore(log, from: 0, dark: dark, into: replacement) }
-        if let sources = original.sources.pointee { destination.sources.pointee = configSourcesCopy(sources, destination.sources.pointee) }
-        swap(&replacement, &value)
+        replacement.replay.sealTheme(dark: dark, palette: UnsafeBufferPointer(replacement.palette))
+        try restore(value.replay, from: 0, dark: dark, into: replacement)
+        replacement.copySources(from: value)
+        value = replacement
     }
 }

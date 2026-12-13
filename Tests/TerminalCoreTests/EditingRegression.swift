@@ -125,7 +125,7 @@ enum EditingRegression {
                 position.absoluteRow(last: grid.pages.last!, total: grid.total_rows, dimensions: host.dimensions)
             }
             try check(grid.total_rows == count + increase && absolute(SurfaceTextRead(view: view).viewport) == 1, "pinned viewport")
-            try check(absolute(held.pointee) == grid.total_rows - 5 + offset && held.pointee.x == 2, "tracked pin")
+            try check(absolute(held.pointee.coordinates) == grid.total_rows - 5 + offset && held.pointee.x == 2, "tracked pin")
             try check(cursor.pointee.x == 2 && cursor.pointee.y == row, "scroll cursor")
         }
         try verify(replay, "0\n1\n2\n3\n5\n6\n\n X\n7")

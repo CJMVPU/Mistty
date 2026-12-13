@@ -6,8 +6,12 @@ final class MisttySettingsUITests: MisttyCustomConfigCase {
         try super.setUpWithError()
         // A transient input-source indicator is not an app modal dialog.
         addUIInterruptionMonitor(withDescription: "Input source indicator") { interruption in
-            guard interruption.buttons["InputSource"].exists else { return false }
-            return interruption.waitForNonExistence(timeout: 5)
+            let dismiss = { @MainActor in
+                guard interruption.buttons["InputSource"].exists else { return false }
+                return interruption.waitForNonExistence(timeout: 5)
+            }
+            if Thread.isMainThread { return MainActor.assumeIsolated { dismiss() } }
+            return DispatchQueue.main.sync { dismiss() }
         }
     }
 

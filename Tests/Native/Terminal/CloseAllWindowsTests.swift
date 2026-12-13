@@ -34,7 +34,7 @@ import Testing
             (newcomers + [first, idle]).forEach { $0.window?.close() }
             app.undoManager.removeAllActions()
         }
-        let task = try #require(TerminalController.startCloseAllWindows(
+        let pendingTask = TerminalController.startCloseAllWindows(
             app,
             needsConfirmation: { $0 === first },
             confirm: { controller in
@@ -49,7 +49,8 @@ import Testing
                 firstWindow.addTabbedWindow(tabWindow, ordered: .above)
                 return .allowed
             }
-        ))
+        )
+        let task = try #require(pendingTask)
         await task.value
         #expect(!isOpen(first) && !isOpen(idle))
         #expect(newcomers.allSatisfy(isOpen))
@@ -69,7 +70,7 @@ import Testing
             [first, moving, closing, destination].compactMap { $0 }.forEach { $0.window?.close() }
             app.undoManager.removeAllActions()
         }
-        let task = try #require(TerminalController.startCloseAllWindows(
+        let pendingTask = TerminalController.startCloseAllWindows(
             app,
             needsConfirmation: { $0 === first },
             confirm: { _ in
@@ -80,7 +81,8 @@ import Testing
                 closingWindow.close()
                 return .allowed
             }
-        ))
+        )
+        let task = try #require(pendingTask)
         await task.value
         #expect(!isOpen(first) && !isOpen(moving) && !isOpen(closing))
         #expect(isOpen(try #require(destination)))
@@ -99,16 +101,18 @@ import Testing
         undo.registerUndo(withTarget: first) { _ in }
         undo.setActionName("Existing Action")
         undo.endUndoGrouping()
-        let task = try #require(TerminalController.startCloseAllWindows(
+        let pendingTask = TerminalController.startCloseAllWindows(
             app, needsConfirmation: { _ in true }, confirm: { _ in result }
-        ))
+        )
+        let task = try #require(pendingTask)
         await task.value
         #expect(isOpen(first) && isOpen(second))
         #expect(undo.canUndo && !undo.canRedo)
         #expect(undo.undoActionName == "Existing Action")
-        let retry = try #require(TerminalController.startCloseAllWindows(
+        let pendingRetry = TerminalController.startCloseAllWindows(
             app, needsConfirmation: { _ in true }, confirm: { _ in .cancelled }
-        ))
+        )
+        let retry = try #require(pendingRetry)
         await retry.value
         #expect(isOpen(first) && isOpen(second))
     }
@@ -117,12 +121,13 @@ import Testing
         let app = TerminalRuntime.App(configPath: "/dev/null")
         let controller = terminal(app)
         defer { controller.window?.close(); app.undoManager.removeAllActions() }
-        let task = try #require(TerminalController.startCloseAllWindows(
+        let pendingTask = TerminalController.startCloseAllWindows(
             app, needsConfirmation: { _ in true }, confirm: { _ in
                 withUnsafeCurrentTask { $0?.cancel() }
                 return .allowed
             }
-        ))
+        )
+        let task = try #require(pendingTask)
         await task.value
         #expect(isOpen(controller))
     }
@@ -134,14 +139,15 @@ import Testing
         let window = try #require(first.window)
         window.addTabbedWindow(try #require(idle.window), ordered: .above)
         defer { first.window?.close(); idle.window?.close(); app.undoManager.removeAllActions() }
-        let task = try #require(TerminalController.startCloseAllWindows(
+        let pendingTask = TerminalController.startCloseAllWindows(
             app, needsConfirmation: { $0 === first }, confirm: { _ in
                 #expect(TerminalController.startCloseAllWindows(app, needsConfirmation: { _ in false }) == nil)
                 #expect(idle.startCloseWindow(needsConfirmation: { _ in false }) == nil)
                 #expect(isOpen(first) && isOpen(idle))
                 return .cancelled
             }
-        ))
+        )
+        let task = try #require(pendingTask)
         await task.value
         #expect(isOpen(first) && isOpen(idle))
     }
@@ -150,13 +156,14 @@ import Testing
         let app = TerminalRuntime.App(configPath: "/dev/null")
         let controller = terminal(app)
         defer { controller.window?.close(); app.undoManager.removeAllActions() }
-        let task = try #require(controller.startCloseWindow(
+        let pendingTask = controller.startCloseWindow(
             needsConfirmation: { _ in true }, confirm: { _ in
                 #expect(TerminalController.startCloseAllWindows(app, needsConfirmation: { _ in false }) == nil)
                 #expect(isOpen(controller))
                 return .cancelled
             }
-        ))
+        )
+        let task = try #require(pendingTask)
         await task.value
         #expect(isOpen(controller))
     }

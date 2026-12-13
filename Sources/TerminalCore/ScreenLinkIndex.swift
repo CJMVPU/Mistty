@@ -55,9 +55,8 @@ nonisolated final class ScreenLinkIndex {
         let success = withUnsafeMutablePointer(to: &bytes) { buffer in
             withUnsafeMutablePointer(to: &map) { positions in
                 sink.map = positions
-                sink.context = UnsafeMutableRawPointer(buffer)
-                sink.write = { context, bytes, _, count in
-                    context!.assumingMemoryBound(to: [UInt8].self).pointee.append(contentsOf: UnsafeBufferPointer(start: bytes, count: count))
+                sink.write = { bytes, _, count in
+                    buffer.pointee.append(contentsOf: UnsafeBufferPointer(start: bytes, count: count))
                     return true
                 }
                 return host.view.pages.format(from: span.start, through: span.end, options: options, to: sink)

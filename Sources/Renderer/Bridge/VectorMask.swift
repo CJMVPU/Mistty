@@ -26,9 +26,8 @@ nonisolated func rasterizeVectorMask(_ metrics: UnsafePointer<FontCellMetrics>, 
             return TerminalLegacySymbols(context: context, width: Int(metrics.pointee.cell_width), height: h,
                                          thickness: Int(metrics.pointee.box_thickness), canvasWidth: w).draw(scalar)
         }
-        return drawTerminalVectorGlyph(scalar, metrics, width, pixels, Unmanaged.passUnretained(context).toOpaque()) { raw, nodes, n, width, mode in
-            let canvas = Unmanaged<CGContext>.fromOpaque(raw).takeUnretainedValue()
-            return canvas.paintSprite(.init(start: nodes, count: n), width: width, mode: mode)
+        return drawTerminalVectorGlyph(scalar, metrics, width, pixels) { nodes, n, width, mode in
+            context.paintSprite(.init(start: nodes, count: n), width: width, mode: mode)
         }
     }
     guard drawn else { return false }

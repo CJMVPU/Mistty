@@ -19,7 +19,7 @@ nonisolated struct TerminalDocumentExport {
         var counter = ExportByteCounter(target: output)
         return withUnsafeMutablePointer(to: &counter) { counter in
             var metadata = output.pointee
-            if metadata.map != nil { counter.pointee.install(on: &metadata, context: counter) }
+            if metadata.map != nil { ExportByteCounter.install(on: &metadata, state: counter) }
             return withUnsafePointer(to: &metadata) { writer in
                 let stream = ExportSections(content: output, writer: writer, counter: counter, origin: origin)
                 guard stream.prepare(self, format: format) else { return false }
@@ -78,7 +78,7 @@ private nonisolated struct ExportSections {
     private func section(atOrigin: Bool, _ body: (inout PageTextOutput) throws -> Void) -> Bool {
         commit(atOrigin: atOrigin) {
             PageTextOutput.stream(trackPoints: false, previousPoint: 0,
-                                  write: { writer.pointee.write(writer.pointee.context, $0, nil, $2) }, body: body)
+                                  write: { writer.pointee.write($0, nil, $2) }, body: body)
         }
     }
 
@@ -97,21 +97,12 @@ private nonisolated struct ExportByteCounter {
 
     // A replayed edge cell uses the same replacements as displayed text, but
     // its bytes belong to the cursor state and acquire the section's single pin.
-    func install(on sink: inout ExportSink, context: UnsafeMutablePointer<Self>) {
+    static func install(on sink: inout ExportSink, state: UnsafeMutablePointer<Self>) {
         sink.map = nil
-        sink.context = UnsafeMutableRawPointer(context)
-        sink.write = { context, bytes, _, count in
-            let state = context!.assumingMemoryBound(to: Self.self)
-            let target = state.pointee.target.pointee
-            guard target.write(target.context, bytes, nil, count) else { return false }
+        sink.write = { bytes, _, count in
+            guard state.pointee.target.pointee.write(bytes, nil, count) else { return false }
             state.pointee.count += count
             return true
-        }
-        if sink.rangeCount > 0 {
-            sink.replacement = { context, index, value, length in
-                let target = context!.assumingMemoryBound(to: Self.self).pointee.target.pointee
-                return target.replacement(target.context, index, value, length)
-            }
         }
     }
 }

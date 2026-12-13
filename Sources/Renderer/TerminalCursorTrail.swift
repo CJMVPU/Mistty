@@ -37,7 +37,7 @@ nonisolated struct TerminalCursorTrail {
     }
 
     struct Segments {
-        private var points = InlineArray<32, SIMD4<Float>>(repeating: SIMD4(0, 0, 0, 1))
+        private var points = InlineArray<32, SIMD4<Float>>(repeating: .zero)
         private(set) var count = 0
 
         /// Borrow the active prefix once for the complete uniform update.
@@ -45,8 +45,8 @@ nonisolated struct TerminalCursorTrail {
 
         subscript(index: Int) -> SIMD4<Float> { points[index] }
 
-        mutating func append(_ offset: Point, radius: Float = 0, opacity: Float = 1) {
-            points[count] = SIMD4(offset.x, offset.y, radius, opacity)
+        mutating func append(_ offset: Point) {
+            points[count] = SIMD4(offset.x, offset.y, 0, 0)
             count += 1
         }
 
@@ -81,34 +81,27 @@ nonisolated struct TerminalCursorTrail {
         }
     }
 
-    func segments(at now: Double, center: Point, instant: Bool, began: Double) -> Segments {
+    func segments(at now: Double, center: Point) -> Segments {
         var result = Segments()
         guard let latest = lastTime else { return result }
-        var previous = center, arrival = began
+        var previous = center
         let cutoff = min(now - Double(Self.duration), latest)
         let entries = history.span
         for i in (0..<count).reversed() {
             let point = entries[(first + i) & 31]
             var position = point.center
-            if !instant && point.time < cutoff && i + 1 < count {
+            if point.time < cutoff && i + 1 < count {
                 let next = entries[(first + i + 1) & 31]
                 let t = Float((cutoff - point.time) / (next.time - point.time))
                 position += (next.center - position) * t
             }
             if Self.length(position - previous) > 0.001 {
-                if instant {
-                    let age = Float(max(0, now - arrival))
-                    if age >= Self.duration { break }
-                    result.append(position - center, radius: 0.55, opacity: 0.35 * (1 - age / Self.duration))
-                } else {
-                    result.append(position - center)
-                }
+                result.append(position - center)
                 previous = position
             }
-            if !instant && point.time <= cutoff { break }
-            arrival = point.time
+            if point.time <= cutoff { break }
         }
-        if !instant { result.compact() }
+        result.compact()
         return result
     }
 

@@ -3,7 +3,6 @@
 nonisolated struct RectangularResizeStorage {
     let growth: UnsafeMutablePointer<HistoryTail>
     let storage: UnsafePointer<HistoryNodeStorage>
-    let allocator: HistoryBlockAllocator
     let columns: UnsafeMutablePointer<UInt16>
     let active_height: UnsafeMutablePointer<UInt16>
     let checkpoint: UnsafeMutablePointer<HeightCheckpoint>?
@@ -143,8 +142,7 @@ nonisolated struct RectangularResizeStorage {
     // Snapshot a cold mapping for the duration of the read. Restoring the live
     // mapping here would change the source even when the transaction rolls back.
     private func withPreservedView<T>(_ node: PageChain.Page, _ body: (HistoryPageView) -> T) -> T? {
-        HistoryPageResidency.withPreservedPage(pages.header(node), block: pages.cold(node).pointee,
-                                              allocator: allocator) {
+        HistoryPageResidency.withPreservedPage(pages.header(node), block: pages.cold(node).pointee) {
             body(HistoryPageView(borrowing: $0))
         }
     }
@@ -213,7 +211,7 @@ nonisolated struct RectangularResizeStorage {
             var floor = height - min(height, limit - total)
             for index in 0..<pins.pointee.count {
                 let pin = pins.pointee.items![index]!.pointee
-                if pin.node == UnsafeMutableRawPointer(node) { floor = max(floor, pin.y + 1) }
+                if pin.node == node { floor = max(floor, pin.y + 1) }
             }
             func end(of borrowed: HistoryPageView) -> UInt16 {
                 var y = height
@@ -279,7 +277,7 @@ nonisolated struct RectangularResizeStorage {
         while let page = source {
             for index in 0..<pins.pointee.count {
                 let pin = pins.pointee.items![index]!
-                guard pin.pointee.node == UnsafeMutableRawPointer(page) else { continue }
+                guard pin.pointee.node == page else { continue }
                 var node = destination!
                 var y = offset + Int(pin.pointee.y)
                 var height = Int(pages.header(node).pointee.size.rows)
@@ -288,7 +286,7 @@ nonisolated struct RectangularResizeStorage {
                     node = node.pointee.next!
                     height = Int(pages.header(node).pointee.size.rows)
                 }
-                pin.pointee.node = UnsafeMutableRawPointer(node)
+                pin.pointee.node = node
                 pin.pointee.y = UInt16(y)
             }
             offset += Int(pages.header(page).pointee.size.rows)

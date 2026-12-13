@@ -79,12 +79,8 @@ nonisolated enum CodepointMapping {
         }
     }
 
-    static func assign(_ input: UnsafeBufferPointer<UInt8>, clipboard: Bool, into slot: UnsafeMutablePointer<ConfigMappings>) -> Int32 {
-        if input.isEmpty {
-            if let owner = slot.pointee.owner { releaseConfigurationMappings(owner) }
-            slot.pointee = .init()
-            return 0
-        }
+    static func assign(_ input: UnsafeBufferPointer<UInt8>, clipboard: Bool, into rows: inout [Row]) -> Int32 {
+        if input.isEmpty { rows.removeAll(); return 0 }
         guard let equal = input.firstIndex(of: 61) else { return 3 }
         let value = trim(input[(equal + 1)...])
         var scalar: Int32 = -1
@@ -100,18 +96,10 @@ nonisolated enum CodepointMapping {
         do { try ranges.read(into: &pairs) } catch { valid = false }
         // Valid earlier ranges survive a later diagnostic. Apply once per config row.
         if !pairs.isEmpty {
-            let store: Store
-            if let owner = slot.pointee.owner {
-                store = Store.borrow(owner)
-            } else {
-                store = Store()
-                slot.pointee.owner = Unmanaged.passRetained(store).toOpaque()
-            }
             let text = Data((scalar < 0 ? Array(value) : []) + [0]) as NSData
             for index in stride(from: 0, to: pairs.count, by: 2) {
-                store.rows.append(Row(first: pairs[index], last: pairs[index + 1], scalar: scalar, text: text))
+                rows.append(Row(first: pairs[index], last: pairs[index + 1], scalar: scalar, text: text))
             }
-            slot.pointee.count = store.rows.count
         }
         return valid ? 0 : 3
     }
@@ -124,12 +112,6 @@ nonisolated enum CodepointMapping {
         func format(into buffer: UnsafeMutableBufferPointer<UInt8>) -> Int {
             CodepointMapping.format(UInt64(first) | UInt64(last) << 32, scalar: scalar, value: bytes, into: buffer)
         }
-    }
-
-    final class Store {
-        var rows: [Row]
-        init(_ rows: [Row] = []) { self.rows = rows }
-        static func borrow(_ owner: UnsafeMutableRawPointer) -> Store { Unmanaged<Store>.fromOpaque(owner).takeUnretainedValue() }
     }
 
     static func format(_ bounds: UInt64, scalar: Int32, value: UnsafeBufferPointer<UInt8>,
@@ -152,8 +134,4 @@ nonisolated enum CodepointMapping {
         if scalar < 0 && value.count > 0 { start.advanced(by: offset).update(from: value.baseAddress!, count: value.count) }
         return size
     }
-}
-
-nonisolated func releaseConfigurationMappings(_ owner: UnsafeMutableRawPointer) {
-    Unmanaged<CodepointMapping.Store>.fromOpaque(owner).release()
 }

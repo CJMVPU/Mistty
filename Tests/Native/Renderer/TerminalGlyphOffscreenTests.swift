@@ -26,16 +26,15 @@ struct TerminalGlyphOffscreenTests {
         let gridFont = CTFontCreateCopyWithAttributes(base, 15, nil, nil)
         var metrics = CoreTextFontMetrics.measure(gridFont).cellMetrics()
         let side = 64
-        let atlas = try #require(createGlyphAtlas(UInt32(side), 1))
-        let owner = TerminalGlyphAtlas.borrow(atlas)
-        let plane = owner.pixelPlane
-        defer { releaseGlyphAtlas(atlas) }
+        let atlas = try #require(TerminalGlyphAtlas(size: UInt32(side), depth: 1))
+        let plane = atlas.pixelPlane
+        defer { withExtendedLifetime(atlas) {} }
         var packed = AtlasGlyph()
         let face = try #require(CoreTextRasterFace(font: font))
-        let status = withExtendedLifetime(face) { rasterizeCoreTextGlyph(Unmanaged.passUnretained(face).toOpaque(), glyph,
+        let status = rasterizeCoreTextGlyph(face, glyph,
                                             false, 255, atlas, &metrics, UInt32(scalar),
-                                            TerminalGlyphLayout.Source.symbol.rawValue, columns, &packed) }
-        try #require(status == 0 && owner.version > 1)
+                                            TerminalGlyphLayout.Source.symbol.rawValue, columns, &packed)
+        try #require(status == 0 && atlas.version > 1)
         try expectCoverage(packed, metrics: metrics, plane: plane, side: side)
     }
 
@@ -43,27 +42,25 @@ struct TerminalGlyphOffscreenTests {
                       0x2500, 0x2509, 0x254e, 0x256c, 0x2571, 0x2572, 0x2573, 0xe0b9, 0xe0bb, 0xe0bd, 0xe0bf, 0x1fbbd, 0x257e, 0x1cc1b, 0x1ce19, 0x1fbaf])
     func proceduralSpriteSurvivesOffscreenCellDraw(codepoint: UInt32) throws {
         let side = 64
-        let atlas = try #require(createGlyphAtlas(UInt32(side), 1))
-        let owner = TerminalGlyphAtlas.borrow(atlas)
-        let plane = owner.pixelPlane
-        defer { releaseGlyphAtlas(atlas) }
+        let atlas = try #require(TerminalGlyphAtlas(size: UInt32(side), depth: 1))
+        let plane = atlas.pixelPlane
+        defer { withExtendedLifetime(atlas) {} }
         var metrics = FontCellMetrics()
         metrics.cell_width = 11
         metrics.cell_height = 21
         metrics.box_thickness = 2
         var packed = AtlasGlyph()
         let status = rasterizeGridSprite(atlas, codepoint, &metrics, 2 * metrics.cell_width, &packed)
-        try #require(status == 0 && owner.version == 2)
+        try #require(status == 0 && atlas.version == 2)
         try expectCoverage(packed, metrics: metrics, plane: plane, side: side)
     }
 
     @Test(arguments: [false, true])
     func crossedDiagonalsPreserveAntialiasingAndBearings(inverted: Bool) throws {
         let side = 16
-        let atlas = try #require(createGlyphAtlas(UInt32(side), 1))
-        let owner = TerminalGlyphAtlas.borrow(atlas)
-        let plane = owner.pixelPlane
-        defer { releaseGlyphAtlas(atlas) }
+        let atlas = try #require(TerminalGlyphAtlas(size: UInt32(side), depth: 1))
+        let plane = atlas.pixelPlane
+        defer { withExtendedLifetime(atlas) {} }
         var metrics = FontCellMetrics()
         metrics.cell_width = 3
         metrics.cell_height = 5
@@ -117,7 +114,7 @@ struct TerminalGlyphOffscreenTests {
             let sources: [CellRowSource] = [.init(glyphs: glyph, len: 1), .init()]
             return sources.withUnsafeBufferPointer { rows in
                 versions.withUnsafeBufferPointer { versions in
-                    colors.withUnsafeBytes { bytes in
+                    colors.withUnsafeBufferPointer { bytes in
                         slot.cells.update(.init(rows: rows.baseAddress, versions: versions.baseAddress, backgrounds: bytes.baseAddress,
                                                 cursor_before: nil, cursor_after: nil, row_count: 2, columns: 4, glyph_count: 3,
                                                 revision: 1, row_generation: 1, background_revision: 1, invalidate: false), cell: cell)

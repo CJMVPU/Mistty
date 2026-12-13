@@ -6,6 +6,18 @@ import Testing
 @testable import Mistty
 
 @MainActor struct ConfigSnapshotTests {
+    @Test func frozenConfigSharesStyleUntilReplacement() throws {
+        let handle = try #require(TerminalRuntime.ConfigHandle.load(at: "/dev/null", finalize: true))
+        let current = TerminalRuntime.Config(handle: handle)
+        let frozen = current.frozen()
+        let style = try #require(current.withSessionSource { style, _, _, _ in style })
+        current.replace(with: try #require(TerminalRuntime.ConfigHandle.load(at: "/dev/null", finalize: true)))
+        let original = try #require(frozen.withSessionSource { style, _, _, _ in style })
+        let replacement = try #require(current.withSessionSource { style, _, _, _ in style })
+        #expect(style === original)
+        #expect(style !== replacement)
+    }
+
     @Test(arguments: [UInt32(0), 1, 250, 2_500, UInt32.max])
     func abnormalExitRuntimeUsesIntegerStorage(_ milliseconds: UInt32) throws {
         let config = try TemporaryConfig("abnormal-command-exit-runtime = \(milliseconds)")
@@ -127,14 +139,14 @@ import Testing
         let config = TerminalRuntime.Config(handle: handle)
         handle = nil
         let replacement = try #require(TerminalRuntime.ConfigHandle.load(at: "/dev/null", finalize: true))
-        let preserved = config.withCValue { value in
+        let preserved = config.withOptionBuffer { value in
             config.replace(with: replacement)
             #expect(original != nil, "A synchronous callback may replace the native owner")
-            return original?.value == value
+            return original?.value === value
         }
         #expect(preserved == true)
         #expect(original == nil, "The borrow must not retain the old generation after returning")
-        #expect(config.config == replacement.value)
+        #expect(config.config === replacement.value)
     }
 
     @Test func coreBorrowReleasesItsGenerationAfterThrowingCallback() throws {
@@ -146,7 +158,7 @@ import Testing
         let replacement = try #require(TerminalRuntime.ConfigHandle.load(at: "/dev/null", finalize: true))
         enum Failure: Error { case callback }
         #expect(throws: Failure.callback) {
-            try config.withCValue { _ in
+            try config.withOptionBuffer { _ in
                 config.replace(with: replacement)
                 #expect(original != nil)
                 throw Failure.callback
@@ -154,7 +166,7 @@ import Testing
         }
         #expect(original == nil)
         let unloaded = TerminalRuntime.Config(handle: nil)
-        #expect(unloaded.withCValue { _ in false } == nil)
+        #expect(unloaded.withOptionBuffer { _ in false } == nil)
     }
 
     @Test func concurrentReadersKeepThePublishedConfigurationThroughReplacement() async throws {
@@ -192,7 +204,7 @@ import Testing
     @Test func sharedConfigRetainsItsHandleAndBindings() throws {
         var source: TemporaryConfig? = try TemporaryConfig("title = Original\nkeybind = clear\nkeybind = cmd+k=new_window")
         let clone = try #require(source?.frozen())
-        #expect(clone.config == source?.config)
+        #expect(clone.config === source?.config)
         try source?.reload("title = Replacement\nkeybind = clear\nkeybind = cmd+j=new_window")
         source = nil
         #expect(clone.snapshot.title == "Original")

@@ -22,7 +22,9 @@ nonisolated final class TerminalSearchIndex {
 
     private struct Page {
         let key: Key
+        let node: PageChain.Page
         let first: Int
+        var hitEnd = 0
         var result: Entry?
         var rows: Range<Int> { first..<(first + Int(key.rows)) }
     }
@@ -47,6 +49,8 @@ nonisolated final class TerminalSearchIndex {
     private var pages = [Page]()
     private var visible = 0..<0
     private var active = 0
+    private var topology: UInt64 = 0
+    private var visiblePage = 0
     private var serial: UInt64 = 0
     private var pending = [Int]()
     private var overlap = 0
@@ -79,7 +83,7 @@ nonisolated final class TerminalSearchIndex {
         let view = grid.textView()
         let state = view.grid.pointee
         let dimensions = view.pages.reader.pointee.dimensions
-        let anchor = UnsafeMutableRawPointer(state.viewport_pin!).assumingMemoryBound(to: PagePosition.self)
+        let anchor = state.viewport_pin!.pointer(to: \.coordinates)!
         let viewport = ScreenViewport(chain: state.pages, anchor: anchor, reader: nil, dimensions: dimensions,
                                       total: state.total_rows, height: Int(state.rows), offset: state.viewport_pin_row_offset.value,
                                       mode: state.viewport, cached: state.viewport_pin_row_offset.valid)
@@ -94,6 +98,8 @@ nonisolated final class TerminalSearchIndex {
             screens[screen].height = state.rows
         }
         serial = state.page_serial
+        topology = state.pages.topology
+        visiblePage = 0
         let top = viewport.current
         let bottom = viewport.active
         var row = 0
@@ -101,16 +107,18 @@ nonisolated final class TerminalSearchIndex {
         pages.removeAll(keepingCapacity: true)
         while let page = node {
             if page == top.node {
+                visiblePage = pages.count
                 let start = row + Int(top.y)
                 visible = start..<(start + Int(state.rows))
             }
             if page == bottom.node { active = pages.count }
             let key = Key(page, dimensions: dimensions)
-            pages.append(Page(key: key, first: row))
+            pages.append(Page(key: key, node: page, first: row))
             row += Int(key.rows)
             node = page.pointee.next
         }
         schedule()
+        if complete { indexHits() }
         restoreSelection(view)
         needsPaint = true
     }
@@ -152,6 +160,12 @@ nonisolated final class TerminalSearchIndex {
         guard view.alternate == (screen == 1), view.screen_generation == screens[screen].generation,
               view.grid.pointee.cols == screens[screen].columns, view.grid.pointee.rows == screens[screen].height else { return nil }
         let chain = view.grid.pointee.pages
+        // Under the grid lock, only follow a borrowed node if the chain still
+        // owns every link from refresh. A changed chain requires a fresh walk.
+        if topology != 0 && chain.topology == topology {
+            let node = pages[index].node
+            return Key(node, dimensions: view.pages.reader.pointee.dimensions) == pages[index].key ? node : nil
+        }
         var node: PageChain.Page?
         if index < pages.count / 2 {
             node = chain.first
@@ -189,7 +203,16 @@ nonisolated final class TerminalSearchIndex {
         if pages[index].first < visible.upperBound && pages[index + extra].rows.upperBound > visible.lowerBound {
             needsPaint = true
         }
+        if complete { indexHits() }
         if let current, current.page < index { selected = (selected ?? 0) + entry.hits.count }
+    }
+
+    private func indexHits() {
+        var count = 0
+        for index in pages.indices {
+            count += pages[index].result?.hits.count ?? 0
+            pages[index].hitEnd = count
+        }
     }
 
     private func visibleMatch(_ location: Location) -> Bool {
@@ -211,8 +234,8 @@ nonisolated final class TerminalSearchIndex {
     func paint() -> (matches: [SearchPaintChunk], selected: [SearchPaintChunk]) {
         var matches = [SearchPaintChunk]()
         var selection = [SearchPaintChunk]()
-        if let first = pages.firstIndex(where: { $0.rows.overlaps(visible) }) {
-            for index in max(0, first - overlap)..<pages.count {
+        if !pages.isEmpty {
+            for index in max(0, visiblePage - overlap)..<pages.count {
                 guard pages[index].first < visible.upperBound else { break }
                 for hit in pages[index].result?.hits ?? [] {
                     let location = Location(page: index, hit: hit)
@@ -266,7 +289,7 @@ nonisolated final class TerminalSearchIndex {
 
     func navigate(_ direction: Int8, grid: TerminalGrid) -> Bool {
         let view = grid.textView()
-        guard total > 0 else { return false }
+        guard complete, total > 0 else { return false }
         let target: Int
         switch direction {
         case 1: target = ((selected ?? -1) + 1) % total
@@ -275,32 +298,36 @@ nonisolated final class TerminalSearchIndex {
             guard let selected, selected < total else { return false }
             target = selected
         }
-        var offset = target
-        for index in pages.indices.reversed() {
-            let hits = pages[index].result?.hits ?? []
-            guard offset < hits.count else { offset -= hits.count; continue }
-            let hit = hits[hits.count - offset - 1]
-            let location = Location(page: index, hit: hit)
-            guard let first = livePage(index, view: view), let last = livePage(location.end, view: view) else { return false }
-            let start = PagePosition(node: first, y: hit.firstY, x: hit.firstX, garbage: false)
-            let end = PagePosition(node: last, y: hit.lastY, x: hit.lastX, garbage: false)
-            let store = view.grid.pointer(to: \.tracked_pins)!
-            let allocator = grid.activeStorage.page_allocator
-            guard screens[screen].selection.track(from: start, to: end, in: store, rectangle: false, create: {
-                TrackedPins.create(store, allocator)
-            }) else { return false }
-            selected = target
-            current = location
-            if !visibleMatch(location) {
-                view.grid.navigate(.pin, amount: 0, target: start, reader: view.pages.reader)
-                view.images_dirty.pointee = true
-                let height = Int(view.grid.pointee.rows)
-                let row = min(pages[index].first + Int(hit.firstY), view.grid.pointee.total_rows - height)
-                visible = row..<(row + height)
-            }
-            needsPaint = true
-            return true
+        // Results are numbered newest first. Search cumulative counts in page order.
+        let ordinal = total - target - 1
+        var low = 0, high = pages.count
+        while low < high {
+            let mid = (low + high) / 2
+            if pages[mid].hitEnd <= ordinal { low = mid + 1 } else { high = mid }
         }
-        return false
+        let index = low
+        guard index < pages.count, let hits = pages[index].result?.hits else { return false }
+        let hit = hits[ordinal - (index == 0 ? 0 : pages[index - 1].hitEnd)]
+        let location = Location(page: index, hit: hit)
+        guard let first = livePage(index, view: view), let last = livePage(location.end, view: view) else { return false }
+        let start = PagePosition(node: first, y: hit.firstY, x: hit.firstX, garbage: false)
+        let end = PagePosition(node: last, y: hit.lastY, x: hit.lastX, garbage: false)
+        let store = view.grid.pointer(to: \.tracked_pins)!
+        guard screens[screen].selection.track(from: start, to: end, in: store, rectangle: false, create: {
+            TrackedPins.create(store)
+        }) else { return false }
+        selected = target
+        current = location
+        if !visibleMatch(location) {
+            view.grid.navigate(.pin, amount: 0, target: start, reader: view.pages.reader)
+            view.images_dirty.pointee = true
+            let height = Int(view.grid.pointee.rows)
+            let row = min(pages[index].first + Int(hit.firstY), view.grid.pointee.total_rows - height)
+            visiblePage = index
+            while visiblePage > 0 && pages[visiblePage].first > row { visiblePage -= 1 }
+            visible = row..<(row + height)
+        }
+        needsPaint = true
+        return true
     }
 }

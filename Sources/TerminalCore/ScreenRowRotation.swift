@@ -18,11 +18,11 @@ nonisolated enum ScreenRowRotation {
     }
 
     static func shiftPins(_ pins: UnsafePointer<TrackedPinStorage>, in node: PageChain.Page,
-                          first: UInt16, last: UInt16, except: UnsafeRawPointer? = nil) {
+                          first: UInt16, last: UInt16, except: PinSlot? = nil) {
         let store = pins.pointee
         for index in 0..<store.count {
             let pin = store.items[index]!
-            guard UnsafeRawPointer(pin) != except, pin.pointee.node == UnsafeMutableRawPointer(node),
+            guard pin != except, pin.pointee.node == node,
                   pin.pointee.y >= first, pin.pointee.y <= last else { continue }
             if pin.pointee.y == 0 { pin.pointee.x = 0 } else { pin.pointee.y -= 1 }
         }

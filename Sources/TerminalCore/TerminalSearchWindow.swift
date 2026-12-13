@@ -78,10 +78,10 @@ nonisolated final class TerminalPageMatcher {
         var node = source
         var wrapped = false
         repeat {
-            let captured = view.pages.reader.pointee.withPreservedPage(node, allocator: view.pages.allocator) { header in
+            let captured = view.pages.reader.pointee.withPreservedPage(node) { header in
                 let page = header.pointee
                 wrapped = page.rowHeaders[Int(page.size.rows) - 1] & (1 << 32) != 0
-                let source = TerminalPageText(context: UnsafeMutableRawPointer(node), memory: page.memory.memory,
+                let source = TerminalPageText(memory: page.memory.memory,
                     rows: page.rowHeaders, ranges: nil, rangeCount: 0,
                     graphemes: .init(base: page.memory.memory, layout: page.grapheme_map), replacement: nil)
                 var options = PageTextOptions(columns: page.size.cols, rows: page.size.rows, unwrap: true, trackPoints: true)

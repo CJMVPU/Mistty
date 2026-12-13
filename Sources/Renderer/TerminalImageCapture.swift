@@ -22,21 +22,21 @@ nonisolated enum TerminalImagePixels {
 
     static func share(_ pixels: inout RenderImagePixels, allocate: (Int) -> UnsafeMutableRawPointer? = { malloc($0) }) -> Bool {
         if let owner = pixels.owner {
-            owner.assumingMemoryBound(to: Atomic<UInt>.self).pointee.wrappingAdd(1, ordering: .relaxed)
+            owner.pointee.wrappingAdd(1, ordering: .relaxed)
         } else {
             guard let owner = allocate(MemoryLayout<Atomic<UInt>>.stride) else { return false }
-            owner.bindMemory(to: Atomic<UInt>.self, capacity: 1).initialize(to: .init(2))
-            pixels.owner = owner
+            let references = owner.bindMemory(to: Atomic<UInt>.self, capacity: 1)
+            references.initialize(to: .init(2))
+            pixels.owner = references
         }
         return true
     }
 
     static func release(_ pixels: RenderImagePixels) {
-        if let owner = pixels.owner {
-            let references = owner.assumingMemoryBound(to: Atomic<UInt>.self)
+        if let references = pixels.owner {
             guard references.pointee.wrappingSubtract(1, ordering: .acquiringAndReleasing).oldValue == 1 else { return }
             references.deinitialize(count: 1)
-            free(owner)
+            free(references)
         }
         free(pixels.data)
     }

@@ -78,22 +78,21 @@ extension TerminalRuntime {
         /// Copy bytes before the conditioned configuration generation can be released.
         /// Paths are opened on the I/O queue immediately before the child starts.
         private func makeIOWorker(defaults: SessionDefaults, command: SessionCommand) -> SessionWorker? {
-            guard initialInput != nil || defaults.input_count > 0 else { return SessionWorker(command: command) }
+            guard initialInput != nil || !defaults.inputs.isEmpty else { return SessionWorker(command: command) }
             let input = SessionInput()
             if let initialInput {
                 guard initialInput.withCString({ literal in
                     input.append(.init(start: literal, count: strlen(literal)), isPath: false)
                 }) else { return nil }
             } else {
-                for entry in UnsafeBufferPointer(start: defaults.inputs, count: defaults.input_count) {
-                    guard input.append(.init(start: entry.bytes, count: entry.count), isPath: entry.path) else { return nil }
+                for entry in defaults.inputs {
+                    guard entry.bytes.withUnsafeBytes({ input.append($0, isPath: entry.path) }) else { return nil }
                 }
             }
             return SessionWorker(command: command, input: input)
         }
 
-        /// Provides a C-compatible mistty configuration within a closure. The configuration
-        /// and all its string pointers are only valid within the closure.
+        /// Command and directory bytes are borrowed only while preparing the launch.
         func withLaunch<T>(initialSession: Bool, dark: Bool, defaults: SessionDefaults, id: UInt64,
                            _ body: (inout SessionLaunch, SessionWorker, LaunchCommand) -> T?) -> T? {
             var launch = SessionLaunch(settings: SessionIOConfiguration(defaults, dark: dark))
@@ -131,9 +130,6 @@ extension TerminalRuntime {
             func bytes(_ value: LaunchArg) -> SessionBytes {
                 .init(bytes: value.bytes, count: value.count)
             }
-            let variables = UnsafeBufferPointer(start: defaults.environment, count: defaults.environment_count).map {
-                (key: bytes($0.key), value: bytes($0.value))
-            }
             let arguments = UnsafeBufferPointer(start: command.arguments, count: command.count).map(bytes)
             var request = SessionCommandConfig()
             request.surfaceID = id
@@ -155,7 +151,7 @@ extension TerminalRuntime {
                 return NativeBuild.version.withCString { version in
                     request.version = .init(bytes: UnsafeRawPointer(version).assumingMemoryBound(to: UInt8.self), count: strlen(version))
                     request.arguments = arguments
-                    request.overrides = variables
+                    request.overrides = defaults.environment
                     request.surfaceEnvironment = environmentVariables
                     return try? SessionCommand(request)
                 }

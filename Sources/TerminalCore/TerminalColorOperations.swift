@@ -40,10 +40,10 @@ nonisolated struct TerminalColorOperations {
             slot.pointee.override_rgb = rgb ?? .max
             value = current(slot)
         } else {
-            state.pointee.unsupported?(state.pointee.context, (rgb == nil ? OSCColorAction.reset : .set).rawValue, target)
+            state.pointee.unsupported?((rgb == nil ? OSCColorAction.reset : .set).rawValue, target)
             value = rgb ?? .max
         }
-        if !kitty, value != .max { state.pointee.changed?(state.pointee.context, target, value) }
+        if !kitty, value != .max { state.pointee.changed?(target, value) }
     }
 
     func resetPalette() {
@@ -87,8 +87,8 @@ nonisolated struct TerminalColorOperations {
             if !kitty && target == 524 && rgb == .max { rgb = current(state.pointee.foreground) }
             value = rgb
         } else {
-            state.pointee.unsupported?(state.pointee.context, OSCColorAction.query.rawValue, target)
-            return report.count == 0 || state.pointee.append(state.pointee.context, buffer.baseAddress!, report.count)
+            state.pointee.unsupported?(OSCColorAction.query.rawValue, target)
+            return report.count == 0 || state.pointee.append(buffer.baseAddress!, report.count)
         }
 
         if kitty {
@@ -135,10 +135,10 @@ nonisolated struct TerminalColorOperations {
             terminate(&report)
             if window {
                 field(report.count)
-                return state.pointee.append_xterm(state.pointee.context, buffer.baseAddress!, report.count, fields.baseAddress!, numFields)
+                return state.pointee.append_xterm(buffer.baseAddress!, report.count, fields.baseAddress!, numFields)
             }
         }
-        return state.pointee.append(state.pointee.context, buffer.baseAddress!, report.count)
+        return state.pointee.append(buffer.baseAddress!, report.count)
     }
 
     mutating func apply(_ words: UnsafeBufferPointer<UInt64>, buffer: UnsafeMutableBufferPointer<UInt8>, fields: UnsafeMutableBufferPointer<UInt8>) -> Bool {
@@ -152,13 +152,13 @@ nonisolated struct TerminalColorOperations {
                 change(target, rgb: ((rgb >> 16) & 255) | (rgb & 0xff00) | ((rgb & 255) << 16))
             case .reset: change(target, rgb: nil)
             case .resetPalette: resetPalette()
-            case .resetSpecial: state.pointee.unsupported?(state.pointee.context, OSCColorAction.resetSpecial.rawValue, target)
+            case .resetSpecial: state.pointee.unsupported?(OSCColorAction.resetSpecial.rawValue, target)
             }
         }
         guard beganKittyReply else { return true }
         var end = TerminalReportWriter(bytes: buffer)
         terminate(&end)
-        return state.pointee.append(state.pointee.context, buffer.baseAddress!, end.count)
+        return state.pointee.append(buffer.baseAddress!, end.count)
     }
 }
 

@@ -3,7 +3,7 @@ import Foundation
 /// Copies the font operands out of a configuration generation. Font keys retain
 /// their exact bytes, including family names which are not valid Unicode.
 nonisolated struct ConfigurationFontPlan {
-    let config: UnsafeMutableRawPointer
+    let config: OptionGeneration
     let fields: UnsafeBufferPointer<ConfigField>
 
     private func field(_ name: String) -> ConfigField {
@@ -11,7 +11,7 @@ nonisolated struct ConfigurationFontPlan {
     }
 
     private func slot<T>(_ name: String, as type: T.Type) -> T {
-        (config + field(name).input.offset).load(as: type)
+        (config.bytes + field(name).input.offset).load(as: type)
     }
 
     private static func key(_ family: Data, style: Data? = nil, axes: [FontGridPlan.Key.Axis] = []) -> FontGridPlan.Key {
@@ -27,17 +27,14 @@ nonisolated struct ConfigurationFontPlan {
             let disabled = bytes.elementsEqual("false".utf8)
             if disabled && index > 0 { settings.enabled &= ~(1 << (index - 1)) }
             let name = disabled || bytes.elementsEqual("default".utf8) ? nil : bytes
-            let variation = slot("font-variation" + suffix, as: ConfigAxes.self)
-            let axes = UnsafeBufferPointer(start: variation.axes, count: variation.count).map { FontGridPlan.Key.Axis(id: $0.id, value: $0.value) }
-            if let owner = slot("font-family" + suffix, as: ConfigStrings.self).owner {
-                let families = ConfigurationStrings.borrow(owner)
-                settings.families[index] = (0..<families.count).map { Self.key(Data(families.bytes(at: $0)), style: name, axes: axes) }
+            let variation = config.fontAxes[field("font-variation" + suffix).order] ?? []
+            let axes = variation.map { FontGridPlan.Key.Axis(id: $0.id, value: $0.value) }
+            if let families = config.strings[field("font-family" + suffix).order] {
+                settings.families[index] = families.items.map { Self.key(Data($0), style: name, axes: axes) }
             }
         }
-        if let owner = slot("font-codepoint-map", as: ConfigMappings.self).owner {
-            settings.rules = CodepointMapping.Store.borrow(owner).rows.map {
-                .init(first: $0.first, last: $0.last, key: Self.key(Data($0.bytes)))
-            }
+        settings.rules = config.fontMappings.map {
+            .init(first: $0.first, last: $0.last, key: Self.key(Data($0.bytes)))
         }
         let values = Self.metricNames.map { slot("adjust-" + $0, as: ConfigMetric.self) }
         settings.metrics = Self.orderedMetrics(values)

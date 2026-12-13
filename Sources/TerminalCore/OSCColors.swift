@@ -1,11 +1,9 @@
 import Darwin
 
 /// Packed request words use RGB in bits 0...23, target in 24...39 and action in 40...47.
-/// A raw parser optionally mirrors the same accepted requests into its legacy tagged unions.
 nonisolated struct OSCColors {
     let bytes: UnsafeBufferPointer<UInt8>
     let batch: UnsafeMutablePointer<OSCColorStorage>
-    let raw: UnsafePointer<OSCRawColorSink>?
     let warnings: OSCWarningSink
     let kittyProtocol: Bool
     var position = 0
@@ -24,10 +22,10 @@ nonisolated struct OSCColors {
     }
 
     static func decode(_ selector: UInt16, bytes: UnsafeBufferPointer<UInt8>, batch: UnsafeMutablePointer<OSCColorStorage>,
-                       raw: UnsafePointer<OSCRawColorSink>?, warnings: OSCWarningSink) -> Bool {
+                       warnings: @escaping OSCWarningSink) -> Bool {
         batch.pointee.count = 0
         if batch.pointee.capacity == 0 { batch.pointee.capacity = inlineCapacity }
-        var parser = Self(bytes: bytes, batch: batch, raw: raw, warnings: warnings, kittyProtocol: selector == 21)
+        var parser = Self(bytes: bytes, batch: batch, warnings: warnings, kittyProtocol: selector == 21)
         if selector == 21 { return parser.kitty() }
         if parser.ansi(Int(selector)) { return true }
         release(batch)
@@ -68,7 +66,6 @@ nonisolated struct OSCColors {
         }
 
         let word = UInt64(action.rawValue) << 40 | UInt64(target) << 24 | UInt64(rgb)
-        if let raw, !raw.pointee.append!(raw.pointee.context, word) { return allocationFailure() }
         words[count] = word
         batch.pointee.count = count + 1
         return .added

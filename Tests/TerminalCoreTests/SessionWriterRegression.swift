@@ -61,12 +61,11 @@ enum SessionWriterRegression {
     }
 
     private static func ticks() throws -> UInt64 {
-        guard let worker = SessionWorker(messageSize: SessionIOCommands.stride) else { throw ReplayError("worker") }
+        let worker = SessionWorker()
+        guard worker.prepareMailbox() else { throw ReplayError("worker") }
         let ack = DispatchSemaphore(value: 0)
         defer { worker.stopAndJoin(); withExtendedLifetime(ack) {} }
-        let started = worker.start(context: Unmanaged.passUnretained(ack).toOpaque(), consume: { context, _, _ in
-            Unmanaged<DispatchSemaphore>.fromOpaque(context).takeUnretainedValue().signal()
-        }, handler: { _, _ in })
+        let started = worker.start(consume: { _ in ack.signal() }, handler: { _ in })
         try check(started && ack.wait(timeout: .now() + 1) == .success, "control startup")
         var longest: UInt64 = 0
         for _ in 0..<50 {
@@ -122,28 +121,26 @@ enum SessionWriterRegression {
     }
 
     private static func mailbox() throws {
-        guard let queue = SessionMailbox(stride: MemoryLayout<Int>.stride) else { throw ReplayError("mailbox") }
-        for index in 0..<SessionMailbox.capacity {
-            var value = index
-            let cost = index == 1 ? UInt(SessionMailbox.byteBudget + 1) : 1
-            try check(queue.push(&value, cost: cost, wait: false), "mailbox fill")
+        guard let queue = SessionMailbox<Int>() else { throw ReplayError("mailbox") }
+        for index in 0..<MailboxLimits.capacity {
+            let value = index
+            let cost = index == 1 ? UInt(MailboxLimits.byteBudget + 1) : 1
+            try check(queue.push(value, cost: cost, wait: false), "mailbox fill")
         }
-        var overflow = -1
-        try check(!queue.push(&overflow, wait: false), "full mailbox")
+        let overflow = -1
+        try check(!queue.push(overflow, wait: false), "full mailbox")
         func take(_ expected: Range<Int>) throws {
-            let count = queue.take(into: queue.delivery, limit: SessionMailbox.capacity)
-            let values = UnsafeBufferPointer(start: queue.delivery.assumingMemoryBound(to: Int.self), count: count)
-            try check(values.elementsEqual(expected), "mailbox FIFO \(expected)")
+            try queue.withBatch { try check($0.elementsEqual(expected), "mailbox FIFO \(expected)") }
         }
         try take(0..<2)
         for index in 64...65 {
-            var value = index
-            try check(queue.push(&value, wait: false), "wrap mailbox")
+            let value = index
+            try check(queue.push(value, wait: false), "wrap mailbox")
         }
         try take(2..<34)
         try take(34..<66)
         queue.close()
-        try check(!queue.push(&overflow, wait: true), "closed mailbox")
+        try check(!queue.push(overflow, wait: true), "closed mailbox")
     }
 
     private static func startup() throws {
@@ -164,8 +161,8 @@ enum SessionWriterRegression {
         try withWriter { writer, child in
             let fault = DispatchSemaphore(value: 0)
             defer { writer.stopAndJoin(); withExtendedLifetime(fault) {} }
-            writer.install(input, context: Unmanaged.passUnretained(fault).toOpaque()) { context, _ in
-                Unmanaged<DispatchSemaphore>.fromOpaque(context).takeUnretainedValue().signal()
+            writer.install(input) { _ in
+                fault.signal()
             }
             let tail: [UInt8] = [13, 88, 13]
             for linefeed in [true, false] {

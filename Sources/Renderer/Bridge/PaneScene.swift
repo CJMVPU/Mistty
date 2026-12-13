@@ -15,7 +15,7 @@ nonisolated final class TerminalPaneScene: @unchecked Sendable {
     let cursor = TerminalCursorMotion()
     let failed = Atomic(false)
     let healthy = Atomic(true)
-    var grid: UnsafeMutablePointer<RenderFontGrid>
+    var grid: RenderFontGrid
     var style: PaneStyleUpdate
     var geometry: PaneGeometry
     var visible = true
@@ -38,12 +38,12 @@ nonisolated final class TerminalPaneScene: @unchecked Sendable {
     var format: UInt32 { UInt32(pixelFormat.rawValue) }
 
     init(gpu: PaneGPU, presentation: TerminalPresentation, trace: TerminalFrameTrace?, style: PaneStyleUpdate,
-         grid: UnsafeMutableRawPointer, geometry: PaneGeometry) {
+         grid: RenderFontGrid, geometry: PaneGeometry) {
         self.gpu = gpu
         self.presentation = presentation
         self.trace = trace
         self.style = style
-        self.grid = grid.assumingMemoryBound(to: RenderFontGrid.self)
+        self.grid = grid
         self.geometry = geometry
         uniforms.initialize(to: .init(style: style.compiled))
         rows.configure(grid: grid, features: style.features)
@@ -68,7 +68,7 @@ nonisolated final class TerminalPaneScene: @unchecked Sendable {
     }
 
     private func project() {
-        let metrics = grid.pointee.metrics
+        let metrics = grid.metrics
         uniforms.pointee.cell_size = .init(x: Float(metrics.cell_width), y: Float(metrics.cell_height))
         var layout = geometry
         layout.cell = .init(width: metrics.cell_width, height: metrics.cell_height)
@@ -87,8 +87,8 @@ nonisolated final class TerminalPaneScene: @unchecked Sendable {
             trace?.emit("state", focused ? 1 : 0, visible ? 1 : 0, 0)
             if !visible { shutdown() }
         }
-        if grid != settings.grid.assumingMemoryBound(to: RenderFontGrid.self) {
-            grid = settings.grid.assumingMemoryBound(to: RenderFontGrid.self)
+        if let nextGrid = settings.grid, grid !== nextGrid {
+            grid = nextGrid
             if let frames = gpu.frames {
                 for slot in frames.slots {
                     slot.grayscale.version = 0
@@ -133,7 +133,7 @@ nonisolated final class TerminalPaneScene: @unchecked Sendable {
             if let trace { trace.emit("terminal_lock", clock_gettime_nsec_np(CLOCK_UPTIME_RAW) - start, 0, 0) }
             let input = channel.address.pointee.input
             mouse = input.pointer.pointee
-            if let owner = input.preedit.pointee { preedit = Unmanaged<TerminalPreedit>.fromOpaque(owner).takeUnretainedValue() }
+            preedit = input.preedit.pointee
             if !channel.grid.modes.pointee.enabled(.synchronizedOutput) { frame.output_revision = channel.revision.pointee }
             return lock.withLock {
                 channel.text.take(channel, scroll: style.compiled.scroll_output, now: frame.now_ns, playback: &frame.playback)
@@ -144,16 +144,15 @@ nonisolated final class TerminalPaneScene: @unchecked Sendable {
         let next = TerminalFrameAnnotations(snapshot, search: highlights, mouse: mouse, pattern: style.compiled.link_url ? pattern : nil)
         lock.lock()
         defer { lock.unlock() }
-        defer { withExtendedLifetime(preedit) {} }
         revision &+= 1
         if revision == 0 {
             rows.invalidate()
             invalidate = [0, 1, 2]
         }
         var batch = style.compiled.defaults
-        batch.preedit = preedit.map { Unmanaged.passUnretained($0).toOpaque() }
-        batch.trace = trace.map { Unmanaged.passUnretained($0).toOpaque() }
-        batch.grid = UnsafePointer(grid)
+        batch.preedit = preedit
+        batch.trace = trace
+        batch.grid = grid
         batch.uniforms = uniforms
         batch.rows = snapshot.identity.rows
         batch.columns = snapshot.identity.columns
@@ -187,23 +186,17 @@ nonisolated final class TerminalPaneScene: @unchecked Sendable {
     }
 
     func resources() -> TerminalRendererResources {
-        let font = grid.pointee
-        let mutex = font.lock.assumingMemoryBound(to: pthread_rwlock_t.self)
+        let mutex = grid.lock
         precondition(pthread_rwlock_rdlock(mutex) == 0)
         defer { precondition(pthread_rwlock_unlock(mutex) == 0) }
-        var textures: [UnsafeRawPointer?] = []
+        var sample = TerminalRendererResources(font: grid.resources)
+        sample.gpuScrollAllocatedBytes = UInt64(status.allocated_bytes)
+        sample.gpuScrollTextureCount = UInt64(status.texture_count)
         if let frames = gpu.frames {
             for slot in frames.slots {
-                for texture in [slot.grayscale.texture, slot.color.texture] {
-                    textures.append(UnsafeRawPointer(Unmanaged.passUnretained(texture as AnyObject).toOpaque()))
-                }
+                sample.add(slot.grayscale.texture)
+                sample.add(slot.color.texture)
             }
-        }
-        var sample = textures.withUnsafeBufferPointer { buffer in
-            TerminalRendererResources(storage: .init(grid_id: font.resource_id, scroll_bytes: UInt64(status.allocated_bytes),
-                scroll_count: UInt64(status.texture_count), grayscale_atlas: UnsafeRawPointer(font.atlas_grayscale),
-                color_atlas: UnsafeRawPointer(font.atlas_color), matches: font.codepoints.pointee,
-                glyphs: UnsafeRawPointer(font.glyphs), textures: buffer.baseAddress, texture_count: buffer.count))
         }
         if let images = gpu.channel?.images {
             sample.add(images.live.slots)

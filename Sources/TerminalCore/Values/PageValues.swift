@@ -5,11 +5,6 @@ nonisolated public struct PageCellMapLayout {
     var capacity: UInt32 = 0
 }
 
-nonisolated public struct HistoryBlockAllocator {
-    var context: UnsafeMutableRawPointer! = nil
-    var vtable: UnsafeRawPointer! = nil
-}
-
 nonisolated public struct PageHyperlinkStorage {
     var map: PageCellMapLayout = .init()
     var first_reference: UnsafeMutablePointer<UInt16>! = nil
@@ -34,7 +29,7 @@ nonisolated public struct PhysicalHyperlinkItem {
 }
 
 nonisolated public struct HistoryPoolBinding {
-    var owner: UnsafeMutablePointer<UnsafeMutableRawPointer?>! = nil
+    var owner: UnsafeMutablePointer<UnsafeMutablePointer<TerminalPagePool>?>! = nil
     var item_size: Int = 0
     var item_alignment: Int = 0
 }
@@ -50,7 +45,6 @@ nonisolated public struct HistoryPagePools {
 nonisolated public struct HistoryCompressedBlock {
     var encoded: UnsafeMutableRawPointer! = nil
     var length: Int = 0
-    var allocator: HistoryBlockAllocator = .init()
 }
 
 nonisolated public struct HistoryRawMapping {
@@ -83,10 +77,9 @@ nonisolated public struct HistoryNodeStorage {
 
 nonisolated public struct HistoryCompression {
     var pools: HistoryPagePools = .init()
-    var allocator: HistoryBlockAllocator = .init()
     var layout: HistoryNodeLayout = .init()
     var simulate_reclaim: Bool = false
-    var allow_discard: (@convention(c) () -> Bool)! = nil
+    var allow_discard: (() -> Bool)! = nil
 }
 
 nonisolated public struct ReferenceLayout {
@@ -141,24 +134,35 @@ nonisolated public struct PagePosition {
     var garbage: Bool = false
 }
 
-nonisolated public struct LinkViewport {
-    var pins: UnsafePointer<PagePosition>! = nil
-    var count: Int = 0
-    var columns: UInt16 = 0
-}
-
 nonisolated public struct ScreenPageChunk {
     var node: UnsafeMutablePointer<ScreenPageLinks>! = nil
     var start: UInt16 = 0
     var end: UInt16 = 0
 }
 
+/// A live slot has page coordinates and a dense index. A recycled slot
+/// links to the next free slot without aliasing that link as a screen page.
 nonisolated public struct TrackedPinSlot {
-    var node: UnsafeMutableRawPointer! = nil
-    var y: UInt16 = 0
-    var x: UInt16 = 0
-    var garbage: Bool = false
-    var index: Int = 0
+    var coordinates = PagePosition()
+    var index = 0
+    var nextFree: PinSlot?
+
+    var node: PageChain.Page! {
+        get { coordinates.node }
+        set { coordinates.node = newValue }
+    }
+    var y: UInt16 {
+        get { coordinates.y }
+        set { coordinates.y = newValue }
+    }
+    var x: UInt16 {
+        get { coordinates.x }
+        set { coordinates.x = newValue }
+    }
+    var garbage: Bool {
+        get { coordinates.garbage }
+        set { coordinates.garbage = newValue }
+    }
 }
 
 nonisolated public struct TrackedPinStorage {
@@ -192,15 +196,9 @@ nonisolated public struct PhysicalStyles {
     var items: UInt32 = 0
 }
 
-nonisolated public struct PhysicalLinksContext {
-    var page: UnsafeMutableRawPointer! = nil
-    var src_page: UnsafeRawPointer! = nil
-}
-
 nonisolated public struct PhysicalLinks {
     var ledger: PageReferenceLedger = .init()
     var layout: ReferenceLayout = .init()
-    var context: PhysicalLinksContext = .init()
     var table: UInt32 = 0
     var items: UInt32 = 0
 }
@@ -257,8 +255,7 @@ nonisolated public struct HistoryLimits {
 
 nonisolated public struct HistoryClone {
     var source: UnsafePointer<ScreenGridStorage>! = nil
-    var remap: UnsafeMutableRawPointer! = nil
-    var record: ((UnsafeMutableRawPointer?, UnsafeMutablePointer<TrackedPinSlot>?, UnsafeMutablePointer<TrackedPinSlot>?) -> Bool)! = nil
+    var record: ((PinSlot, PinSlot) -> Bool)?
 }
 
 nonisolated public struct HistoryRowEdit {
@@ -285,7 +282,6 @@ nonisolated public struct HistoryPageView {
 
 nonisolated public struct PageGridResize {
     var history: HistoryRowEdit = .init()
-    var allocator: UnsafeRawPointer! = nil
     var cursor_pin: UnsafeMutablePointer<TrackedPinSlot>! = nil
     var width: UInt16 = 0
     var rows: UInt16 = 0
@@ -296,8 +292,8 @@ nonisolated public struct PageGridResize {
     var pull_scrollback: Bool = false
     var reader: UnsafePointer<ScreenPageReader>! = nil
     var metrics: UnsafeMutablePointer<ReflowMetrics>! = nil
-    var report_reflow: (@convention(c) (UInt8) -> Void)! = nil
-    var allow_discard: (@convention(c) () -> Bool)! = nil
+    var report_reflow: ((UInt8) -> Void)! = nil
+    var allow_discard: (() -> Bool)! = nil
 }
 
 nonisolated public struct HistoryEditDescriptor {

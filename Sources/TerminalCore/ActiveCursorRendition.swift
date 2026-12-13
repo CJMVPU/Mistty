@@ -31,7 +31,7 @@ nonisolated extension ActiveScreenCursor {
                 // references only when its registered row moved into the tail.
                 let destination = pin
                 if destination.node != original.node {
-                    cursor.pointee.page_pin.pointee = original
+                    cursor.pointee.page_pin.pointee.coordinates = original
                     change(to: destination)
                 }
             } else if ownsCursor {

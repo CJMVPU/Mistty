@@ -34,16 +34,3 @@ nonisolated final class ConfigurationSources {
         }
     }
 }
-
-nonisolated func configSourcesCopy(_ source: UnsafeMutableRawPointer, _ destination: UnsafeMutableRawPointer?) -> UnsafeMutableRawPointer {
-    let source = Unmanaged<ConfigurationSources>.fromOpaque(source).takeUnretainedValue()
-    if let destination {
-        Unmanaged<ConfigurationSources>.fromOpaque(destination).takeUnretainedValue().append(source)
-        return destination
-    }
-    return Unmanaged.passRetained(ConfigurationSources(source.layers)).toOpaque()
-}
-
-nonisolated func configSourcesRelease(_ handle: UnsafeMutableRawPointer) {
-    Unmanaged<ConfigurationSources>.fromOpaque(handle).release()
-}

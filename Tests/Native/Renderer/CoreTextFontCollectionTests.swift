@@ -32,32 +32,31 @@ struct CoreTextFontCollectionTests {
 
     @MainActor @Test func registryPublishesCompleteFacesAndReleasesOnlyTheFinalLease() throws {
         var failNext = true
-        let registry = FontGridRegistry { count in
+        let registry = FontGridRegistry {
             if failNext { failNext = false; return nil }
-            return malloc(count)
+            return FontRasterResources()
         }
         let size = RasterFontSize(points: 13, xdpi: 144, ydpi: 144)
         #expect(registry.acquire(FontGridPlan(), size: size) == nil && registry.count == 0)
         let handle = try #require(TerminalRuntime.ConfigHandle.load(data: Data("font-family = Menlo\nfont-codepoint-map = U+0042=Helvetica".utf8),
                                                            source: URL(fileURLWithPath: "/tmp/font-leases")))
-        let raw = try #require(handle.storage.allocation.font_plan)
-        let plan = Unmanaged<FontGridPlan>.fromOpaque(raw).takeUnretainedValue()
+        let plan = try #require(handle.storage.allocation.fontPlan)
         #expect(registry.acquire(plan, size: size) == nil && registry.count == 0)
-        let first = try #require(registry.acquire(plan, size: size))
-        let second = try #require(registry.acquire(plan, size: size))
-        defer { registry.release(second.key) }
-        #expect(first.grid == second.grid && first.key == second.key && registry.count == 1)
-        registry.release(first.key)
-        let grid = second.grid.assumingMemoryBound(to: RenderFontGrid.self).pointee
-        let faces = Unmanaged<ConfiguredFontFaces>.fromOpaque(grid.faces).takeUnretainedValue()
-        let slot = try #require(UInt16(exactly: faces.index(66, style: .regular, presentation: nil)))
-        let view = try #require(faces.raster(slot))
-        let mapped = Unmanaged<CoreTextRasterFace>.fromOpaque(view.pointee.owner).takeUnretainedValue()
-        #expect(CoreTextRasterFace.Loaded(mapped, allocate: { _ in nil }) == nil)
-        #expect(CTFontCopyFamilyName(mapped.font) as String == "Helvetica")
-        #expect(faces.raster(slot) == view && grid.metrics.cell_width == second.cell.width)
-        let primary = try #require(faces.raster(0))
-        #expect(CTFontGetSize(Unmanaged<CTFont>.fromOpaque(primary.pointee.font).takeUnretainedValue()) == 26)
+        weak var released: RenderFontGrid?
+        do {
+            let first = try #require(registry.acquire(plan, size: size))
+            released = first
+            let grid = try #require(registry.acquire(plan, size: size))
+            #expect(first === grid && registry.count == 1)
+            let faces = grid.faces
+            let slot = try #require(UInt16(exactly: faces.index(66, style: .regular, presentation: nil)))
+            let mapped = try #require(faces.raster(slot))
+            #expect(CTFontCopyFamilyName(mapped.font) as String == "Helvetica")
+            #expect(faces.raster(slot) === mapped && grid.metrics.cell_width == grid.cell.width)
+            let primary = try #require(faces.raster(0))
+            #expect(CTFontGetSize(primary.font) == 26)
+        }
+        #expect(released == nil && registry.count == 0)
     }
 
     @Test func equallyRankedFacesKeepTheirHistoricalDiscoveryOrder() {

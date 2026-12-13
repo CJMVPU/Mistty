@@ -19,13 +19,12 @@ import QuartzCore
         var sessions: [Session] = []
         let samples = Int(ProcessInfo.processInfo.misttyVariable("CLOCK_SAMPLES") ?? "200") ?? 200
         let root = output.deletingLastPathComponent()
-        let configPath = ProcessInfo.processInfo.misttyVariable("CONFIG_PATH")!
         var phaseID: UInt64 = 0
         var probeID: UInt64 = 0
         let variant = "metal"
         do {
             guard app.readiness == .ready else { throw Failure.resource }
-            let phases = ["idle", "echo-idle", "echo-active", "mixed", "cold", "history", "vim-responsive", "vim-instant", "vim-scroll"]
+            let phases = ["idle", "echo-idle", "echo-active", "mixed", "cold", "history", "vim-responsive", "vim-scroll"]
             let selected = ProcessInfo.processInfo.misttyVariable("CLOCK_PHASES")?.split(separator: ",").map(String.init) ?? phases
             guard !selected.isEmpty, selected.allSatisfy(phases.contains) else { throw Failure.progress("unknown phase") }
             for name in selected {
@@ -68,12 +67,6 @@ import QuartzCore
                     }
                 } catch {
                     throw Failure.progress("PTY ready: " + views.map { $0.surfaceModel!.readContents(viewport: false) }.joined(separator: " | "))
-                }
-                if name == "vim-instant" {
-                    let path = root.appendingPathComponent("instant.mistty")
-                    try (String(contentsOfFile: configPath, encoding: .utf8) + "\ncursor-effect-mode = instant\n")
-                        .write(to: path, atomically: true, encoding: .utf8)
-                    target.updateConfig(TerminalRuntime.Config(at: path.path))
                 }
                 // Defined warmup excludes initial window/PTY lifecycle work from measurements.
                 try await Task.sleep(for: .seconds(1))

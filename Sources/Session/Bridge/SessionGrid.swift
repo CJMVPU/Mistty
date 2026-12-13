@@ -11,7 +11,7 @@ nonisolated final class SessionGrid: @unchecked Sendable {
     let images = TerminalPaneImages()
     let text = TerminalFrameCapture()
     private let pointer = UnsafeMutablePointer<FramePointer>.allocate(capacity: 1)
-    private let composition = UnsafeMutablePointer<UnsafeMutableRawPointer?>.allocate(capacity: 1)
+    private let composition = UnsafeMutablePointer<TerminalPreedit?>.allocate(capacity: 1)
     #endif
     let address: UnsafeMutablePointer<SessionIO>
 
@@ -27,12 +27,11 @@ nonisolated final class SessionGrid: @unchecked Sendable {
         address.pointee.input.preedit = composition
         #endif
         address.pointee.grid = grid.state
-        address.pointee.lock = Unmanaged.passUnretained(lock).toOpaque()
     }
 
     deinit {
         #if !MISTTY_REPLAY
-        if let owner = composition.pointee { releaseTerminalPreedit(owner) }
+        composition.deinitialize(count: 1)
         composition.deallocate()
         pointer.deallocate()
         #endif

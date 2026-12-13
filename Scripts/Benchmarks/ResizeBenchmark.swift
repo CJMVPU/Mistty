@@ -42,7 +42,6 @@ struct ResizeBenchmark {
         let storage = history.storage
         if compress {
             var context = HistoryCompression(pools: storage.pools,
-                allocator: screen.page_allocator.assumingMemoryBound(to: HistoryBlockAllocator.self).pointee,
                 layout: storage.layout, simulate_reclaim: !storage.advise, allow_discard: nil)
             _ = scanColdHistory(history.grid, using: &context, dimensions: screen.scroll.access.pointee.dimensions, mode: incremental ? 1 : 2)
         }

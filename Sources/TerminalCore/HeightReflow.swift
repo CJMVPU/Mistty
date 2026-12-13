@@ -65,7 +65,7 @@ nonisolated extension PageGridResize {
         return withUnsafeMutablePointer(to: &live) { growth in
             withUnsafePointer(to: history.storage) { storage in
                 if let checkpoint { growth.pointee.edges.prefix = checkpoint.pointer(to: \.prefix) }
-                let fixed = RectangularResizeStorage(growth: growth, storage: storage, allocator: allocator.assumingMemoryBound(to: HistoryBlockAllocator.self).pointee,
+                let fixed = RectangularResizeStorage(growth: growth, storage: storage,
                                                      columns: state.pointer(to: \.cols)!, active_height: state.pointer(to: \.rows)!, checkpoint: checkpoint)
                 return fixed.resize(width: width, height: rows, pullHistory: pull)
             }
@@ -97,8 +97,8 @@ nonisolated extension PageGridResize {
             }
         }
         let (size, overflow) = count.multipliedReportingOverflow(by: stride)
-        guard !overflow, let buffer = ScreenMemory(allocator).allocate(size) else { return false }
-        defer { ScreenMemory(allocator).release(buffer, size) }
+        guard !overflow, let buffer = ScreenMemory().allocate(size) else { return false }
+        defer { ScreenMemory().release(buffer, size) }
         return body(buffer.bindMemory(to: ReflowCoordinate.self, capacity: count))
     }
 

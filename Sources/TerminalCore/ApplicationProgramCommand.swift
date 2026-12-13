@@ -2,7 +2,6 @@
 /// up to the limit captured when its identifier arrived.
 nonisolated struct ApplicationProgramCommand {
     let state: UnsafeMutablePointer<APCStorage>
-    let allocator: UnsafeMutableRawPointer
     let resize: APCResize
 
     func read(_ input: UnsafeBufferPointer<UInt8>, kittyEnabled: Bool, kittyLimit: Int, unknownLimit: Int) -> UInt8 {
@@ -14,7 +13,7 @@ nonisolated struct ApplicationProgramCommand {
                 guard kittyEnabled else { return KittyResult.ok }
                 let command = KittyCommandReader(state: state)
                 command.begin(limit: kittyLimit)
-                return command.read(.init(rebasing: input.dropFirst()), allocator: allocator, resize: resize)
+                return command.read(.init(rebasing: input.dropFirst()), resize: resize)
             }
             guard unknownLimit > 0 else {
                 state.pointee.phase = APCPhase.ignore
@@ -29,7 +28,7 @@ nonisolated struct ApplicationProgramCommand {
         case APCPhase.unknown:
             append(input.baseAddress!, count: input.count)
         case APCPhase.kitty:
-            return KittyCommandReader(state: state).read(input, allocator: allocator, resize: resize)
+            return KittyCommandReader(state: state).read(input, resize: resize)
         case APCPhase.ignore: break
         default: preconditionFailure("inactive APC")
         }
@@ -45,7 +44,7 @@ nonisolated struct ApplicationProgramCommand {
         let needed = used + retained, capacity = state.pointee.capacity
         if needed > capacity {
             let doubled = capacity > limit / 2 ? limit : capacity * 2
-            guard resize(allocator, state, max(needed, doubled)) else {
+            guard resize(state, max(needed, doubled)) else {
                 state.pointee.truncated = true
                 return
             }
@@ -60,21 +59,21 @@ nonisolated struct ApplicationProgramCommand {
         let previous = state.pointee.phase
         state.pointee.phase = next
         if previous == APCPhase.kitty {
-            if state.pointee.bytes != nil { _ = resize(allocator, state, 0) }
+            if state.pointee.bytes != nil { _ = resize(state, 0) }
             state.pointee.count = 0
             return previous
         }
         guard previous == APCPhase.unknown else { return previous }
         if let output {
             let count = state.pointee.count
-            if resize(allocator, state, count) {
+            if resize(state, count) {
                 output.pointee = .init(bytes: state.pointee.bytes, count: count, truncated: state.pointee.truncated)
                 state.pointee.bytes = nil
             } else {
                 output.pointee = .init(bytes: nil, count: 0, truncated: true)
             }
         }
-        if state.pointee.bytes != nil { _ = resize(allocator, state, 0) }
+        if state.pointee.bytes != nil { _ = resize(state, 0) }
         state.pointee.count = 0
         state.pointee.capacity = 0
         state.pointee.truncated = false

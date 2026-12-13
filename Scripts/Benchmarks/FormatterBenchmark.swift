@@ -29,9 +29,8 @@ final class FormatterBenchmark {
         sink.format = emit == "plain" ? 0 : emit == "vt" ? 1 : 2
         sink.foreground = 0x1000000
         sink.background = 0x1000000
-        sink.context = Unmanaged.passUnretained(self).toOpaque()
-        sink.write = { raw, bytes, _, count in
-            Unmanaged<FormatterBenchmark>.fromOpaque(raw!).takeUnretainedValue().output.append(bytes!, count: count)
+        sink.write = { bytes, _, count in
+            self.output.append(bytes!, count: count)
             return true
         }
         let written = withUnsafeMutablePointer(to: &positions) { map in

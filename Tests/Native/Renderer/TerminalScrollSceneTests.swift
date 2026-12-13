@@ -17,8 +17,7 @@ struct TerminalScrollSceneTests {
         u.scroll_mode = 2
         u.use_display_p3 = true
         var event = ScrollEvent(rect: .init(left: 0, top: 0, right: 4, bottom: 4), rows: -1)
-        var packet = MisttyGPUFramePlan()
-        packet.target = Unmanaged.passUnretained(targets.target as AnyObject).toOpaque()
+        var packet = MisttyGPUFramePlan(target: targets.target, readback: nil)
         packet.clear_target = true
         let rows = [CellRowSource](repeating: .init(), count: 4)
         let versions = [UInt64](repeating: 1, count: 4)
@@ -32,7 +31,7 @@ struct TerminalScrollSceneTests {
                     withUnsafeMutablePointer(to: &status) { output in
                         rows.withUnsafeBufferPointer { glyphs in
                             versions.withUnsafeBufferPointer { versions in
-                                transparent.withUnsafeBytes { backgrounds in
+                                transparent.withUnsafeBufferPointer { backgrounds in
                                     packet.cells = .init(rows: glyphs.baseAddress, versions: versions.baseAddress, backgrounds: backgrounds.baseAddress,
                                                          cursor_before: nil, cursor_after: nil, row_count: 4, columns: 4, glyph_count: 2,
                                                          revision: 1, row_generation: 1, background_revision: 1, invalidate: false)

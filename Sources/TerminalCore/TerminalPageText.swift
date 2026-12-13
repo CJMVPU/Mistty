@@ -1,4 +1,4 @@
-typealias PageReplacement = @convention(c) (UnsafeMutableRawPointer?, Int, UnsafeMutablePointer<UInt32>?, UnsafeMutablePointer<Int>?) -> UnsafePointer<UInt8>?
+typealias PageReplacement = (Int, UnsafeMutablePointer<UInt32>?, UnsafeMutablePointer<Int>?) -> UnsafePointer<UInt8>?
 
 nonisolated struct PageTextOptions {
     var columns: UInt16
@@ -133,7 +133,6 @@ nonisolated struct PageTextOutput {
 }
 
 nonisolated struct TerminalPageText {
-    let context: UnsafeMutableRawPointer
     let memory: UnsafeRawPointer
     let rows: UnsafePointer<UInt64>
     let ranges: UnsafePointer<UInt32>?
@@ -156,7 +155,7 @@ nonisolated struct TerminalPageText {
             for index in (0..<rangeCount).reversed() where (ranges[2 * index] & 0x1fffff) <= scalar && scalar <= (ranges[2 * index + 1] & 0x1fffff) {
                 var value: UInt32 = 0
                 var count = 0
-                if let bytes = replacement(context, index, &value, &count) {
+                if let bytes = replacement(index, &value, &count) {
                     for i in 0..<count { try out.byte(bytes[i], at: point) }
                 } else {
                     try out.scalar(value, at: point)

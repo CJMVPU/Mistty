@@ -106,12 +106,9 @@ nonisolated public struct ConfigKeyRemaps {
     var count: Int = 0
 }
 
-nonisolated public struct ConfigInput {
-    var bytes: UnsafePointer<UInt8>! = nil
-    var count: Int = 0
-    var path: Bool = false
-    var spelling: UnsafePointer<CChar>! = nil
-    var spelling_len: Int = 0
+nonisolated struct ConfigInput: Equatable {
+    let path: Bool
+    let bytes: [UInt8]
 }
 
 nonisolated public struct ConfigColor {
@@ -235,16 +232,6 @@ nonisolated public struct ConfigMetric {
     var kind: ConfigMetricKind = .init()
 }
 
-nonisolated public struct ConfigAxes {
-    var axes: UnsafeMutablePointer<RasterFontAxis>! = nil
-    var count: Int = 0
-    var capacity: Int = 0
-}
-
-nonisolated public struct ConfigPaths {
-    var owner: UnsafeMutableRawPointer! = nil
-}
-
 nonisolated public struct ConfigDirectory {
     var path: LaunchArg = .init()
     var tag: Int32 = 0
@@ -255,36 +242,12 @@ nonisolated public struct ConfigTheme {
     var dark: LaunchArg = .init()
 }
 
-nonisolated public struct ConfigMappings {
-    var owner: UnsafeMutableRawPointer! = nil
-    var count: Int = 0
-}
-
-nonisolated public struct ConfigSourcesField {
-    var owner: UnsafeMutableRawPointer! = nil
-    var count: Int = 0
-}
-
-nonisolated public struct ConfigBoundaries {
-    var points: UnsafeMutablePointer<UInt32>! = nil
-    var count: Int = 0
-    var defaults: UnsafePointer<UInt32>! = nil
-    var default_count: Int = 0
-}
-
-nonisolated public struct ConfigPathEntry {
-    var bytes: UnsafePointer<UInt8>! = nil
-    var count: Int = 0
-    var optional: Bool = false
-}
-
-nonisolated public struct ConfigStrings {
-    var owner: UnsafeMutableRawPointer! = nil
-    var overwrite_next: Bool = false
-}
-
 nonisolated public struct ConfigFieldInput {
-    var offset: Int = 0
+    var byteOffset: Int?
+    var offset: Int {
+        guard let byteOffset else { preconditionFailure("Swift-owned option has no packed storage") }
+        return byteOffset
+    }
     var choices: UnsafePointer<CChar>! = nil
     var choices_len: Int = 0
     var kind: ConfigFieldKind = .init()
@@ -310,70 +273,9 @@ nonisolated public struct ConfigPaletteTarget {
     var mask: UnsafeMutablePointer<UInt64>! = nil
 }
 
-nonisolated public struct ConfigMetadata {
-    var diagnostics: UnsafePointer<DiagnosticRecord>! = nil
-    var count: Int = 0
-    var sources: UnsafeMutableRawPointer! = nil
-    var theme: Int8 = 0
-    var fields: UnsafePointer<ConfigField>! = nil
-    var field_count: Int = 0
-}
-
-nonisolated public struct ConfigStorage {
-    var metadata: ConfigMetadata = .init()
-    var session: SessionDefaults = .init()
-    var display: ConfigView = .init()
-    var font_plan: UnsafeMutableRawPointer! = nil
-    var font_points: Float = 0
-}
-
-nonisolated public struct OptionWrite {
-    var config: UnsafeMutableRawPointer! = nil
-    var arena: UnsafeRawPointer! = nil
-    var failure: UInt16 = 0
-    var error_name: UnsafePointer<CChar>! = nil
-    var allocate_text: (@convention(c) (UnsafeMutableRawPointer?, Int) -> UnsafeMutablePointer<UInt8>?)! = nil
-}
-
 nonisolated public struct OptionCatalog {
     var fields: UnsafePointer<ConfigField>! = nil
     var count: Int = 0
     var fonts: UnsafePointer<FontResourcesRecord>! = nil
     var default_palette: UnsafePointer<UInt32>! = nil
-}
-
-nonisolated public struct OptionJournals {
-    var sources: UnsafeMutablePointer<UnsafeMutableRawPointer?>! = nil
-    var replay: UnsafeMutablePointer<UnsafeMutableRawPointer?>! = nil
-    var palette: UnsafeMutablePointer<UInt8>! = nil
-    var palette_len: Int = 0
-}
-
-nonisolated public struct OptionLayout {
-    var defaults: UnsafeRawPointer! = nil
-    var size: Int = 0
-    var alignment: Int = 0
-    var native_arena: Int = 0
-    var diagnostics: Int = 0
-    var sources: Int = 0
-    var replay: Int = 0
-    var palette: Int = 0
-    var palette_len: Int = 0
-    var appearance: Int = 0
-    var font_plan: Int = 0
-    var theme_dependent: Int = 0
-    var palette_value: Int = 0
-    var palette_mask: Int = 0
-}
-
-nonisolated public struct OptionEffectiveValues {
-    var families: InlineArray<4, UnsafeMutablePointer<ConfigStrings>?> = .init(repeating: nil)
-    var scroll_precision: UnsafeMutablePointer<Double>! = nil
-    var scroll_discrete: UnsafeMutablePointer<Double>! = nil
-    var split_opacity: UnsafeMutablePointer<Double>! = nil
-    var contrast: UnsafeMutablePointer<Double>! = nil
-    var faint_opacity: UnsafeMutablePointer<Double>! = nil
-    var window_width: UnsafeMutablePointer<UInt32>! = nil
-    var window_height: UnsafeMutablePointer<UInt32>! = nil
-    var click_interval: UnsafeMutablePointer<UInt32>! = nil
 }

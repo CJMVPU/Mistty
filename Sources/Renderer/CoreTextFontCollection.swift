@@ -61,7 +61,6 @@ nonisolated final class CoreTextGlyphColors {
 /// All mutation is serialized by the shared font grid. Aliases share their face
 /// and raster payload, including when a deferred face loads or its size changes.
 nonisolated final class CoreTextFontCollection {
-    typealias Release = @convention(c) (UnsafeMutableRawPointer) -> Void
 
     enum Presentation: UInt8 {
         case any, text, emoji, defaultText, defaultEmoji
@@ -78,7 +77,7 @@ nonisolated final class CoreTextFontCollection {
     }
 
     nonisolated final class Face {
-        var raster: CoreTextRasterFace.Loaded?
+        var raster: CoreTextRasterFace?
         let fallback: Bool
         private(set) var font: CTFont
         private var colors: CoreTextGlyphColors?

@@ -12,7 +12,7 @@ nonisolated struct TerminalGlyphGeometry {
         let version: UInt64
         let start, count: Int
         // Borrowed during update. The cache stores only numeric geometry.
-        let glyphs: UnsafeRawPointer?
+        let glyphs: UnsafePointer<TerminalGlyphInstance>?
     }
 
     struct Cursor {
@@ -65,7 +65,7 @@ nonisolated struct TerminalGlyphGeometry {
         guard let base = row.glyphs else { return nil }
         var result: Bounds?
         for index in 0..<row.count {
-            let cell = base.loadUnaligned(fromByteOffset: index * MemoryLayout<TerminalGlyphInstance>.stride, as: TerminalGlyphInstance.self)
+            let cell = base[index]
             guard cell.size.x != 0, cell.size.y != 0 else { continue }
             let lo = Point(Float(cell.grid.x) * cellSize.x + Float(cell.bearings.x),
                            (Float(cell.grid.y) + 1) * cellSize.y - Float(cell.bearings.y))

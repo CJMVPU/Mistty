@@ -21,18 +21,17 @@ nonisolated struct ScreenResize {
 
     func run() -> Bool {
         fields.revision.pointee &+= 1
-        let grid = fields.grid!
         var saved: PinSlot?
         if let position = savedPosition() {
             guard fields.allow?(true) != false,
-                  let tracked = TrackedPins.create(fields.pins, grid.pointee.allocator) else { return false }
-            tracked.pointee.setPosition(position)
+                  let tracked = TrackedPins.create(fields.pins) else { return false }
+            tracked.pointee.coordinates = position
             saved = tracked
         }
         defer { if let saved { TrackedPins.release(fields.pins, saved) } }
 
         let cursor = fields.cursor!
-        let original = cursor.pointee.page_pin.pointee
+        let original = cursor.pointee.page_pin.pointee.coordinates
         let serial = original.node.pointee.serial
         let styleID = cursor.pointee.style_id
         let linkID = cursor.pointee.hyperlink_id
@@ -53,14 +52,14 @@ nonisolated struct ScreenResize {
         }
 
         active.reload(tail: fields.tail, visibleRows: fields.rows.pointee)
-        cursor.pointee.page_pin.pointee.garbage = false
+        cursor.pointee.page_pin.pointee.coordinates.garbage = false
         clearPrompt()
         cursor.pointee.style = style
         active.bindStyle(.restoring)
         if let saved { restore(saved) }
         if let link { active.bindDetachedLink(link, replaced: false) }
         // Reflow or page growth during style binding can recycle a node address.
-        if cursor.pointee.page_pin.pointee.node == original.node, original.node.pointee.serial == serial {
+        if cursor.pointee.page_pin.pointee.coordinates.node == original.node, original.node.pointee.serial == serial {
             active.releaseReferences(original, style: styleID, link: linkID)
         }
         return true
@@ -77,7 +76,7 @@ nonisolated struct ScreenResize {
     private func restore(_ pin: PinSlot) {
         let saved = fields.saved!
         let point = pin.pointee
-        let position = PagePosition(node: point.node!.assumingMemoryBound(to: ScreenPageLinks.self),
+        let position = PagePosition(node: point.node,
                                     y: point.y, x: point.x, garbage: point.garbage)
         let row = top.rowDistance(to: position, dimensions: dimensions)
         guard row >= 0 else {
@@ -101,7 +100,7 @@ nonisolated struct ScreenResize {
         // OSC 133 can mark input without marking its continuation rows. The cursor
         // semantic state tells us whether the shell is still editing a prompt.
         guard cursor.semantic_content != 0, let redraw = Redraw(rawValue: fields.redraw), redraw != .disabled else { return }
-        var position = cursor.page_pin.pointee
+        var position = cursor.page_pin.pointee.coordinates
         if redraw == .last {
             clearRows(at: position, count: 1)
             return

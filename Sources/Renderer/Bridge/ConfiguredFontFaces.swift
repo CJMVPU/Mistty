@@ -30,8 +30,8 @@ nonisolated final class ConfiguredFontFaces {
 
     static func visit(_ config: ConfigStorage, scalars: [UInt32], style: Style,
                       presentation: Presentation?, _ body: (UInt32, Face) -> Void) -> Failure? {
-        guard let raw = config.font_plan else { return .configuration("OutOfMemory") }
-        let grid = ConfiguredFontFaces(Unmanaged<FontGridPlan>.fromOpaque(raw).takeUnretainedValue(), size: .init(points: config.font_points, xdpi: 96, ydpi: 96))
+        guard let plan = config.fontPlan else { return .configuration("OutOfMemory") }
+        let grid = ConfiguredFontFaces(plan, size: .init(points: config.font_points, xdpi: 96, ydpi: 96))
         do {
             try grid.populate()
             for scalar in scalars { body(scalar, try grid.resolve(scalar, style: style, presentation: presentation)) }
@@ -73,7 +73,7 @@ nonisolated final class ConfiguredFontFaces {
                 try collection.completeStyles(plan.settings.synthetic) { face, operation, target in
                     guard (try? self.load(face)) != nil else { return false }
                     if operation == .regular { return true }
-                    guard let base = face.raster?.face,
+                    guard let base = face.raster,
                           let copy = base.styled(operation, points: self.points) else { return false }
                     try self.addLoaded(copy, style: target, fallback: false, normalize: false)
                     return true
@@ -93,7 +93,7 @@ nonisolated final class ConfiguredFontFaces {
         guard collection.count(style.rawValue) < 8190 else { throw .grid("CollectionFull") }
         guard let raster = normalize ? resized(font, adjusting: adjustSize) : font else { throw .grid("SetSizeFailed") }
         let face = Entry(font: raster.font, fallback: fallback)
-        try store(raster, for: face)
+        store(raster, for: face)
         collection.append(face, style: style.rawValue)
     }
 
@@ -127,24 +127,23 @@ nonisolated final class ConfiguredFontFaces {
             guard let resized = resized(raster, adjusting: true) else { throw .face("OutOfMemory") }
             raster = resized
         }
-        try store(raster, for: face)
+        store(raster, for: face)
         deferred.removeValue(forKey: id)
     }
 
-    private func store(_ raster: CoreTextRasterFace, for face: Entry) throws(Failure) {
-        guard let loaded = CoreTextRasterFace.Loaded(raster) else { throw .face("OutOfMemory") }
-        face.raster = loaded
+    private func store(_ raster: CoreTextRasterFace, for face: Entry) {
+        face.raster = raster
         face.load(raster.font, colors: raster.colors)
     }
 
     // Only published slots may be read while holding the shared grid lock.
     func loadedFace(_ index: UInt16) -> CoreTextRasterFace? {
-        collection.face(UInt8(index & 7), index >> 3)?.raster?.face
+        collection.face(UInt8(index & 7), index >> 3)?.raster
     }
 
-    func raster(_ index: UInt16) -> UnsafeMutablePointer<LoadedFace>? {
+    func raster(_ index: UInt16) -> CoreTextRasterFace? {
         guard let face = collection.face(UInt8(index & 7), index >> 3), (try? load(face)) != nil else { return nil }
-        return face.raster?.view
+        return face.raster
     }
 
     func supports(_ index: UInt16, scalar: UInt32, mode: UInt8) -> Bool {

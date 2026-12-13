@@ -172,6 +172,8 @@ def summarize(directory):
             "draw_total_ms": event_ms("draw_total"),
             "swap_chain_rebuild_ms": event_ms("rebuild"),
             "main_queue_wait_ms": distribution([row[2] / 1e6 for row in presents if row[4] == 0]),
+            "trace_lock_contention_drops": sum(row[3] for row in rows if row[0] == "trace_drop"),
+            "trace_buffer_full_drops": sum(row[4] for row in rows if row[0] == "trace_drop"),
             "trace_records_dropped": sum(row[2] for row in rows if row[0] == "trace_drop"),
             "layer_assignments": len(presents),
             "metal_displayed_frames": len(displayed),

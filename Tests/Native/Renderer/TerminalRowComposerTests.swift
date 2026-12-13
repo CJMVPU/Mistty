@@ -48,39 +48,35 @@ struct TerminalRowComposerTests {
     @MainActor @Test func coldGlyphGrowthAndOrderedFeatureChangesKeepTheGrid() throws {
         let config = try #require(TerminalRuntime.ConfigHandle.load(data: Data("font-family = Menlo".utf8),
                                                            source: URL(fileURLWithPath: "/tmp/row-features")))
-        let raw = try #require(config.storage.allocation.font_plan)
-        let faces = ConfiguredFontFaces(Unmanaged<FontGridPlan>.fromOpaque(raw).takeUnretainedValue(),
+        let plan = try #require(config.storage.allocation.fontPlan)
+        let faces = ConfiguredFontFaces(plan,
                                         size: .init(points: 13, xdpi: 96, ydpi: 96))
         try faces.populate()
         let resources = try #require(FontRasterResources(atlasSize: 8))
         let service = CoreTextReleaseQueue()
         defer { service.close() }
-        var grid = resources.grid(faces: Unmanaged.passUnretained(faces).toOpaque(),
-                                  releases: Unmanaged.passUnretained(service).toOpaque(), metrics: faces.metrics)
-        defer { withExtendedLifetime((faces, resources)) {} }
-        try withUnsafePointer(to: &grid) { pointer in
-            let rows = TerminalCellRows()
-            let first = OpenTypeFeature(tag: "calt", value: 0)
-            let second = OpenTypeFeature(tag: "calt", value: 1)
-            rows.configure(grid: pointer, features: [first, second])
-            let original = try #require(rows.composer)
-            rows.configure(grid: pointer, features: [first, second])
-            #expect(rows.composer === original)
-            var batch = CellBatch()
-            batch.grid = pointer
-            let raster = TerminalFontRaster(batch)
-            // A failed first growth may still be too small for the whole block.
-            // It must not publish a partial cache entry.
-            let failed = raster.decoration(.block, width: 2)
-            #expect(failed == nil && resources.glyphs.used == 0)
-            let ready = try #require(raster.decoration(.block, width: 2))
-            #expect(resources.grayscale.size == 32 && resources.glyphs.used == 1)
-            rows.configure(grid: pointer, features: [second, first])
-            #expect(rows.composer !== original)
-            let cached = try #require(raster.decoration(.block, width: 2))
-            #expect(ready.atlas_x == cached.atlas_x && ready.atlas_y == cached.atlas_y && resources.glyphs.used == 1)
-            let text = try #require(raster.character(65, width: 0, preedit: true))
-            #expect(text.width > 0 && !text.color && resources.glyphs.used == 2)
-        }
+        let grid = RenderFontGrid(resources: resources, faces: faces, releases: service)
+        let rows = TerminalCellRows()
+        let first = OpenTypeFeature(tag: "calt", value: 0)
+        let second = OpenTypeFeature(tag: "calt", value: 1)
+        rows.configure(grid: grid, features: [first, second])
+        let original = try #require(rows.composer)
+        rows.configure(grid: grid, features: [first, second])
+        #expect(rows.composer === original)
+        var batch = CellBatch()
+        batch.grid = grid
+        let raster = TerminalFontRaster(batch)
+        // A failed first growth may still be too small for the whole block.
+        // It must not publish a partial cache entry.
+        let failed = raster.decoration(.block, width: 2)
+        #expect(failed == nil && resources.glyphs.used == 0)
+        let ready = try #require(raster.decoration(.block, width: 2))
+        #expect(resources.grayscale.size == 32 && resources.glyphs.used == 1)
+        rows.configure(grid: grid, features: [second, first])
+        #expect(rows.composer !== original)
+        let cached = try #require(raster.decoration(.block, width: 2))
+        #expect(ready.atlas_x == cached.atlas_x && ready.atlas_y == cached.atlas_y && resources.glyphs.used == 1)
+        let text = try #require(raster.character(65, width: 0, preedit: true))
+        #expect(text.width > 0 && !text.color && resources.glyphs.used == 2)
     }
 }

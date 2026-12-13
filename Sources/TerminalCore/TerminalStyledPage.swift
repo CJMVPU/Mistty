@@ -90,7 +90,7 @@ nonisolated struct TerminalStyledPage {
         if let ranges = page.ranges, let replace = page.replacement {
             for i in (0..<page.rangeCount).reversed() where ranges[2 * i] & 0x1fffff <= scalar && scalar <= ranges[2 * i + 1] & 0x1fffff {
                 var length = 0
-                if let bytes = replace(page.context, i, &value, &length) {
+                if let bytes = replace(i, &value, &length) {
                     if !html { try out.append(bytes, count: length, at: point); return }
                     var codec = UTF8()
                     var input = UnsafeBufferPointer(start: bytes, count: length).makeIterator()

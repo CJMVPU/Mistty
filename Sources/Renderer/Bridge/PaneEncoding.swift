@@ -29,27 +29,16 @@ nonisolated extension TerminalPaneScene {
 
     private func sampleCursor(motion: Bool, time: Double) -> UInt64 {
         let enabled = motion && style.compiled.cursor_effect && focused && visible
-        let owner = Unmanaged.passUnretained(cursor).toOpaque()
-        var shape = RenderCursorStyle.hidden
-        guard enabled, let raw = rows.cursor(&shape) else {
-            return presentCursorMotion(owner, enabled, nil, time, uniforms)
-        }
-        let glyph = raw.assumingMemoryBound(to: TerminalGlyphInstance.self).pointee
-        let color = glyph.color
-        var input = CursorMotionTarget(cell_width: geometry.cell.width, cell_height: geometry.cell.height,
-            padding_left: geometry.padding.left, padding_top: geometry.padding.top,
-            width: glyph.size.x, height: glyph.size.y, grid_x: glyph.grid.x, grid_y: glyph.grid.y,
-            bearing_x: glyph.bearings.x, bearing_y: glyph.bearings.y,
-            color: .init(x: color.x, y: color.y, z: color.z, w: color.w), style: shape, mode: style.compiled.effect_mode)
-        return presentCursorMotion(owner, enabled, &input, time, uniforms)
+        return cursor.present(enabled: enabled, glyph: enabled ? rows.cursorGlyph : nil, style: rows.cursorStyle,
+                              geometry: geometry, presentation: time, uniforms: &uniforms.pointee)
     }
 
     private func sync(_ slot: TerminalFrameSlot) -> Bool {
-        let font = grid.pointee
-        let mask = TerminalGlyphAtlas.borrow(font.atlas_grayscale)
-        let color = TerminalGlyphAtlas.borrow(font.atlas_color)
+        let font = grid.resources
+        let mask = font.grayscale
+        let color = font.color
         guard mask.version != slot.grayscale.version || color.version != slot.color.version else { return true }
-        let mutex = font.lock.assumingMemoryBound(to: pthread_rwlock_t.self)
+        let mutex = font.lock
         precondition(pthread_rwlock_rdlock(mutex) == 0)
         defer { precondition(pthread_rwlock_unlock(mutex) == 0) }
         for (index, atlas) in [mask, color].enumerated() {
@@ -80,13 +69,10 @@ nonisolated extension TerminalPaneScene {
         let snapshot = output.snapshot, time = output.time
         guard let pipelines = gpu.pipelines, let images = gpu.channel?.images,
               let wallpaper = images.wallpaper.prepare(device: gpu.device) else { return false }
-        images.live.upload(device: Unmanaged.passUnretained(gpu.device as AnyObject).toOpaque(), resources: TerminalRuntime.resourceAPI)
+        images.live.upload(device: gpu.device)
         let journal = displayed?.journal ?? .init()
         let now = Double(clock_gettime_nsec_np(CLOCK_UPTIME_RAW)) / 1e9
         let cells = rows.snapshot(revision: revision, invalidate: invalidate.contains(index))
-        let target = Unmanaged.passUnretained(texture as AnyObject).toOpaque()
-        let readback = scaled.map { Unmanaged.passUnretained($0 as AnyObject).toOpaque() }
-        defer { withExtendedLifetime((texture, scaled)) {} }
         return withUnsafeBytes(of: journal.events) { bytes in
             let events = bytes.bindMemory(to: ScrollEvent.self)
             let scroll = ScrollInput(events: events.baseAddress, capacity: events.count, serial: journal.serial, epoch: journal.epoch,
@@ -95,7 +81,7 @@ nonisolated extension TerminalPaneScene {
                 alternate: displayed?.identity.alternate ?? false, enabled: motion && style.compiled.smooth_scroll,
                 animate: journal.viewport_animate, precision: journal.viewport_precision)
             return withUnsafeMutablePointer(to: &status) { scene in
-                let packet = MisttyGPUFramePlan(target: target, readback: readback, uniforms: uniforms, region: region,
+                let packet = MisttyGPUFramePlan(target: texture, readback: scaled, uniforms: uniforms, region: region,
                     cells: cells, stats: stats, scroll: scroll, presentation: region == nil ? now : time,
                     scene_status: scene, clear_target: snapshot && region == nil)
                 return TerminalRuntime.encodeTerminalFrame(in: slot, pipelines: pipelines, packet: packet, snapshot: snapshot,

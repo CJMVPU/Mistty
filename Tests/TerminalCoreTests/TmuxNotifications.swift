@@ -33,7 +33,7 @@ enum TmuxNotifications {
         var storage = DeviceControlStorage()
         return try withUnsafeMutablePointer(to: &storage) { state in
             defer { free(state.pointee.bytes) }
-            let device = DeviceControl(state: state, allocator: UnsafeMutableRawPointer(state)) { _, state, size in
+            let device = DeviceControl(state: state) { state, size in
                 guard let state else { return false }
                 if size == 0 {
                     free(state.pointee.bytes)

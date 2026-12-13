@@ -18,12 +18,12 @@ nonisolated extension ScreenPageReader {
     }
 
     func withPreservedPage<Result>(
-        _ node: PageChain.Page, allocator: HistoryBlockAllocator, read: (UnsafeMutablePointer<PhysicalPageHeader>) -> Result
+        _ node: PageChain.Page, read: (UnsafeMutablePointer<PhysicalPageHeader>) -> Result
     ) -> Result? {
         let raw = UnsafeMutableRawPointer(node)
         let page = (raw + header).assumingMemoryBound(to: PhysicalPageHeader.self)
         let block = raw.load(fromByteOffset: residency, as: HistoryCompressedBlock.self)
-        return HistoryPageResidency.withPreservedPage(page, block: block, allocator: allocator, read: read)
+        return HistoryPageResidency.withPreservedPage(page, block: block, read: read)
     }
 
 }

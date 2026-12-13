@@ -9,7 +9,7 @@ nonisolated extension PhysicalPageHeader {
             region.blankCells = 0
         }
         let base = memory.memory!
-        let page = TerminalPageText(context: sink.context!, memory: base, rows: rowHeaders, ranges: sink.ranges,
+        let page = TerminalPageText(memory: base, rows: rowHeaders, ranges: sink.ranges,
                                     rangeCount: sink.rangeCount, graphemes: .init(base: base, layout: grapheme_map),
                                     replacement: sink.replacement)
         let write: PageTextSink = { sink.writeBatch($0, positions: $1, count: $2) }
@@ -39,7 +39,7 @@ nonisolated extension ExportPages {
                 return header.pointee.format(&region, to: sink)
             }
             // If snapshot allocation fails the formatter may restore the live page.
-            let written = reader.pointee.withPreservedPage(page, allocator: allocator, read: write) ?? write(reader.pointee.page(page))
+            let written = reader.pointee.withPreservedPage(page, read: write) ?? write(reader.pointee.page(page))
             guard written else { return false }
             if last { break }
             current = page.pointee.next

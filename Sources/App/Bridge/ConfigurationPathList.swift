@@ -19,27 +19,14 @@ nonisolated final class ConfigurationPathList {
     var entries: [Entry]
     init(_ entries: [Entry] = []) { self.entries = entries }
 
-    static func borrow(_ pointer: UnsafeMutableRawPointer) -> ConfigurationPathList {
-        Unmanaged<ConfigurationPathList>.fromOpaque(pointer).takeUnretainedValue()
-    }
-
-    static func set(_ value: UnsafeBufferPointer<UInt8>, multiple: Bool, into slot: UnsafeMutablePointer<ConfigPaths>) {
-        if value.isEmpty {
-            if let old = slot.pointee.owner { releaseConfigurationPaths(old) }
-            slot.pointee.owner = nil
-            return
-        }
+    static func set(_ value: UnsafeBufferPointer<UInt8>, multiple: Bool, into slot: inout ConfigurationPathList?) {
+        if value.isEmpty { slot = nil; return }
         let optional = value.first == 63
         var path = value.dropFirst(optional ? 1 : 0)
         if path.count >= 2, path.first == 34, path.last == 34 { path = path.dropFirst().dropLast() }
         guard !path.isEmpty else { return }
         let entry = Entry(path, optional: optional)
-        if let address = slot.pointee.owner {
-            let list = borrow(address)
-            if multiple { list.entries.append(entry) } else { list.entries = [entry] }
-        } else {
-            slot.pointee.owner = Unmanaged.passRetained(ConfigurationPathList([entry])).toOpaque()
-        }
+        if multiple, let slot { slot.entries.append(entry) } else { slot = ConfigurationPathList([entry]) }
     }
 
     static func lexical(_ bytes: [UInt8]) -> [UInt8] {
@@ -122,30 +109,17 @@ nonisolated final class ConfigurationPathList {
     }
 }
 
-nonisolated func releaseConfigurationPaths(_ address: UnsafeMutableRawPointer) {
-    Unmanaged<ConfigurationPathList>.fromOpaque(address).release()
-}
-
-nonisolated func getConfigurationPath(_ address: UnsafeMutableRawPointer, _ index: Int, _ out: UnsafeMutablePointer<ConfigPathEntry>) -> Bool {
-    let list = ConfigurationPathList.borrow(address)
-    guard list.entries.indices.contains(index) else { return false }
-    let entry = list.entries[index]
-    out.pointee = .init(bytes: entry.bytes.baseAddress, count: entry.bytes.count, optional: entry.optional)
-    return true
-}
-
-nonisolated func equalConfigurationPaths(_ left: UnsafeMutableRawPointer?, _ right: UnsafeMutableRawPointer?) -> Bool {
-    if left == right { return true }
+nonisolated func equalConfigurationPaths(_ left: ConfigurationPathList?, _ right: ConfigurationPathList?) -> Bool {
+    if left === right { return true }
     guard let left, let right else { return false }
-    return ConfigurationPathList.borrow(left).entries.elementsEqual(ConfigurationPathList.borrow(right).entries) {
+    return left.entries.elementsEqual(right.entries) {
         $0.optional == $1.optional && $0.bytes.elementsEqual($1.bytes)
     }
 }
 
-nonisolated func expandConfigurationPaths(_ slot: UnsafeMutablePointer<ConfigPaths>, _ base: UnsafePointer<UInt8>, _ count: Int,
+nonisolated func expandConfigurationPaths(_ paths: ConfigurationPathList, _ base: UnsafePointer<UInt8>, _ count: Int,
                                           _ diagnostics: UnsafeMutablePointer<ConfigDiagnostics>) -> Int32 {
-    guard let owner = slot.pointee.owner else { return 0 }
-    return ConfigurationPathList.borrow(owner).expand(.init(start: base, count: count)) { bytes in
+    paths.expand(.init(start: base, count: count)) { bytes in
         bytes.withUnsafeBytes { message in
             var item = DiagnosticRecord()
             item.detail = message.bindMemory(to: CChar.self).baseAddress

@@ -30,7 +30,6 @@ confirm-close-surface = false
 quit-after-last-window-closed = false
 cursor-style-blink = false
 cursor-effect = true
-cursor-effect-mode = responsive
 smooth-scroll = true
 font-size = 10
 background-opacity = 1

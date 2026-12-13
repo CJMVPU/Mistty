@@ -391,20 +391,19 @@ nonisolated struct SessionVTDispatch {
         #if MISTTY_TEST_NATIVE
         if let capture = events.capture {
             capture.receive(reply)
-            reply.discardPayload()
             return
         }
         #endif
-        guard let mailbox = worker.mailbox else { reply.discardPayload(); return }
+        guard let mailbox = worker.mailbox else { return }
         let cost: UInt = switch reply.kind {
         case SessionIOOperation.writeSmall: UInt(reply.flags)
         case SessionIOOperation.writeAlloc: UInt(reply.payload.buffer.count)
         default: 0
         }
-        if !mailbox.push(&reply, cost: cost, wait: false) {
+        if !mailbox.push(reply, cost: cost, wait: false) {
             worker.notify()
-            let accepted = publication.lock.unlocked { mailbox.push(&reply, cost: cost, wait: true) }
-            guard accepted else { reply.discardPayload(); return }
+            let accepted = publication.lock.unlocked { mailbox.push(reply, cost: cost, wait: true) }
+            guard accepted else { return }
         }
         decoder.pointee.pending = true
     }

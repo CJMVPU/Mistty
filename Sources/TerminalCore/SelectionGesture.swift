@@ -26,7 +26,7 @@ nonisolated struct GestureInput {
 }
 
 nonisolated struct GestureState {
-    var anchor: UnsafeMutablePointer<PagePosition>?
+    var anchor: PinSlot?
     var generation = 0
     var time = GestureTime()
     var x: Double = 0
@@ -41,12 +41,12 @@ nonisolated struct GestureState {
     enum Outcome: UInt8 { case empty, selection, noMemory }
     private enum Behavior: UInt8 { case cell, word, line, output }
 
-    private func owner(in screens: TerminalScreens) -> UnsafeMutableRawPointer? {
+    private func owner(in screens: TerminalScreens) -> UnsafeMutablePointer<ScreenRecord>? {
         if screen == 0 { return generation == 0 ? screens.primary : nil }
         return generation == screens.alternate_generation ? screens.alternate : nil
     }
 
-    func validAnchor(in screens: TerminalScreens) -> UnsafeMutablePointer<PagePosition>? {
+    func validAnchor(in screens: TerminalScreens) -> PinSlot? {
         guard screen == screens.active_key, owner(in: screens) != nil else { return nil }
         return anchor
     }
@@ -70,9 +70,9 @@ nonisolated struct GestureState {
     }
 
     mutating func deepPress(in screens: TerminalScreens, word: (PagePosition) -> GestureRange?,
-                            release: (UnsafeMutablePointer<PagePosition>) -> Void) -> GestureRange? {
+                            release: (PinSlot) -> Void) -> GestureRange? {
         guard let pin = validAnchor(in: screens) else { return nil }
-        let range = word(pin.pointee)
+        let range = word(pin.pointee.coordinates)
         clear(consumed: true)
         release(pin)
         anchor = nil
@@ -88,7 +88,7 @@ nonisolated struct GestureState {
         case .release:
             if count != 0 {
                 if let pin = input.pin, let anchor = validAnchor(in: host.screens) {
-                    if !Self.same(pin.pointee, anchor.pointee) { dragged = true }
+                    if !Self.same(pin.pointee, anchor.pointee.coordinates) { dragged = true }
                 } else { dragged = true }
                 autoscroll = 0
             }
@@ -97,14 +97,14 @@ nonisolated struct GestureState {
                                     release: { host.untrack(host.screens.active!, $0) }) { result = word; return .selection }
         case .drag:
             guard count > 0, let anchor = validAnchor(in: host.screens) else { return .empty }
-            return drag(input, from: anchor.pointee, to: input.pin!.pointee, host: host, result: &result)
+            return drag(input, from: anchor.pointee.coordinates, to: input.pin!.pointee, host: host, result: &result)
         case .tick:
             guard count > 0, autoscroll != 0 else { return .empty }
             guard validAnchor(in: host.screens) != nil else { cancel(host); return .empty }
             var position = PagePosition()
             guard host.scroll(autoscroll == 1 ? -1 : 1, &position),
                   let anchor = validAnchor(in: host.screens) else { return .empty }
-            return drag(input, from: anchor.pointee, to: position, host: host, result: &result)
+            return drag(input, from: anchor.pointee.coordinates, to: position, host: host, result: &result)
         }
         return .empty
     }
@@ -196,8 +196,8 @@ nonisolated enum GestureQuery: UInt8 { case word, between, line, fullLine, outpu
 nonisolated protocol GestureProvider {
     var screens: TerminalScreens { get }
     var dimensions: Int { get }
-    func track(_ pin: UnsafePointer<PagePosition>) -> UnsafeMutablePointer<PagePosition>?
-    func untrack(_ screen: UnsafeMutableRawPointer, _ pin: UnsafeMutablePointer<PagePosition>)
+    func track(_ pin: UnsafePointer<PagePosition>) -> PinSlot?
+    func untrack(_ screen: UnsafeMutablePointer<ScreenRecord>, _ pin: PinSlot)
     func scroll(_ delta: Int8, _ pin: inout PagePosition) -> Bool
     func query(_ kind: GestureQuery, at pin: PagePosition, toward: PagePosition?) -> GestureRange?
 }

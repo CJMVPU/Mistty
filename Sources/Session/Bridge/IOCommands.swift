@@ -18,7 +18,7 @@ nonisolated final class SessionIOConfiguration: Sendable {
         writable = defaults.policy.clipboard_write != 0
         clipboardLimit = defaults.clipboard_write_limit < 0 ? .max : defaults.clipboard_write_limit
         scrollOnOutput = defaults.scroll_on_output
-        enquiry = Array(UnsafeBufferPointer(start: defaults.enquiry.bytes, count: defaults.enquiry.count))
+        enquiry = defaults.enquiry
     }
 }
 
@@ -31,7 +31,7 @@ nonisolated struct SessionReportState {
 }
 
 nonisolated protocol SessionGridControls: Sendable {
-    func apply(_ command: UnsafePointer<SessionIOCommand>)
+    func apply(_ command: SessionIOCommand)
     func resize(_ size: PaneGeometry, retry: Bool) -> Bool
     func reload(_ configuration: SessionIOConfiguration)
     func resetSynchronizedOutput()
@@ -39,9 +39,73 @@ nonisolated protocol SessionGridControls: Sendable {
     func redraw()
 }
 
-nonisolated final class SessionIOCommands: @unchecked Sendable {
-    static let stride = MemoryLayout<SessionIOCommand>.stride
+/// Filled once before publication. The command and writer share the same
+/// immutable allocation, including during cancellation and partial writes.
+nonisolated final class OwnedIOBuffer: @unchecked Sendable {
+    let bytes: UnsafePointer<UInt8>
+    let count: Int
 
+    init?(count: Int, fill: (UnsafeMutablePointer<UInt8>) -> Void) {
+        guard let memory = malloc(count) else { return nil }
+        let buffer = memory.bindMemory(to: UInt8.self, capacity: count)
+        fill(buffer)
+        bytes = UnsafePointer(buffer)
+        self.count = count
+    }
+
+    deinit { free(UnsafeMutableRawPointer(mutating: bytes)) }
+}
+
+nonisolated struct SessionIOCommandPayload {
+    private enum Value {
+        case empty
+        case small(InlineArray<38, UInt8>)
+        case buffer(OwnedIOBuffer)
+        case configuration(SessionIOConfiguration?)
+        case offset(Int)
+        case size(PaneGeometry)
+    }
+    private var value: Value = .empty
+    init() {}
+
+    init(small: InlineArray<38, UInt8>) { value = .small(small) }
+    var small: InlineArray<38, UInt8> {
+        get { if case let .small(item) = value { return item }; return .init(repeating: 0) }
+        set { value = .small(newValue) }
+    }
+
+    init(buffer: OwnedIOBuffer) { value = .buffer(buffer) }
+    var buffer: OwnedIOBuffer! {
+        get { if case let .buffer(item) = value { return item }; return nil }
+        set { value = .buffer(newValue) }
+    }
+
+    init(configuration: SessionIOConfiguration?) { value = .configuration(configuration) }
+    var configuration: SessionIOConfiguration! {
+        get { if case let .configuration(item) = value { return item }; return nil }
+        set { value = .configuration(newValue) }
+    }
+
+    init(offset: Int) { value = .offset(offset) }
+    var offset: Int {
+        get { if case let .offset(item) = value { return item }; return 0 }
+        set { value = .offset(newValue) }
+    }
+
+    init(size: PaneGeometry) { value = .size(size) }
+    var size: PaneGeometry {
+        get { if case let .size(item) = value { return item }; return .init() }
+        set { value = .size(newValue) }
+    }
+}
+
+nonisolated struct SessionIOCommand {
+    var kind: SessionIOOperation = .init()
+    var flags: UInt8 = 0
+    var payload: SessionIOCommandPayload = .init()
+}
+
+nonisolated final class SessionIOCommands: @unchecked Sendable {
     private let grid: any SessionGridControls
     private var linefeed = false
     private var size: PaneGeometry?
@@ -49,45 +113,36 @@ nonisolated final class SessionIOCommands: @unchecked Sendable {
 
     init(grid: any SessionGridControls) { self.grid = grid }
 
-    func discard(_ mailbox: SessionMailbox) {
-        var count = mailbox.take(into: mailbox.delivery, limit: SessionMailbox.batchSize)
-        while count > 0 {
-            for item in batch(mailbox, count) { item.discardPayload() }
-            count = mailbox.take(into: mailbox.delivery, limit: SessionMailbox.batchSize)
-        }
+    func discard(_ mailbox: SessionMailbox<SessionIOCommand>) {
+        while mailbox.withBatch({ !$0.isEmpty }) {}
     }
 
-    private func batch(_ mailbox: SessionMailbox, _ count: Int) -> UnsafeBufferPointer<SessionIOCommand> {
-        .init(start: mailbox.delivery.assumingMemoryBound(to: SessionIOCommand.self), count: count)
-    }
-
-    func drain(_ mailbox: SessionMailbox, worker: SessionWorker) {
+    func drain(_ mailbox: SessionMailbox<SessionIOCommand>, worker: SessionWorker) {
         if mailbox.isClosed {
             worker.runtime?.stopWrites()
             discard(mailbox)
             return
         }
-        let count = mailbox.take(into: mailbox.delivery, limit: SessionMailbox.batchSize)
-        let commands = batch(mailbox, count)
-        for index in commands.indices { run(commands.baseAddress!.advanced(by: index), worker: worker) }
-        if count > 0 { grid.redraw() }
+        mailbox.withBatch { commands in
+            for command in commands { run(command, worker: worker) }
+            if !commands.isEmpty { grid.redraw() }
+        }
     }
 
-    private func run(_ address: UnsafePointer<SessionIOCommand>, worker: SessionWorker) {
-        let command = address.pointee
+    private func run(_ command: SessionIOCommand, worker: SessionWorker) {
         switch command.kind {
         case SessionIOOperation.writeSmall:
             withUnsafeBytes(of: command.payload.small) {
                 _ = worker.runtime?.writer?.submitCopy(.init(rebasing: $0.prefix(Int(command.flags))), linefeed: linefeed)
             }
-        case SessionIOOperation.writeStable, SessionIOOperation.writeAlloc:
+        case SessionIOOperation.writeAlloc:
             write(command, worker: worker)
         case SessionIOOperation.linefeedMode:
             linefeed = command.flags != 0
         case SessionIOOperation.startSynchronizedOutput:
             worker.schedule(.synchronizedOutput, milliseconds: 1000, reset: true)
         case SessionIOOperation.changeConfig:
-            grid.reload(Unmanaged<SessionIOConfiguration>.fromOpaque(command.payload.configuration!).takeRetainedValue())
+            grid.reload(command.payload.configuration!)
         case SessionIOOperation.resize:
             size = command.payload.size
             retries = 2
@@ -97,7 +152,7 @@ nonisolated final class SessionIOCommands: @unchecked Sendable {
         case SessionIOOperation.crash:
             fatalError("Requested I/O thread crash")
         default:
-            grid.apply(address)
+            grid.apply(command)
         }
     }
 
@@ -130,22 +185,12 @@ nonisolated final class SessionIOCommands: @unchecked Sendable {
     }
 
     private func write(_ command: SessionIOCommand, worker: SessionWorker) {
-        let buffer = command.payload.buffer
+        guard let writer = worker.runtime?.writer, let buffer = command.payload.buffer else { return }
         let bytes = UnsafeRawBufferPointer(start: buffer.bytes, count: buffer.count)
-        guard let writer = worker.runtime?.writer, !bytes.isEmpty else {
-            command.discardPayload()
-            return
-        }
-        // Only expand when mode 20 actually changes these bytes. A stable or
-        // owned paste can otherwise go straight to the descriptor.
-        let shortOwned = command.kind == SessionIOOperation.writeAlloc && bytes.count <= SessionWriter.inlineCapacity
-        if shortOwned || (linefeed && memchr(bytes.baseAddress!, 13, bytes.count) != nil) {
+        if bytes.count <= SessionWriter.inlineCapacity || (linefeed && memchr(bytes.baseAddress!, 13, bytes.count) != nil) {
             writer.submitCopy(bytes, linefeed: linefeed)
-            command.discardPayload()
-        } else if command.kind == SessionIOOperation.writeAlloc {
-            writer.submitOwned(bytes)
         } else {
-            writer.submitBorrowed(bytes)
+            writer.submitOwned(buffer)
         }
     }
 
@@ -178,26 +223,19 @@ nonisolated extension SessionIOCommand {
             command.flags = UInt8(count)
             withUnsafeMutableBytes(of: &command.payload.small) { fill($0.bindMemory(to: UInt8.self).baseAddress!) }
         } else {
-            guard let buffer = malloc(count)?.assumingMemoryBound(to: UInt8.self) else { return nil }
-            fill(buffer)
+            guard let buffer = OwnedIOBuffer(count: count, fill: fill) else { return nil }
             command.kind = SessionIOOperation.writeAlloc
-            command.payload.buffer.bytes = buffer
-            command.payload.buffer.count = count
+            command.payload.buffer = buffer
         }
         return command
-    }
-
-    func discardPayload() {
-        if kind == SessionIOOperation.changeConfig { Unmanaged<SessionIOConfiguration>.fromOpaque(payload.configuration!).release() }
-        if kind == SessionIOOperation.writeAlloc { free(payload.buffer.bytes) }
     }
 }
 
 extension SessionWorker {
     /// Native paste data enters the same FIFO as parser controls and key events.
     @discardableResult func enqueueWrite(count: Int, fill: (UnsafeMutablePointer<UInt8>) -> Void) -> Bool {
-        guard let mailbox, var command = SessionIOCommand.write(count: count, fill: fill) else { return false }
-        return enqueue(&command, mailbox: mailbox, cost: UInt(count))
+        guard let mailbox, let command = SessionIOCommand.write(count: count, fill: fill) else { return false }
+        return enqueue(command, mailbox: mailbox, cost: UInt(count))
     }
 
     enum Navigation {
@@ -221,7 +259,7 @@ extension SessionWorker {
             command.kind = SessionIOOperation.jumpToPrompt
             command.payload.offset = delta
         }
-        return enqueue(&command, mailbox: mailbox, cost: 0)
+        return enqueue(command, mailbox: mailbox, cost: 0)
     }
 
     enum Report { case focus(Bool), visibility(Bool), appearance }
@@ -231,14 +269,14 @@ extension SessionWorker {
         var command = SessionIOCommand()
         command.kind = SessionIOOperation.resize
         command.payload.size = size
-        return enqueue(&command, mailbox: mailbox, cost: 0)
+        return enqueue(command, mailbox: mailbox, cost: 0)
     }
 
     func enqueueCrash() -> Bool {
         guard let mailbox else { return false }
         var command = SessionIOCommand()
         command.kind = SessionIOOperation.crash
-        return enqueue(&command, mailbox: mailbox, cost: 0)
+        return enqueue(command, mailbox: mailbox, cost: 0)
     }
 
     func enqueueReport(_ report: Report) {
@@ -254,22 +292,21 @@ extension SessionWorker {
         case .appearance:
             command.kind = SessionIOOperation.colorSchemeReport
         }
-        _ = enqueue(&command, mailbox: mailbox, cost: 0)
+        _ = enqueue(command, mailbox: mailbox, cost: 0)
     }
 
     func enqueueConfiguration(_ configuration: SessionIOConfiguration) -> Bool {
         guard let mailbox else { return false }
         var command = SessionIOCommand()
         command.kind = SessionIOOperation.changeConfig
-        command.payload.configuration = Unmanaged.passRetained(configuration).toOpaque()
-        return enqueue(&command, mailbox: mailbox, cost: 0)
+        command.payload.configuration = configuration
+        return enqueue(command, mailbox: mailbox, cost: 0)
     }
 
-    private func enqueue(_ command: inout SessionIOCommand, mailbox: SessionMailbox, cost: UInt) -> Bool {
-        if !mailbox.push(&command, cost: cost, wait: false) {
+    private func enqueue(_ command: SessionIOCommand, mailbox: SessionMailbox<SessionIOCommand>, cost: UInt) -> Bool {
+        if !mailbox.push(command, cost: cost, wait: false) {
             notify()
-            if !mailbox.push(&command, cost: cost, wait: true) {
-                command.discardPayload()
+            if !mailbox.push(command, cost: cost, wait: true) {
                 return false
             }
         }

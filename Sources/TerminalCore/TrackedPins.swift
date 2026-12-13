@@ -1,12 +1,7 @@
 import Darwin
 
-// Production storage has no borrowed allocator. Core tests keep a copy of
-// the fixture allocator so a link can outlive its original cursor location.
+/// Page mappings require explicit alignment. Small allocations use malloc.
 nonisolated struct ScreenMemory {
-    init(_ context: UnsafeRawPointer? = nil) {}
-    init(owner: HistoryBlockAllocator) {}
-    init(cursor: UnsafeRawPointer) {}
-
     func allocate(_ bytes: Int, alignment: Int = 8) -> UnsafeMutableRawPointer? {
         guard bytes > 0 else { return nil }
         if alignment <= 8 { return malloc(bytes) }
@@ -93,12 +88,13 @@ private nonisolated struct PinSlab {
 }
 
 nonisolated enum TrackedPins {
-    static func create(_ store: PinStore, _ context: UnsafeRawPointer) -> PinSlot? {
-        if store.pointee.count == store.pointee.capacity && !PinSlab.grow(store, .init(context)) { return nil }
+    static func create(_ store: PinStore) -> PinSlot? {
+        if store.pointee.count == store.pointee.capacity && !PinSlab.grow(store, .init()) { return nil }
         let slot: PinSlot
         if let available = store.pointee.available {
             slot = available
-            store.pointee.available = slot.pointee.node?.assumingMemoryBound(to: TrackedPinSlot.self)
+            store.pointee.available = slot.pointee.nextFree
+            slot.pointee = .init()
         } else {
             let base = store.pointee.slabs!
             let slab = base.assumingMemoryBound(to: PinSlab.self)
@@ -144,12 +140,13 @@ nonisolated enum TrackedPins {
         }
         store.pointee.count = last
         pin.pointee.index = -1
-        pin.pointee.node = store.pointee.available.map(UnsafeMutableRawPointer.init)
+        pin.pointee.coordinates = .init()
+        pin.pointee.nextFree = store.pointee.available
         store.pointee.available = pin
     }
 
     static func reset(
-        _ store: UnsafePointer<TrackedPinStorage>, _ node: UnsafeMutableRawPointer,
+        _ store: UnsafePointer<TrackedPinStorage>, _ node: PageChain.Page,
         _ viewport: PinSlot
     ) {
         let state = store.pointee
@@ -162,8 +159,8 @@ nonisolated enum TrackedPins {
         }
     }
 
-    static func destroy(_ store: PinStore, _ context: UnsafeRawPointer) {
-        let memory = ScreenMemory(context)
+    static func destroy(_ store: PinStore) {
+        let memory = ScreenMemory()
         let state = store.pointee
         var base = state.slabs
         while let slab = base {

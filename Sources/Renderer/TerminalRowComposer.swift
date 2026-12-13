@@ -111,7 +111,7 @@ nonisolated final class TerminalRowComposer {
                     guard let attrs = session.fonts.attributes(grid: raster.id, slot: span.face, releases: session.releases, load: {
                         raster.font(span.face).map { ($0, false) }
                     }) else { return false }
-                    run.attributes = UnsafeRawPointer(Unmanaged.passUnretained(attrs).toOpaque())
+                    run.attributes = attrs
                 }
                 guard session.shapeMiss(run, result: &output) else { return false }
                 if raster.trace != nil { raster.uncached += 1; raster.shaping += raster.now - start }
@@ -165,8 +165,7 @@ nonisolated final class TerminalRowComposer {
         glyph.flags = 2
         glyph.column = overlay.glyph_column
         glyph.color = overlay.glyph_color
-        var vertex = glyph.instance(at: batch.cursor_y)
-        rows.setCursor(&vertex, style: style)
+        rows.setCursor(glyph.instance(at: batch.cursor_y), style: style)
     }
 }
 

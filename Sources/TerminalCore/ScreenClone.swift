@@ -67,13 +67,12 @@ nonisolated struct ScreenCloneTransaction {
 
     private func position(_ slot: PinSlot) -> PagePosition {
         let pin = slot.pointee
-        return .init(node: pin.node!.assumingMemoryBound(to: ScreenPageLinks.self), y: pin.y, x: pin.x, garbage: pin.garbage)
+        return .init(node: pin.node, y: pin.y, x: pin.x, garbage: pin.garbage)
     }
 
     private func create(page: PageChain.Page, row: UInt16, column: UInt16) -> PinSlot? {
-        let context = UnsafeMutableRawPointer(mutating: view.allocator!)
-        guard let slot = TrackedPins.create(view.store, context) else { return nil }
-        slot.pointee.node = UnsafeMutableRawPointer(page)
+        guard let slot = TrackedPins.create(view.store) else { return nil }
+        slot.pointee.node = page
         slot.pointee.y = row
         slot.pointee.x = column
         slot.pointee.garbage = false

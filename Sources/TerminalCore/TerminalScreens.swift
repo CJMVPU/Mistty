@@ -1,15 +1,11 @@
-// The record contains no self pointers. Standalone callers may move it after
-// creation. A live grid caches field views only for stationary screens.
+// Screen records remain at stable addresses for the lifetime of all field views.
 nonisolated extension ScreenFactory {
-    func create(in provided: UnsafeMutableRawPointer? = nil) -> (screen: UnsafeMutableRawPointer, fields: ScreenResources)? {
-        let heap = ScreenMemory(owner: allocator)
+    func create() -> (screen: UnsafeMutablePointer<ScreenRecord>, fields: ScreenResources)? {
+        let heap = ScreenMemory()
         let bytes = MemoryLayout<ScreenRecord>.stride
-        guard let screen = provided ?? heap.allocate(bytes) else { return nil }
+        guard let screen = heap.allocate(bytes) else { return nil }
         let record = screen.bindMemory(to: ScreenRecord.self, capacity: 1)
         record.initialize(to: .init())
-        record.pointee.io = io
-        record.pointee.alloc = allocator
-        record.pointee.pages.pool.alloc = allocator
         record.pointee.pages.pool.vm_tag = ScreenPageHeader.poolTag
         record.pointee.no_scrollback = options.max_bytes == 0
         record.pointee.cursor.cursor_style = CursorShape.block.rawValue
@@ -17,21 +13,21 @@ nonisolated extension ScreenFactory {
         record.pointee.kitty_images.next_image_id = 2_147_483_647
         record.pointee.kitty_images.image_limits = image_policy
         record.pointee.kitty_images.budget.limit = UInt64(bitPattern: Int64(image_budget))
-        let fields = lifetime.storage(of: screen)
+        let fields = lifetime.storage(of: record)
         var slot: PinSlot?
         guard fields.grid.create(options, cursor: &slot) else {
             record.deinitialize(count: 1)
-            if provided == nil { heap.release(screen, bytes) }
+            heap.release(screen, bytes)
             return nil
         }
         let active = fields.activeCursor
-        active.cursor.pointee.page_pin = UnsafeMutableRawPointer(slot!).assumingMemoryBound(to: PagePosition.self)
+        active.cursor.pointee.page_pin = slot!
         active.refresh()
         if fields.budget.pointee.limit == 0 {
             fields.images.dirty.pointee = true
             fields.images.generation.pointee = ImageResidency.nextGeneration()
         }
-        return (screen, fields)
+        return (record, fields)
     }
 }
 
@@ -40,9 +36,7 @@ nonisolated extension ScreenFactory {
 nonisolated struct ScreenResources {
     let record: UnsafeMutablePointer<ScreenRecord>
     let scroll: ActiveScrollFields
-    var screen_allocator: UnsafeRawPointer
 
-    var page_allocator: UnsafeRawPointer { .init(record.pointer(to: \.pages.pool.alloc)!) }
     var budget: UnsafeMutablePointer<ImageBudget> { record.pointer(to: \.kitty_images.budget)! }
     var loading: UnsafeMutablePointer<UnsafeMutablePointer<KittyPending>?> { record.pointer(to: \.kitty_images.loading)! }
     var image_policy: UnsafePointer<KittyInputPolicy> { .init(record.pointer(to: \.kitty_images.image_limits)!) }
@@ -82,17 +76,16 @@ nonisolated extension ScreenRecord {
 }
 
 nonisolated extension UnsafePointer where Pointee == ActiveCursorAccess {
-    func storage(of screen: UnsafeMutableRawPointer) -> ScreenResources {
-        let record = screen.assumingMemoryBound(to: ScreenRecord.self)
+    func storage(of record: UnsafeMutablePointer<ScreenRecord>) -> ScreenResources {
         let edit = ScreenPageHeader.history(for: record)
         let scroll = ActiveScrollFields(history: edit, cursor: record.pointer(to: \.cursor), access: self,
                                         revision: record.pointer(to: \.accessibility_revision),
                                         images_dirty: record.pointer(to: \.kitty_images.dirty), no_history: record.pointee.no_scrollback)
-        return ScreenResources(record: record, scroll: scroll, screen_allocator: .init(record.pointer(to: \.alloc)!))
+        return ScreenResources(record: record, scroll: scroll)
     }
 
     @discardableResult
-    func reset(_ screen: UnsafeMutableRawPointer) -> ActiveScreenCursor {
+    func reset(_ screen: UnsafeMutablePointer<ScreenRecord>) -> ActiveScreenCursor {
         let resources = storage(of: screen)
         resources.scroll.revision.pointee &+= 1
         resources.grid.reset()
@@ -117,19 +110,19 @@ nonisolated extension UnsafePointer where Pointee == ActiveCursorAccess {
         return active
     }
 
-    func dispose(_ screen: UnsafeMutableRawPointer, owned: Bool) {
+    func dispose(_ screen: UnsafeMutablePointer<ScreenRecord>) {
         let resources = storage(of: screen)
         resources.imageStore.clearImages()
         resources.activeCursor.discardLink()
         resources.grid.destroy()
-        let heap = ScreenMemory(resources.screen_allocator)
+        let heap = ScreenMemory()
         resources.record.deinitialize(count: 1)
-        if owned { heap.release(screen, MemoryLayout<ScreenRecord>.stride) }
+        heap.release(screen, MemoryLayout<ScreenRecord>.stride)
     }
 }
 
 nonisolated extension TerminalScreens {
-    init(primary screen: UnsafeMutableRawPointer) {
+    init(primary screen: UnsafeMutablePointer<ScreenRecord>) {
         self.init(primary: screen, alternate: nil, active: screen, alternate_generation: 0, active_key: 0)
     }
 
@@ -147,7 +140,7 @@ nonisolated extension TerminalScreens {
 
     mutating func close(_ lifetime: UnsafePointer<ActiveCursorAccess>) {
         removeAlternate(lifetime)
-        lifetime.dispose(primary, owned: true)
+        lifetime.dispose(primary)
     }
 
     mutating func removeAlternate(_ lifetime: UnsafePointer<ActiveCursorAccess>) {
@@ -155,7 +148,7 @@ nonisolated extension TerminalScreens {
         if active == screen { select(alternate: false) }
         alternate = nil
         alternate_generation &+= 1
-        lifetime.dispose(screen, owned: true)
+        lifetime.dispose(screen)
     }
 }
 
@@ -201,7 +194,7 @@ nonisolated extension ScreenResources {
 
     var grid: ScreenGridLifetime {
         let history = scroll.history
-        return .init(storage: history.storage, grid: history.grid, allocator: page_allocator)
+        return .init(storage: history.storage, grid: history.grid)
     }
 
     var binding: ScreenSwitchCursor {
@@ -229,7 +222,6 @@ nonisolated extension TerminalGrid {
         view.scroll_precision = state.pointer(to: \.scroll_state.viewport_precision)
         view.scroll_animate = state.pointer(to: \.scroll_state.viewport_animate)
         view.pages.reader = fields.access.pointer(to: \.reader)
-        view.pages.allocator = screen.record.pointee.pages.pool.alloc
         view.selection = screen.selection.pointee
         view.terminal_epoch = state.pointee.accessibility_revision
         view.screen_epoch = fields.revision.pointee
@@ -249,7 +241,6 @@ nonisolated extension TerminalGrid {
         guard expected == activity else { return (activity, false) }
         let storage = history.storage
         var context = HistoryCompression(pools: storage.pools,
-            allocator: screen.page_allocator.assumingMemoryBound(to: HistoryBlockAllocator.self).pointee,
             layout: storage.layout, simulate_reclaim: !storage.advise, allow_discard: nil)
         return (activity, scanColdHistory(grid, using: &context, dimensions: screen.scroll.access.pointee.dimensions, mode: 0))
     }
@@ -288,11 +279,11 @@ nonisolated extension TerminalGrid {
         withAlternateFactory(columns: geometry.pointee.cols, rows: geometry.pointee.rows) { factory in
             let flags = UnsafeMutableRawPointer(state.pointer(to: \.flags)!).assumingMemoryBound(to: UInt8.self)
             let fields = activeStorage
-            let change = ScreenSwitchState(context: nil, current: fields.binding, access: fields.scroll.access,
+            let change = ScreenSwitchState(current: fields.binding, access: fields.scroll.access,
                 modes: modes, geometry: geometry, revision: state.pointer(to: \.accessibility_revision), screens: screens,
                 factory: factory, scroll_epoch: state.pointer(to: \.scroll_state.epoch),
                 viewport_fraction: state.pointer(to: \.scroll_state.viewport_fraction), dirty_byte: flags + 1,
-                clear_screen: nil, clear_mask: UInt8(TerminalGridFlags.clear >> 8))
+                clear_mask: UInt8(TerminalGridFlags.clear >> 8))
             return change.apply(mode, enabled: enabled, clear: clear)
         }
     }

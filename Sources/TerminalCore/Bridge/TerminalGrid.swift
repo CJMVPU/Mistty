@@ -76,7 +76,7 @@ nonisolated final class TerminalGrid {
         free(state)
     }
 
-    var heap: TerminalBufferHeap { .init(owner: resources.screen.allocator) }
+    var heap: TerminalBufferHeap { .init() }
     var lifetime: UnsafePointer<ActiveCursorAccess> { resources.screen.lifetime }
     var buffers: UnsafeMutablePointer<TerminalBuffers> { state.pointer(to: \.buffers)! }
     var geometry: UnsafeMutablePointer<TerminalGeometry> { state.pointer(to: \.geometry)! }

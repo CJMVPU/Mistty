@@ -90,7 +90,8 @@ enum SessionLaunchRegression {
         request.cwd = field("/tmp")
         request.binary = field("/test/bin")
         request.arguments = [field("/bin/sh"), field("-c"), field("echo hello"), field("")]
-        request.overrides = [(field("TERM"), field("override")), (field("CUSTOM"), field("initial"))]
+        request.overrides = [.init(key: Array("TERM".utf8), value: Array("override".utf8)),
+                             .init(key: Array("CUSTOM".utf8), value: Array("initial".utf8))]
         request.surfaceEnvironment = ["CUSTOM": "surface", "PWD": "old"]
         do {
             let environment = SessionEnvironment()

@@ -50,7 +50,7 @@ nonisolated enum TerminalLimits {
     static let oscMaxAllocatingBytes: Int32 = 8388608
 }
 
-public typealias DeviceControlResize = (UnsafeMutableRawPointer?, UnsafeMutablePointer<DeviceControlStorage>?, Int) -> Bool
+public typealias DeviceControlResize = (UnsafeMutablePointer<DeviceControlStorage>?, Int) -> Bool
 
 nonisolated public struct DeviceControlStorage {
     var bytes: UnsafeMutablePointer<UInt8>! = nil
@@ -62,14 +62,6 @@ nonisolated public struct DeviceControlStorage {
     var phase: UInt8 = 0
     var accepts_literal: Bool = false
     var literal_stop: UInt16 = 0
-}
-
-nonisolated public struct DCSIntro {
-    var intermediates: UnsafePointer<UInt8>! = nil
-    var params: UnsafePointer<UInt16>! = nil
-    var intermediate_count: Int = 0
-    var param_count: Int = 0
-    var final_byte: UInt8 = 0
 }
 
 nonisolated public struct ControlByteRange {
@@ -150,12 +142,10 @@ nonisolated public struct VTBatchItem {
 nonisolated public struct OSCMetadata {
     var buffers: UnsafeMutablePointer<TerminalBuffers>! = nil
     var explicit_title: UnsafeMutablePointer<Bool>! = nil
-    var context: UnsafeMutableRawPointer! = nil
-    var notify: (@convention(c) (UnsafeMutableRawPointer?, UInt8, UnsafePointer<UInt8>?, Int) -> Void)! = nil
+    var notify: ((UInt8, UnsafePointer<UInt8>?, Int) -> Void)! = nil
 }
 
 nonisolated public struct ScalarPrintScreen {
-    var context: UnsafeMutableRawPointer! = nil
     var cursor: UnsafeMutablePointer<ActiveCursorStorage>! = nil
     var scroll: UnsafeMutablePointer<TerminalScrollFields>! = nil
     var charset: UnsafeMutablePointer<UInt16>! = nil
@@ -174,12 +164,12 @@ nonisolated public struct ScalarPrintScreen {
 
 nonisolated public struct ScalarPrintOperations {
     var access: UnsafePointer<ActiveCursorAccess>! = nil
-    var link_error: (@convention(c) (UnsafeMutableRawPointer?, UInt8) -> Void)! = nil
-    var invalid_combining: (@convention(c) () -> Void)! = nil
+    var link_error: ((UInt8) -> Void)! = nil
+    var invalid_combining: (() -> Void)! = nil
 }
 
 nonisolated public struct OSCCallbacks {
-    var warn: (@convention(c) (UInt8, UnsafePointer<UInt8>?, Int, Int) -> Void)! = nil
+    var warn: ((UInt8, UnsafePointer<UInt8>?, Int, Int) -> Void)! = nil
     var debug_iterm: Bool = false
 }
 
@@ -188,11 +178,6 @@ nonisolated public struct OSCColorStorage {
     var count: Int = 0
     var capacity: Int = 0
     var local: InlineArray<4, UInt64> = .init(repeating: 0)
-}
-
-nonisolated public struct OSCRawColorSink {
-    var context: UnsafeMutableRawPointer! = nil
-    var append: (@convention(c) (UnsafeMutableRawPointer?, UInt64) -> Bool)! = nil
 }
 
 nonisolated public struct OSCStorage {

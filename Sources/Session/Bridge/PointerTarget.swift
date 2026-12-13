@@ -61,7 +61,7 @@ extension TerminalRuntime.SurfaceCallbackContext {
         var input = host.pointee.io.pointee.input
         input.word_chars = wordCharacters.bytes.assumingMemoryBound(to: UInt32.self)
         input.word_count = wordCharacters.length / MemoryLayout<UInt32>.stride
-        input.baseline = host.pointee.pane_font.grid.assumingMemoryBound(to: RenderFontGrid.self).pointee.metrics.cell_baseline
+        input.baseline = host.pointee.font!.metrics.cell_baseline
         return input
     }
 

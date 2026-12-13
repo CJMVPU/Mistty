@@ -4,7 +4,7 @@ nonisolated extension ScreenContentRows {
     mutating func promptClick(from cursor: UnsafePointer<ActiveCursorStorage>, to click: PagePosition) -> Int {
         let onInput = ContentRow.semantic(cursor.pointee.page_cell.pointee) == .input
         guard onInput || cursor.pointee.semantic_content == SelectionContent.input.rawValue else { return 0 }
-        var position = cursor.pointee.page_pin.pointee
+        var position = cursor.pointee.page_pin.pointee.coordinates
         if position.node == click.node && position.y == click.y && position.x == click.x { return 0 }
         let forward = position.precedes(click)
         let step = forward ? 1 : -1

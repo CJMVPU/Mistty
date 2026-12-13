@@ -34,23 +34,23 @@ struct TerminalPreeditTests {
 
     @Test nonisolated func replacingMarkedTextRetainsTheIncomingFrameAndClearsSelectionInOrder() throws {
         final class State {
-            let slot = UnsafeMutablePointer<UnsafeMutableRawPointer?>.allocate(capacity: 1)
+            let slot = UnsafeMutablePointer<TerminalPreedit?>.allocate(capacity: 1)
             init() { slot.initialize(to: nil) }
             deinit {
                 slot.deinitialize(count: 1)
                 slot.deallocate()
             }
-            var previous: [UnsafeMutableRawPointer?] = []
+            var previous: [ObjectIdentifier?] = []
         }
         let state = State()
-        let clear = { state.previous.append(state.slot.pointee) }
+        let clear = { state.previous.append(state.slot.pointee.map(ObjectIdentifier.init)) }
         var text = TerminalPreedit("中文")
         weak let retained = text
-        let pointer = try #require(text.map { Unmanaged.passUnretained($0).toOpaque() })
-        replaceTerminalPreedit(state.slot, pointer, true, true, clear: clear)
+        let pointer = try #require(text.map(ObjectIdentifier.init))
+        replaceTerminalPreedit(state.slot, text, true, true, clear: clear)
         text = nil
         #expect(retained != nil)
-        replaceTerminalPreedit(state.slot, pointer, true, false, clear: clear)
+        replaceTerminalPreedit(state.slot, retained, true, false, clear: clear)
         replaceTerminalPreedit(state.slot, nil, false, true, clear: clear)
         #expect(retained == nil)
         replaceTerminalPreedit(state.slot, nil, false, true, clear: clear)

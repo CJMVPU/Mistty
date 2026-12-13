@@ -75,7 +75,7 @@ nonisolated struct KittyCommandReader {
         return KittyResult.ok
     }
 
-    func read(_ bytes: UnsafeBufferPointer<UInt8>, allocator: UnsafeMutableRawPointer, resize: APCResize) -> UInt8 {
+    func read(_ bytes: UnsafeBufferPointer<UInt8>, resize: APCResize) -> UInt8 {
         guard !bytes.isEmpty else { return KittyResult.ok }
         var stage = Stage(rawValue: kitty.pointee.stage)!
         var length = Int(kitty.pointee.token_count)
@@ -89,7 +89,7 @@ nonisolated struct KittyCommandReader {
                 let used = state.pointee.count, appended = bytes.count - index
                 guard appended <= state.pointee.limit - used else { return KittyResult.outOfMemory }
                 let needed = used + appended
-                if needed > state.pointee.capacity && !resize(allocator, state, needed) { return KittyResult.outOfMemory }
+                if needed > state.pointee.capacity && !resize(state, needed) { return KittyResult.outOfMemory }
                 (state.pointee.bytes + used).update(from: bytes.baseAddress! + index, count: appended)
                 state.pointee.count = needed
                 return KittyResult.ok
@@ -141,17 +141,5 @@ nonisolated struct KittyCommandReader {
         kitty.pointee.action = byte
         kitty.pointee.quiet = UInt8(min(field(UInt8(ascii: "q")) ?? 0, 2))
         return parameters(action: byte, into: output)
-    }
-
-    func takePayload(allocator: UnsafeMutableRawPointer, resize: APCResize, decode: KittyDecode, output: UnsafeMutablePointer<KittyPayload>) -> UInt8 {
-        let length = decode(state.pointee.bytes, state.pointee.count)
-        guard length >= 0 else { return KittyResult.invalidData }
-        state.pointee.count = length
-        guard resize(allocator, state, length) else { return KittyResult.outOfMemory }
-        output.pointee = .init(bytes: state.pointee.bytes, count: length)
-        state.pointee.bytes = nil
-        state.pointee.count = 0
-        state.pointee.capacity = 0
-        return KittyResult.ok
     }
 }

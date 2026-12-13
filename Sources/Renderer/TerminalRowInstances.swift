@@ -89,17 +89,6 @@ nonisolated enum TerminalRowInstances {
 
     /// TerminalCore already clipped the marked suffix and calculated column prefixes.
     /// Borrow the row storage only after both atlas lookups, since a lookup may allocate.
-    static func drawPreedit(_ layout: PreeditLayout, row: UInt16, color: UInt32, storage: PreeditDraw, rows: TerminalCellRows? = nil) {
-        drawPreedit(layout, row: row, color: color, text: { scalar, glyph in
-            storage.text!(storage.context, scalar, &glyph)
-        }, line: { glyph in
-            storage.underline!(storage.context, &glyph)
-        }, append: { count in
-            if let rows { return rows.append(count, row: Int(row)) }
-            return storage.append!(storage.context, row, count)
-        })
-    }
-
     static func drawPreedit(_ layout: PreeditLayout, row: UInt16, color: UInt32,
                             text loadText: (UInt32, inout RowGlyph) -> Bool, line: (inout RowGlyph) -> Bool,
                             append: (Int) -> UnsafeMutableRawPointer?) {

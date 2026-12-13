@@ -7,17 +7,14 @@ private nonisolated enum GlyphBitmap {
     static let colorSpace = CGColorSpace(name: CGColorSpace.displayP3)
 }
 
-// This cold-path ABI passes scalar options directly, independent of Swift struct layout.
 // AtlasFull leaves the cache untouched so it can grow the plane and retry.
 // swiftlint:disable:next function_parameter_count
 nonisolated func rasterizeCoreTextGlyph(
-    _ owner: UnsafeRawPointer, _ glyphID: UInt16, _ thicken: Bool, _ strength: UInt8, _ atlasHandle: UnsafeRawPointer,
+    _ face: CoreTextRasterFace, _ glyphID: UInt16, _ thicken: Bool, _ strength: UInt8, _ atlas: TerminalGlyphAtlas,
     _ rawGrid: UnsafePointer<FontCellMetrics>, _ scalar: UInt32, _ placement: UInt8, _ columns: UInt8,
     _ output: UnsafeMutablePointer<AtlasGlyph>
 ) -> UInt8 {
-    let atlas = TerminalGlyphAtlas.borrow(atlasHandle)
     output.pointee = AtlasGlyph()
-    let face = Unmanaged<CoreTextRasterFace>.fromOpaque(owner).takeUnretainedValue()
     let font = face.font, boldWidth = face.boldWidth
     let isColor = face.colors?.contains(glyphID) == true
     let bitmap = isColor && face.colors?.bitmap == true

@@ -1,3 +1,6 @@
+#if !MISTTY_REPLAY
+import Metal
+#endif
 /// Owns the retained texture while a replacement is prepared and retried.
 /// The image map owns the record and the CPU pixel generation until it is uploaded.
 nonisolated struct TerminalImageTexture {
@@ -13,7 +16,8 @@ nonisolated struct TerminalImageTexture {
         }
     }
 
-    func sync(device: UnsafeMutableRawPointer, resources: RenderImageResources) -> UInt8 {
+    #if !MISTTY_REPLAY
+    func sync(device: any MTLDevice) -> RenderImageStatus {
         if record.pointee.unloading {
             replace(with: nil)
             return RenderImageStatus.remove
@@ -23,15 +27,17 @@ nonisolated struct TerminalImageTexture {
             return RenderImageStatus.noMemory
         }
         let pixels = record.pointee.pending
-        guard let texture = resources.makeImage(device, pixels) else { return RenderImageStatus.uploadFailed }
+        let length = Int(pixels.width) * Int(pixels.height) * 4
+        guard let texture = TerminalGPUResources.makeTexture(device: device, kind: .image, width: Int(pixels.width), height: Int(pixels.height),
+                                                            pixels: .init(start: pixels.data, count: length)) else { return .uploadFailed }
         discardPixels()
         discardTexture()
-        record.pointee.texture = texture.texture
-        record.pointee.release = resources.release
-        record.pointee.texel_bytes = Int(pixels.width) * Int(pixels.height) * texture.bytes_per_pixel
-        record.pointee.allocated_bytes = texture.allocated_bytes
+        record.pointee.texture = texture
+        record.pointee.texel_bytes = length
+        record.pointee.allocated_bytes = texture.allocatedSize
         return RenderImageStatus.keep
     }
+    #endif
 
     private func discardPixels() {
         guard record.pointee.pending.data != nil else { return }
@@ -41,10 +47,9 @@ nonisolated struct TerminalImageTexture {
     }
 
     private func discardTexture() {
-        guard let texture = record.pointee.texture else { return }
-        record.pointee.release(texture)
+        #if !MISTTY_REPLAY
         record.pointee.texture = nil
-        record.pointee.release = nil
+        #endif
         record.pointee.texel_bytes = 0
         record.pointee.allocated_bytes = 0
     }

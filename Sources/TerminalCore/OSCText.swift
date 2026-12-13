@@ -42,7 +42,7 @@ nonisolated struct OSCTextResult {
     }
 }
 
-public typealias OSCWarningSink = @convention(c) (UInt8, UnsafePointer<UInt8>?, Int, Int) -> Void
+public typealias OSCWarningSink = (UInt8, UnsafePointer<UInt8>?, Int, Int) -> Void
 
 nonisolated enum OSCColorAction: UInt8, CaseIterable { case query, set, reset, resetPalette, resetSpecial }
 

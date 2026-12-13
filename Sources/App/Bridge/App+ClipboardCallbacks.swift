@@ -4,15 +4,6 @@ import UserNotifications
 import AppKit
 
 extension TerminalRuntime.App {
-    static func closeSurface(_ userdata: UnsafeMutableRawPointer?) {
-        surfaceContext(from: userdata)?.surface?.requestClose()
-    }
-
-    static func paste(_ userdata: UnsafeMutableRawPointer?, location: Clipboard) -> Bool {
-        guard let context = surfaceContext(from: userdata) else { return false }
-        return paste(context, location: location)
-    }
-
     static func paste(_ context: TerminalRuntime.SurfaceCallbackContext, location: Clipboard) -> Bool {
         guard context.view != nil, let surface = context.surface,
               !context.status.pointee.read_only, let board = NSPasteboard.mistty(location) else { return false }

@@ -49,7 +49,3 @@ nonisolated final class ConfigurationArena {
         }
     }
 }
-
-nonisolated func allocateConfigurationBytes(_ raw: UnsafeMutableRawPointer, _ length: Int, _ alignment: Int) -> UnsafeMutableRawPointer? {
-    Unmanaged<ConfigurationArena>.fromOpaque(raw).takeUnretainedValue().allocate(length, alignment: alignment)
-}

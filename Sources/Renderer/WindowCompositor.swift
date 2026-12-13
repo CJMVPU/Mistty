@@ -215,6 +215,16 @@ nonisolated final class WindowCompositorWorker: NSObject, CAMetalDisplayLinkDele
     private static let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Mistty", category: "renderer")
     private let lock = NSLock()
     private var panes: [UUID: Pane] = [:]
+    private var orderedIDs: [UUID] = []
+    private var members: [any CompositorSurface] = []
+
+    // Call only with the membership lock held. In-flight slots retain the
+    // previous array via copy-on-write until their GPU feedback arrives.
+    private func updateMembers() {
+        orderedIDs = panes.keys.sorted { $0.uuidString < $1.uuidString }
+        members = orderedIDs.compactMap { panes[$0]?.surface }
+    }
+
     private var retired: [any CompositorSurface] = []
     #if MISTTY_TESTING
     // Explicit test readback shares encoding state with the serial worker.
@@ -243,7 +253,7 @@ nonisolated final class WindowCompositorWorker: NSObject, CAMetalDisplayLinkDele
     }
 
     private func traceOwner() -> (any CompositorSurface)? {
-        lock.withLock { panes.keys.min { $0.uuidString < $1.uuidString }.flatMap { panes[$0]?.surface } }
+        lock.withLock { members.first }
     }
     private var index = 0
     private let inFlight = DispatchGroup()
@@ -320,7 +330,7 @@ nonisolated final class WindowCompositorWorker: NSObject, CAMetalDisplayLinkDele
         // Metal forbids texture views of framebuffer-only drawables.
         layer.framebufferOnly = false
         #if MISTTY_CLOCK_EXPERIMENT
-        let count = Int((ProcessInfo.processInfo.environment["MISTTY_CLOCK_DRAWABLES"] ?? ProcessInfo.processInfo.environment["MISTTY_CLOCK_DRAWABLES"]) ?? "3") ?? 3
+        let count = Int(ProcessInfo.processInfo.misttyVariable("CLOCK_DRAWABLES") ?? "3") ?? 3
         layer.maximumDrawableCount = min(3, max(2, count))
         #endif
         layer.presentsWithTransaction = false
@@ -329,13 +339,17 @@ nonisolated final class WindowCompositorWorker: NSObject, CAMetalDisplayLinkDele
 
     func add(id: UUID, surface: any CompositorSurface) {
         surface.requestCompositor(signal)
-        withMembership { panes[id] = Pane(surface: surface) }
+        withMembership {
+            panes[id] = Pane(surface: surface)
+            updateMembers()
+        }
         signal.requestFrame()
     }
 
     func remove(id: UUID) {
         withMembership {
             if let pane = panes.removeValue(forKey: id) {
+                updateMembers()
                 pane.surface.removeCompositor(signal)
                 retired.append(pane.surface)
             }
@@ -393,6 +407,7 @@ nonisolated final class WindowCompositorWorker: NSObject, CAMetalDisplayLinkDele
                 retired.append(pane.surface)
             }
             panes.removeAll()
+            updateMembers()
             return loop
         }
         if let runLoop {
@@ -421,7 +436,7 @@ nonisolated final class WindowCompositorWorker: NSObject, CAMetalDisplayLinkDele
                 traceOwner()?.traceCompositor(stage: 15, sequence: windowID, time: CACurrentMediaTime())
                 #if MISTTY_CLOCK_EXPERIMENT
                 let rate = lock.withLock { requestedRate }
-                if (ProcessInfo.processInfo.environment["MISTTY_CLOCK_RATE"] ?? ProcessInfo.processInfo.environment["MISTTY_CLOCK_RATE"]) != "system" {
+                if ProcessInfo.processInfo.misttyVariable("CLOCK_RATE") != "system" {
                     link?.preferredFrameRateRange = CAFrameRateRange(minimum: rate, maximum: rate, preferred: rate)
                 }
                 #endif
@@ -453,8 +468,8 @@ nonisolated final class WindowCompositorWorker: NSObject, CAMetalDisplayLinkDele
 
     private func draw(drawable: any CAMetalDrawable, deadline: Double, prediction: Double, callbackTime: Double) {
         let sequence = Self.sequences.withLock { $0 &+= 1; return $0 }
-        let snapshot = lock.withLock { (panes, size, stopping) }
-        let orderedIDs = snapshot.0.keys.sorted { $0.uuidString < $1.uuidString }
+        let snapshot = lock.withLock { (panes, size, stopping, self.orderedIDs, members) }
+        let orderedIDs = snapshot.3
         let owner = orderedIDs.first.flatMap { snapshot.0[$0]?.surface }
         owner?.traceCompositor(stage: 8, sequence: sequence, time: callbackTime, prediction: Double(windowID))
         owner?.traceCompositor(stage: 12, sequence: sequence, time: deadline,
@@ -516,7 +531,7 @@ nonisolated final class WindowCompositorWorker: NSObject, CAMetalDisplayLinkDele
             var more = false
             var draws = 0
             var incomplete = false
-            slot.surfaces = framePanes.values.map(\.surface)
+            slot.surfaces = snapshot.4
             let traceOwners = participants.map(TraceOwner.init)
             let timelineEnabled = participants.first?.compositorTracing == true
             queue.waitForDrawable(drawable)
@@ -542,6 +557,7 @@ nonisolated final class WindowCompositorWorker: NSObject, CAMetalDisplayLinkDele
             transaction.didSubmit()
             let prepareStart = CACurrentMediaTime()
             var slowestPane: Double = 0
+            var lastView: (any MTLTexture)?
             for id in orderedIDs {
                 guard let pane = framePanes[id], pane.geometry.visible, !pane.geometry.clip.isEmpty else { continue }
                 let paneStart = CACurrentMediaTime()
@@ -552,8 +568,9 @@ nonisolated final class WindowCompositorWorker: NSObject, CAMetalDisplayLinkDele
                     let clip = pane.geometry.clip.intersection(CGRect(x: 0, y: 0,
                         width: drawable.texture.width, height: drawable.texture.height))
                     guard !clip.isEmpty, !clip.isNull else { return CompositorResult(rawValue: 0) }
-                    guard let format = info.pixelFormat,
-                          let target = drawable.texture.makeTextureView(pixelFormat: format) else { throw Failure.resource }
+                    guard let format = info.pixelFormat else { throw Failure.resource }
+                    if lastView?.pixelFormat != format { lastView = drawable.texture.makeTextureView(pixelFormat: format) }
+                    guard let target = lastView else { throw Failure.resource }
                     return pane.surface.renderCompositor(texture: target, queue: queue,
                         rect: rect, clip: clip, frame: .init(targetTime: prediction, sequence: sequence,
                                                             traceTick: pane.surface === traceSurface ? tick : nil))
@@ -583,15 +600,14 @@ nonisolated final class WindowCompositorWorker: NSObject, CAMetalDisplayLinkDele
                 return
             }
             // Newer layout or membership wins; initialization is test-only.
-            lock.withLock {
+            let current = lock.withLock {
                 #if MISTTY_TESTING
                 for (id, pane) in framePanes where panes[id]?.token == pane.token {
                     panes[id]?.initialized = pane.initialized
                 }
                 #endif
-                framePanes = framePanes.filter { panes[$0.key]?.token == $0.value.token }
+                return panes
             }
-            framePanes = framePanes.filter { $0.value.surface.ownsCompositor(signal) }
             try encodeBoundary(slot: slot, target: drawable.texture, clear: false)
             let options = MTL4CommitOptions()
             inFlight.enter()
@@ -616,7 +632,9 @@ nonisolated final class WindowCompositorWorker: NSObject, CAMetalDisplayLinkDele
                 release(slot)
                 inFlight.leave()
             }
-            let retrySkipped = framePanes.values.contains { $0.geometry.visible && !$0.geometry.clip.isEmpty }
+            let retrySkipped = framePanes.contains { id, pane in
+                pane.geometry.visible && !pane.geometry.clip.isEmpty && current[id]?.token == pane.token && pane.surface.ownsCompositor(signal)
+            }
             drawable.addPresentedHandler { [weak self, traceOwners] drawable in
                 for owner in traceOwners { owner.surface?.traceCompositor(stage: 3, sequence: sequence, time: drawable.presentedTime) }
                 guard let self else { return }

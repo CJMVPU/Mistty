@@ -7,17 +7,11 @@ nonisolated final class NativeBindingSet {
     typealias Entry = ConfigurationKeyBindings.Entry
     typealias Key = BindingChildren.Key
     typealias Trigger = KeyTrigger
-    typealias Handle = Unmanaged<NativeBindingSet>?
 
     let root = Node()
     private(set) var tables: [[UInt8]: Node] = [:]
     private var order: [[UInt8]] = []
     private var last: (Node, Int, Entry)?
-
-    static func read(_ config: UnsafeMutableRawPointer) -> NativeBindingSet {
-        let address = ConfigurationStorage.fieldAddress("keybind", in: config)
-        return address.load(as: Handle.self)!.takeUnretainedValue()
-    }
 
     init(preset: Bool) {
         if preset {
@@ -28,14 +22,12 @@ nonisolated final class NativeBindingSet {
         }
     }
 
-    static func configure(_ bytes: UnsafeBufferPointer<UInt8>, slot: UnsafeMutablePointer<Handle>) -> Int32 {
+    static func configure(_ bytes: UnsafeBufferPointer<UInt8>, in config: OptionGeneration) -> Int32 {
         if bytes.isEmpty || bytes.elementsEqual("clear".utf8) {
-            let replacement = NativeBindingSet(preset: bytes.isEmpty)
-            slot.pointee?.release()
-            slot.pointee = .passRetained(replacement)
+            config.bindings = NativeBindingSet(preset: bytes.isEmpty)
             return 0
         }
-        return slot.pointee!.takeUnretainedValue().configure(bytes)
+        return config.bindings.configure(bytes)
     }
 
     private func configure(_ bytes: UnsafeBufferPointer<UInt8>) -> Int32 {

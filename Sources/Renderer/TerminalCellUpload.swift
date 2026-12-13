@@ -81,7 +81,7 @@ nonisolated final class TerminalCellUpload {
                         row += 1
                     } while row < versions.count && cache[row] != versions[row]
                     let bytes = (row - start) * stride
-                    if bytes > 0 { (dst + start * stride).copyMemory(from: input.backgrounds + start * stride, byteCount: bytes) }
+                    if bytes > 0 { (dst + start * stride).copyMemory(from: input.backgrounds + start * input.columns, byteCount: bytes) }
                     copied += bytes
                 }
             }
@@ -134,8 +134,8 @@ nonisolated final class TerminalCellUpload {
             }
         } else { offset = input.glyph_count - 1 }
         rowGeneration = input.row_generation
-        let first = input.cursor_before?.loadUnaligned(as: TerminalGlyphInstance.self) ?? .init()
-        let last = input.cursor_after?.loadUnaligned(as: TerminalGlyphInstance.self) ?? .init()
+        let first = input.cursor_before?.pointee ?? .init()
+        let last = input.cursor_after?.pointee ?? .init()
         if full || first != firstCursor {
             dst.storeBytes(of: first, as: TerminalGlyphInstance.self)
             copied += 1

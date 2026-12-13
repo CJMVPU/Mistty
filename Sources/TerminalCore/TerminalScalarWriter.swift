@@ -5,7 +5,6 @@ nonisolated struct TerminalScalarWriter {
     let screen: UnsafeMutablePointer<ScalarPrintScreen>
     let operations: UnsafePointer<ScalarPrintOperations>
     var cursor: UnsafeMutablePointer<ActiveCursorStorage> { screen.pointee.cursor }
-    var context: UnsafeMutableRawPointer { screen.pointee.context }
     var active: ActiveScreenCursor { .init(cursor: cursor, access: operations.pointee.access) }
     var pen: UInt64 {
         UInt64(cursor.pointee.style_id) << CellWord.styleShift | UInt64(cursor.pointee.protected_cell) << 44 |
@@ -14,7 +13,7 @@ nonisolated struct TerminalScalarWriter {
     // The active cursor always owns a resident mapping. Only the previous
     // row lookup can cross into compressed history.
     var page: ScalarPage {
-        let node = UnsafeMutableRawPointer(cursor.pointee.page_pin.pointee.node!)
+        let node = UnsafeMutableRawPointer(cursor.pointee.page_pin.pointee.coordinates.node!)
         return ScalarPage((node + operations.pointee.access.pointee.reader.header).assumingMemoryBound(to: PhysicalPageHeader.self))
     }
     var direct: Bool { cursor.pointee.hyperlink_id == 0 && !ScreenCharset.needsMapping(screen.pointee.charset.pointee) }
@@ -190,7 +189,7 @@ nonisolated struct TerminalScalarWriter {
         screen.pointee.screen_revision.pointee &+= UInt64(result & 1)
         if result & 2 != 0 {
             let status = active.attachLink()
-            if status != .success { operations.pointee.link_error!(context, status.rawValue) }
+            if status != .success { operations.pointee.link_error!(status.rawValue) }
         }
     }
 

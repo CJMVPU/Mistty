@@ -84,29 +84,15 @@ nonisolated protocol RowFontSource {
     func coversGlyph(_ index: UInt16, _ scalar: UInt32, _ mode: UInt8) -> Bool
 }
 
-nonisolated extension RunFonts: RowFontSource {
-    func matchFace(_ request: FontMatch) -> Int32 {
-        let found = cache.pointee.lookup(request)
-        return found == -2 ? load!(context, request) : found
-    }
-
-    func coversGlyph(_ index: UInt16, _ scalar: UInt32, _ mode: UInt8) -> Bool {
-        supports!(context, index, scalar, mode)
-    }
-}
-
-nonisolated extension RunFonts {
-    struct Resolved {
-        let face: UInt16
-        var replacement: UInt32 = 0
-    }
-
+nonisolated struct ResolvedRunFont {
+    let face: UInt16
+    var replacement: UInt32 = 0
 }
 
 nonisolated extension RowFontSource {
     /// Only the first variation selector constrains the base glyph. Joiners and
     /// selectors do not need glyph coverage of their own in the chosen face.
-    func resolve(_ column: RunColumn, style: UInt8) -> RunFonts.Resolved? {
+    func resolve(_ column: RunColumn, style: UInt8) -> ResolvedRunFont? {
         let marks = UnsafeBufferPointer(start: column.marks, count: column.mark_count)
         let first = (marks.first ?? 0) & 0x1f_ffff
         let mode: UInt8 = first == 0xfe0e ? 1 : (first == 0xfe0f ? 2 : 0)

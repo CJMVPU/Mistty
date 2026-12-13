@@ -1,10 +1,4 @@
 nonisolated extension RowGlyphLookup {
-    func resolve(_ requests: UnsafeMutableBufferPointer<RowGlyph>, cells: UnsafePointer<RowPaintCell>) -> Int {
-        resolve(requests, cells: cells, glyphs: .borrow(cache)) { key, column, decoration in
-            load!(context, key, column, decoration)
-        }
-    }
-
     /// Resolve in paint order, since the first rasterization of a glyph fixes
     /// its atlas coordinates. Only misses release the read lock.
     func resolve(_ requests: UnsafeMutableBufferPointer<RowGlyph>, cells: UnsafePointer<RowPaintCell>, glyphs: TerminalGlyphCache,

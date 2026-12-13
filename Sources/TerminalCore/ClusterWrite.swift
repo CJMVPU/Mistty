@@ -68,7 +68,7 @@ nonisolated extension TerminalScalarWriter {
     }
 
     private func transfer(from source: Int, to destination: Int) -> Bool {
-        var previous = cursor.pointee.page_pin.pointee
+        var previous = cursor.pointee.page_pin.pointee.coordinates
         guard previous.moveRows(1, dimensions: operations.pointee.access.pointee.dimensions, forward: false) == 0 else { return true }
         previous.x = UInt16(source)
         let storage = active.location(previous)

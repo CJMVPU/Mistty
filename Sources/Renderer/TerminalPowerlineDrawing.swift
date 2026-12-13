@@ -3,14 +3,13 @@
 nonisolated struct TerminalPowerlineDrawing {
     let width: Int, height: Int, thickness: Int
     let pixels: UnsafeMutablePointer<UInt8>
-    let sink: UnsafeMutableRawPointer
     let rasterize: RasterizeSpritePath
 
     func draw(_ codepoint: UInt32) -> Bool {
         let w = Double(width), h = Double(height)
         let drawn = withUnsafeTemporaryAllocation(of: SpritePathElement.self, capacity: 6) { path in
             func paint(_ count: Int, _ mode: SpritePaint) -> Bool {
-                rasterize(sink, path.baseAddress!, count, Double(thickness), mode.rawValue)
+                rasterize(path.baseAddress!, count, Double(thickness), mode.rawValue)
             }
             switch codepoint {
             case 0xe0b0...0xe0b3:

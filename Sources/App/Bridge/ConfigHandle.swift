@@ -6,7 +6,8 @@ extension TerminalRuntime {
         private let displayValues: SettingsValues
         private let parsedTheme: Int8
         let storage: ConfigurationStorage
-        var value: UnsafeMutableRawPointer { storage.value }
+        var value: OptionGeneration { storage.value }
+        lazy var paneStyle = PaneStyleUpdate(value)
         lazy var keyBindings = ConfigurationKeyBindings(storage)
         private let sourceSnapshot: ConfigurationSources?
         private(set) var settingsDiagnostics: [SettingsDiagnostic]
@@ -64,7 +65,7 @@ extension TerminalRuntime {
             self.parsedTheme = metadata.theme
             self.displayValues = SettingsValues(value, metadata)
             self.settingsDiagnostics = Self.diagnostics(metadata)
-            self.sourceSnapshot = metadata.sources.map { Unmanaged<ConfigurationSources>.fromOpaque($0).takeUnretainedValue() }
+            self.sourceSnapshot = metadata.sources
         }
 
         func replayIfNeeded(dark: Bool) -> ConfigHandle? {

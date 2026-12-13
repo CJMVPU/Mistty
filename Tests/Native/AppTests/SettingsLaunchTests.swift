@@ -10,7 +10,7 @@ import Testing
         let previous = SettingsStore.Input(values: ["font-family": "Monaco"])
         let record = SettingsStore.Record(current: current, previous: previous)
         let bytes = try JSONEncoder().encode(record)
-        let restored = try JSONDecoder().decode(SettingsStore.Record.self, from: bytes)
+        let restored = try SettingsStore.Record.decode(bytes)
         #expect(restored.current == current)
         #expect(restored.previous == previous)
         #expect(restored.revision == record.revision)

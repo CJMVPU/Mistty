@@ -181,18 +181,15 @@ import Testing
         weak let weakView = view
         var core: TerminalRuntime.Surface? = try #require(view?.surfaceModel)
         weak let context = core?.callbackContext
-        let userdata = Unmanaged.passUnretained(try #require(context)).toOpaque()
         view = nil
         await drainMainQueue()
         #expect(weakView == nil)
         #expect(context != nil)
         #expect(context?.view == nil)
         // A late core callback sees an empty context, never a deallocated NSView.
-        TerminalRuntime.App.closeSurface(userdata)
-        #expect(!TerminalRuntime.App.paste(userdata, location: Clipboard.standard))
-        let target = ApplicationActionTarget(tag: TargetTag.surface,
-                                     target: ActionDestination(surface: try #require(core).unsafeCValue),
-                                     surface_userdata: userdata)
+        context?.surface?.requestClose()
+        #expect(!TerminalRuntime.App.paste(try #require(context), location: Clipboard.standard))
+        let target = ApplicationActionTarget(context)
         "late title".withCString { title in
             _ = TerminalRuntime.App.action(app, target: target,
                                    action: .init(tag: ActionKind.setTitle,
@@ -244,7 +241,7 @@ import Testing
         let fallback = DispatchWorkItem { mailbox.close() }
         DispatchQueue.global().asyncAfter(deadline: .now() + 4, execute: fallback)
         defer { fallback.cancel() }
-        for _ in mailbox.pending..<(SessionMailbox.capacity - 1) {
+        for _ in mailbox.pending..<(MailboxLimits.capacity - 1) {
             context.postRenderer(.focus(true))
         }
         core?.setSize(width: 911, height: 433)
@@ -292,7 +289,7 @@ import Testing
         app.onPreparedSessionForTesting = nil
         #expect(rejected.surfaceModel == nil)
         let context = try #require(failed)
-        #expect(context.host.pointee.io == nil && context.fontPlan == nil && context.host.pointee.pane_font.key == nil)
+        #expect(context.host.pointee.io == nil && context.fontPlan == nil && context.host.pointee.font == nil)
         #expect(context.host.pointee.io == nil)
         #expect(io == nil && renderer == nil)
         let resolved = app.withSession(context.status.pointee.session_id) { _ in
@@ -339,12 +336,12 @@ import Testing
             #expect(context.host.pointee.io != nil)
             #expect(context.presentation.drawing == nil)
             // A queue is single-use. Occupying it makes the real allocation step reject this engine.
-            #expect(context.workers?.io.prepareMailbox(messageSize: 1) == true)
+            #expect(context.workers?.io.prepareMailbox() == true)
         }
         let rejected = view(app)
         #expect(rejected.surfaceModel == nil)
         let context = try #require(failed)
-        #expect(context.workers == nil && context.host.pointee.io == nil && context.fontPlan == nil && context.host.pointee.pane_font.key == nil)
+        #expect(context.workers == nil && context.host.pointee.io == nil && context.fontPlan == nil && context.host.pointee.font == nil)
         #expect(context.host.pointee.io == nil && context.keys.bindings == nil)
         app.onTerminalEngineForTesting = nil
         let retry = view(app)
@@ -362,7 +359,7 @@ import Testing
         #expect(captured != nil)
         weak let io = partial.workers?.io
         weak let renderer = partial.workers?.renderer
-        #expect(partial.workers?.io.prepareMailbox(messageSize: .max) == false)
+        #expect(partial.workers?.io.prepareMailbox(create: { nil }) == false)
         #expect(partial.workers != nil)
         partial.closeResources()
         #expect(captured == nil && io == nil && renderer == nil)
@@ -373,7 +370,8 @@ import Testing
         let app = TerminalRuntime.App(configPath: "/dev/null")
         let pane = view(app)
         let context = TerminalRuntime.SurfaceCallbackContext(view: pane, pty: SessionPTY())
-        let worker = try #require(SessionWorker(messageSize: SessionIOCommands.stride))
+        let worker = SessionWorker()
+        try #require(worker.prepareMailbox())
         let mailbox = try #require(worker.mailbox)
         try #require(context.prepareWorkers(io: worker))
         defer { context.closeResources() }
@@ -388,8 +386,7 @@ import Testing
         context.status.pointee.read_only = false
         context.reportTitle()
         #expect(mailbox.pending == 1)
-        var command = SessionIOCommand()
-        #expect(mailbox.take(into: &command, limit: 1) == 1)
+        let command = try #require(mailbox.withBatch(limit: 1) { $0.first })
         #expect(command.kind == SessionIOOperation.writeSmall)
     }
 
@@ -422,7 +419,7 @@ import Testing
             "session=\(id) core=\(String(describing: context.host.pointee.io))"
         }, { context.host.pointee.io == nil })
         #expect(context.keys.bindings == nil)
-        #expect(context.host.pointee.io == nil && context.fontPlan == nil && context.host.pointee.pane_font.key == nil)
+        #expect(context.host.pointee.io == nil && context.fontPlan == nil && context.host.pointee.font == nil)
         let resolved = app.withSession(id) { _ in Issue.record("Released session was still registered") }
         #expect(!resolved)
         context.closeResources()
@@ -534,7 +531,7 @@ import Testing
         defer { pane.releaseSession() }
         let surface = try #require(pane.surfaceModel)
         let context = surface.callbackContext
-        let key = context.host.pointee.pane_font.key
+        let key = context.host.pointee.font
         let points = context.status.pointee.layout.font.points
         let boundaries = context.inputPolicy.wordCharacters
         let count = app.fontRegistry.count
@@ -542,7 +539,7 @@ import Testing
         let replacement = TerminalRuntime.Config(at: config.temporaryFile.path)
         context.refuseFontChangeForTesting = true
         #expect(!surface.updateConfig(replacement))
-        #expect(context.host.pointee.pane_font.key == key)
+        #expect(context.host.pointee.font === key)
         #expect(context.status.pointee.layout.font.points == points)
         #expect(context.inputPolicy.wordCharacters == boundaries)
         #expect(!context.inputPolicy.hasTitle && context.inputPolicy.desktopNotifications)
@@ -565,10 +562,10 @@ import Testing
         let mailbox = try #require(context.sessionGrid?.mailbox)
         context.workers?.renderer.stopAndJoin()
         mailbox.close()
-        let key = context.host.pointee.pane_font.key
+        let key = context.host.pointee.font
         let count = app.fontRegistry.count
         #expect(!surface.changeFontSize(by: 4))
-        #expect(context.host.pointee.pane_font.key == key)
+        #expect(context.host.pointee.font === key)
         #expect(app.fontRegistry.count == count)
     }
 

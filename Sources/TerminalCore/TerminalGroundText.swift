@@ -33,7 +33,7 @@ nonisolated extension TerminalScalarWriter {
         } else if screen.pointee.main_display {
             _ = run(nil, countOrScalar: Int(scalar), flags: 0)
             if screen.pointee.failure.pointee != 0 {
-                batch.controls!(batch.stream, screen, batch.scalars, 0, GroundBoundary.scalar.rawValue)
+                batch.controls!(batch.scalars, 0, GroundBoundary.scalar.rawValue)
             }
         } else {
             screen.pointee.terminal_revision.pointee &+= 1
@@ -62,14 +62,14 @@ nonisolated extension TerminalScalarWriter {
             return
         }
         if screen.pointee.failure.pointee != 0 {
-            batch.controls!(batch.stream, screen, batch.scalars, 0, GroundBoundary.controls.rawValue)
+            batch.controls!(batch.scalars, 0, GroundBoundary.controls.rawValue)
         }
         let item = item.value.command
         if item.final_byte == UInt8(ascii: "m") && item.prefix == 0 {
             let status = active.setStyle(item.rendition)
             if status != .success {
                 screen.pointee.failure.pointee = status.rawValue
-                batch.controls!(batch.stream, screen, batch.scalars, 0, GroundBoundary.rendition.rawValue)
+                batch.controls!(batch.scalars, 0, GroundBoundary.rendition.rawValue)
             }
         } else {
             let word = item.command
@@ -84,7 +84,7 @@ nonisolated extension TerminalScalarWriter {
         let source = batch.scalars! + start
         let count = Int(run & 0x7fff) - start
         if screen.pointee.failure.pointee != 0 {
-            batch.controls!(batch.stream, screen, source, 0, GroundBoundary.controls.rawValue)
+            batch.controls!(source, 0, GroundBoundary.controls.rawValue)
         }
         if run & 0x8000 != 0 {
             groundControls(source, count: count, batch: batch)
@@ -101,7 +101,7 @@ nonisolated extension TerminalScalarWriter {
 
     private func groundControls(_ input: UnsafePointer<UInt32>, count: Int, batch: GroundTextBatch) {
         guard let native = batch.native else {
-            batch.controls!(batch.stream, screen, input, count, GroundBoundary.controls.rawValue)
+            batch.controls!(input, count, GroundBoundary.controls.rawValue)
             return
         }
         for index in 0..<count {
@@ -125,10 +125,10 @@ nonisolated extension TerminalScalarWriter {
                         active.move(.carriageReturn, geometry: native.pointee.edit.geometry, modes: native.pointee.edit.modes, first: 0, second: 0)
                     }
                 } else {
-                    batch.controls!(batch.stream, screen, input + index, 0, GroundBoundary.linefeed.rawValue)
+                    batch.controls!(input + index, 0, GroundBoundary.linefeed.rawValue)
                 }
             default:
-                batch.controls!(batch.stream, screen, input + index, 1, GroundBoundary.controls.rawValue)
+                batch.controls!(input + index, 1, GroundBoundary.controls.rawValue)
             }
         }
     }

@@ -33,7 +33,7 @@ struct TerminalCellUploadTests {
             cursor.initialize(to: .init(color: .init(repeating: 255)))
             for row in 0..<height {
                 let start = row * (columns + 2)
-                sources[row] = .init(glyphs: UnsafeRawPointer(glyphs.baseAddress! + start), len: columns)
+                sources[row] = .init(glyphs: UnsafePointer(glyphs.baseAddress! + start), len: columns)
                 for x in 0..<columns + 2 {
                     glyphs[start + x] = .init(grid: .init(UInt16(x), UInt16(row)), color: .init(repeating: 255))
                 }
@@ -50,7 +50,7 @@ struct TerminalCellUploadTests {
 
         func input() -> CellUploadInput {
             .init(rows: sources.baseAddress, versions: versions.baseAddress, backgrounds: colors.baseAddress,
-                  cursor_before: before ? UnsafeRawPointer(cursor) : nil, cursor_after: after ? UnsafeRawPointer(cursor) : nil,
+                  cursor_before: before ? UnsafePointer(cursor) : nil, cursor_after: after ? UnsafePointer(cursor) : nil,
                   row_count: height, columns: columns, glyph_count: sources.reduce(2) { $0 + $1.len },
                   revision: revision, row_generation: generation, background_revision: backgroundRevision, invalidate: false)
         }

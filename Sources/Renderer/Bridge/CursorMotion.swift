@@ -1,33 +1,27 @@
 import MisttyGPU
 
-private typealias CursorOwner = Unmanaged<TerminalCursorMotion>
-
-nonisolated func invalidateCursorMotion(_ raw: UnsafeMutableRawPointer) { CursorOwner.fromOpaque(raw).takeUnretainedValue().invalidate() }
-
-nonisolated func cursorMotionIsActive(_ raw: UnsafeMutableRawPointer) -> Bool { CursorOwner.fromOpaque(raw).takeUnretainedValue().isActive }
-
-nonisolated func commitCursorMotion(_ raw: UnsafeMutableRawPointer, _ token: UInt64) { CursorOwner.fromOpaque(raw).takeUnretainedValue().commit(token) }
-
-nonisolated func presentCursorMotion(_ raw: UnsafeMutableRawPointer, _ enabled: Bool, _ input: UnsafePointer<CursorMotionTarget>?,
-                                     _ presentation: Double, _ uniforms: UnsafeMutablePointer<MisttyGPUUniforms>) -> UInt64 {
-    let owner = CursorOwner.fromOpaque(raw).takeUnretainedValue()
-    uniforms.pointee.smooth_effect = 0
-    guard enabled, let glyph = input?.pointee else {
-        _ = owner.sample(enabled: enabled, target: nil, presentation: presentation)
-        return 0
+nonisolated extension TerminalCursorMotion {
+    func present(enabled: Bool, glyph: TerminalGlyphInstance?, style: UInt8, geometry: PaneGeometry,
+                 presentation: Double, uniforms: inout MisttyGPUUniforms) -> UInt64 {
+        uniforms.smooth_effect = 0
+        guard enabled, let glyph else {
+            _ = sample(enabled: enabled, target: nil, presentation: presentation)
+            return 0
+        }
+        guard let shape = TerminalCursorSolver.Shape(renderStyle: style), glyph.color.w == 255 else {
+            _ = sample(enabled: false, target: nil, presentation: presentation)
+            return 0
+        }
+        let cell = geometry.cell
+        let size = SIMD2(Float(glyph.size.x), Float(glyph.size.y))
+        let x = Int64(glyph.grid.x) * Int64(cell.width) + Int64(geometry.padding.left) + Int64(glyph.bearings.x)
+        let y = Int64(glyph.grid.y) * Int64(cell.height) + Int64(geometry.padding.top) + Int64(cell.height) - Int64(glyph.bearings.y)
+        let target = Target(center: .init(Float(x), Float(y)) + size * 0.5, size: size, timingWidth: Float(cell.width), shape: shape)
+        guard let frame = sample(enabled: true, target: target, presentation: presentation) else { return 0 }
+        let color = glyph.color
+        frame.write(target: target, color: .init(x: color.x, y: color.y, z: color.z, w: color.w), into: &uniforms)
+        return frame.token
     }
-    guard let shape = TerminalCursorSolver.Shape(renderStyle: glyph.style), glyph.color.w == 255 else {
-        _ = owner.sample(enabled: false, target: nil, presentation: presentation)
-        return 0
-    }
-    let size = SIMD2(Float(glyph.width), Float(glyph.height))
-    let x = Int64(glyph.grid_x) * Int64(glyph.cell_width) + Int64(glyph.padding_left) + Int64(glyph.bearing_x)
-    let y = Int64(glyph.grid_y) * Int64(glyph.cell_height) + Int64(glyph.padding_top) + Int64(glyph.cell_height) - Int64(glyph.bearing_y)
-    let target = TerminalCursorMotion.Target(center: .init(Float(x), Float(y)) + size * 0.5, size: size, timingWidth: Float(glyph.cell_width),
-                                            shape: shape, mode: .init(rawValue: glyph.mode) ?? .responsive)
-    guard let frame = owner.sample(enabled: true, target: target, presentation: presentation) else { return 0 }
-    frame.write(target: target, color: glyph.color, into: &uniforms.pointee)
-    return frame.token
 }
 
 nonisolated extension TerminalCursorMotion.Frame {
@@ -45,7 +39,7 @@ nonisolated extension TerminalCursorMotion.Frame {
                     let point = source[index]
                     let offset = SIMD2(point.x, point.y)
                     let scaled = offset / denominator
-                    segments[index] = .init(x: scaled.x, y: scaled.y, z: point.z, w: point.w)
+                    segments[index] = .init(x: scaled.x, y: scaled.y, z: point.z, w: 0)
                     low = pointwiseMin(low, pose.center + offset - half)
                     high = pointwiseMax(high, pose.center + offset + half)
                 }

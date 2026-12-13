@@ -11,7 +11,7 @@ nonisolated extension OSCMetadata {
         guard explicit_title != nil else {
             let length = min(count, field == .title ? 1024 : 4096)
             guard buffers.pointee.store(field, bytes, length) else { return .outOfMemory }
-            notify(context, field.rawValue, bytes, length)
+            notify(field.rawValue, bytes, length)
             return count == length ? .success : .truncated
         }
 
@@ -21,7 +21,7 @@ nonisolated extension OSCMetadata {
         if count == 0 {
             _ = buffers.pointee.store(.directory, bytes, 0)
             if !explicit_title.pointee { _ = surfaceTitle(bytes, 0) }
-            notify(context, Field.directory.rawValue, bytes, 0)
+            notify(Field.directory.rawValue, bytes, 0)
             return .success
         }
 
@@ -115,7 +115,7 @@ nonisolated extension OSCMetadata {
 
     private func surfaceDirectory(_ path: UnsafePointer<UInt8>, _ count: Int) -> Outcome {
         guard buffers.pointee.store(.directory, path, count) else { return .outOfMemory }
-        notify(context, Field.directory.rawValue, path, count)
+        notify(Field.directory.rawValue, path, count)
         if !explicit_title.pointee {
             let outcome = surfaceTitle(path, count)
             explicit_title.pointee = false
@@ -131,14 +131,14 @@ nonisolated extension OSCMetadata {
         if count == 0 {
             let pwd = buffers.pointee.directory
             if pwd.length > 0, pwd.length < 256 {
-                notify(context, Field.title.rawValue, pwd.bytes, pwd.length)
+                notify(Field.title.rawValue, pwd.bytes, pwd.length)
             } else {
-                notify(context, Field.title.rawValue, bytes, 0)
+                notify(Field.title.rawValue, bytes, 0)
             }
             explicit_title.pointee = false
         } else {
             explicit_title.pointee = true
-            notify(context, Field.title.rawValue, bytes, count)
+            notify(Field.title.rawValue, bytes, count)
         }
         return stored ? .success : .titleStorageFailure
     }

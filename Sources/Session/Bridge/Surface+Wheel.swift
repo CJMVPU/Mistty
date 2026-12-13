@@ -46,7 +46,7 @@ nonisolated struct SurfaceGridInput: TerminalWheel.Target {
         return true
     }
     func publish(marked: TerminalPreedit?, hasText: Bool) {
-        replaceTerminalPreedit(source.preedit, marked.map { Unmanaged.passUnretained($0).toOpaque() }, hasText,
+        replaceTerminalPreedit(source.preedit, marked, hasText,
                               policy.clearOnTyping) { clearSelection() }
         grid.state.pointee.flags |= TerminalGridFlags.preedit
     }

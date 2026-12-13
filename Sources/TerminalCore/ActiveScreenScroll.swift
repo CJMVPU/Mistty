@@ -8,7 +8,7 @@ nonisolated struct ActiveScreenScroll {
     private var grid: UnsafeMutablePointer<ScreenGridStorage> { fields.history.grid }
     private var cursor: ActiveScreenCursor.Cursor { fields.cursor }
     private var active: ActiveScreenCursor { .init(cursor: cursor, access: fields.access) }
-    private var pin: PagePosition { cursor.pointee.page_pin.pointee }
+    private var pin: PagePosition { cursor.pointee.page_pin.pointee.coordinates }
 
     func run(_ operation: Operation, limit: UInt16) -> Bool {
         fields.revision.pointee &+= 1
@@ -63,7 +63,7 @@ nonisolated struct ActiveScreenScroll {
         precondition(remaining == 0)
         if grew == 0 && pin.node == grid.pointee.pages.last {
             // The new zero row is already the last row of this mapping.
-            cursor.pointee.page_pin.pointee = destination
+            cursor.pointee.page_pin.pointee.coordinates = destination
             rotateSuffix(destination, invalidate: true)
         } else {
             // Binding a style or hyperlink while crossing a page can replace it.
@@ -126,7 +126,7 @@ nonisolated struct ActiveScreenScroll {
         let edit = fields.history
         let start = PagePosition.locate(edge: grid.pointee.pages.last!, distance: UInt(grid.pointee.rows - top), fromEnd: true, dimensions: edit.dimensions)!
         edit.shift(from: start, following: limit > 0 ? UInt(limit) : nil)
-        cursor.pointee.page_pin.pointee = original
+        cursor.pointee.page_pin.pointee.coordinates = original
         active.refresh()
         fillBackground()
         return true
@@ -156,7 +156,7 @@ nonisolated struct ActiveScreenScroll {
             let view = grid.pointee.viewport_pin.pointee.coordinates
             if view.node == node, view.y >= first, view.y <= bottom.y, view.y != 0 { grid.pointee.viewport_pin_row_offset.value -= 1 }
         }
-        ScreenRowRotation.shiftPins(grid.pointer(to: \.tracked_pins)!, in: node, first: first, last: bottom.y, except: UnsafeRawPointer(cursor.pointee.page_pin))
+        ScreenRowRotation.shiftPins(grid.pointer(to: \.tracked_pins)!, in: node, first: first, last: bottom.y, except: cursor.pointee.page_pin)
         let row = rows + Int(limit)
         cursor.pointee.page_row = row
         let cells = page.base + Int(UInt32(truncatingIfNeeded: row.pointee))

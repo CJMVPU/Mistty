@@ -8,11 +8,9 @@ nonisolated public struct KittyAnchorAction: RawRepresentable, Hashable, Sendabl
     static let clipped = Self(2)
 }
 
-public typealias APCResize = (UnsafeMutableRawPointer?, UnsafeMutablePointer<APCStorage>?, Int) -> Bool
+public typealias APCResize = (UnsafeMutablePointer<APCStorage>?, Int) -> Bool
 
-public typealias KittyPlaceholderWarning = @convention(c) (UInt32, UInt32, UInt32) -> Void
-
-public typealias KittyDecode = @convention(c) (UnsafeMutablePointer<UInt8>?, Int) -> Int
+public typealias KittyPlaceholderWarning = (UInt32, UInt32, UInt32) -> Void
 
 nonisolated public struct KittyExtent {
     var width: UInt32 = 0
@@ -314,12 +312,6 @@ nonisolated public struct APCUnknown {
     var truncated: Bool = false
 }
 
-nonisolated public struct APCOptions {
-    var unknown_limit: Int = 0
-    var kitty_limit: Int = 0
-    var kitty_enabled: Bool = false
-}
-
 nonisolated public struct KittyImageBufferStorage {
     var bytes: UnsafeMutablePointer<UInt8>! = nil
     var count: Int = 0
@@ -465,7 +457,6 @@ nonisolated public struct KittyImageVisit {
 
 nonisolated public struct KittyDisplayState {
     var page_pin: UnsafePointer<TrackedPinSlot>! = nil
-    var pin_context: UnsafeMutableRawPointer! = nil
     var cell: KittyExtent = .init()
     var screen: KittyCellGrid = .init()
     var margins: KittyMargins = .init()

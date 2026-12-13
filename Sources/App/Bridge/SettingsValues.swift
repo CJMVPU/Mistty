@@ -3,10 +3,10 @@ import Foundation
 /// Borrows immutable descriptors and the parsed configuration for one read.
 /// Compound values may emit several lines. Swift owns the accumulated bytes.
 nonisolated struct SettingsValues {
-    let config: UnsafeMutableRawPointer
+    let config: OptionGeneration
     private let fields: UnsafeBufferPointer<ConfigField>
 
-    init(_ config: UnsafeMutableRawPointer, _ metadata: ConfigMetadata) {
+    init(_ config: OptionGeneration, _ metadata: ConfigMetadata) {
         self.config = config
         fields = .init(start: metadata.fields, count: metadata.field_count)
     }
@@ -27,47 +27,28 @@ nonisolated struct SettingsValues {
         }
     }
 
-    private func strings(_ field: ConfigField) -> UnsafeMutableRawPointer? {
-        config.advanced(by: field.input.offset).assumingMemoryBound(to: ConfigStrings.self).pointee.owner
-    }
-
     private func keyRemaps(_ field: ConfigField) -> ConfigKeyRemaps {
-        (config + field.input.offset).load(as: ConfigKeyRemaps.self)
-    }
-
-    private func inputs(_ field: ConfigField) -> [ConfigurationInitialInputs.Row] {
-        let owner = (config + field.input.offset).load(as: ConfigSourcesField.self).owner
-        return owner.map { ConfigurationInitialInputs.borrow($0).rows } ?? []
-    }
-
-    private func boundaries(_ field: ConfigField) -> ConfigBoundaries {
-        (config + field.input.offset).load(as: ConfigBoundaries.self)
+        (config.bytes + field.input.offset).load(as: ConfigKeyRemaps.self)
     }
 
     private func mappings(_ field: ConfigField) -> [CodepointMapping.Row] {
-        let owner = (config + field.input.offset).load(as: ConfigMappings.self).owner
-        return owner.map { CodepointMapping.Store.borrow($0).rows } ?? []
+        field.input.kind == .fontMap ? config.fontMappings : config.clipboardMappings
     }
 
-    private func paths(_ field: ConfigField) -> UnsafeMutableRawPointer? {
-        config.advanced(by: field.input.offset).assumingMemoryBound(to: ConfigPaths.self).pointee.owner
-    }
-
-    private func fontAxes(_ field: ConfigField) -> UnsafeBufferPointer<RasterFontAxis> {
-        let slot = config.advanced(by: field.input.offset).assumingMemoryBound(to: ConfigAxes.self).pointee
-        return .init(start: slot.axes, count: slot.count)
+    private func fontAxes(_ field: ConfigField) -> [RasterFontAxis] {
+        config.fontAxes[field.order] ?? []
     }
 
     private func command(_ field: ConfigField) -> LaunchCommand {
-        (config + field.input.offset).assumingMemoryBound(to: LaunchCommand.self).pointee
+        (config.bytes + field.input.offset).assumingMemoryBound(to: LaunchCommand.self).pointee
     }
 
     private func scrollMultiplier(_ field: ConfigField) -> ScrollMultiplier {
-        (config + field.input.offset).assumingMemoryBound(to: ScrollMultiplier.self).pointee
+        (config.bytes + field.input.offset).assumingMemoryBound(to: ScrollMultiplier.self).pointee
     }
 
     private func quickSize(_ field: ConfigField) -> QuickTerminalSize {
-        .init(from: config.advanced(by: field.input.offset).assumingMemoryBound(to: ConfigQuickTerminalSize.self).pointee)
+        .init(from: config.bytes.advanced(by: field.input.offset).assumingMemoryBound(to: ConfigQuickTerminalSize.self).pointee)
     }
 
     private func atom(_ field: ConfigField) -> ConfigAtom {
@@ -75,33 +56,32 @@ nonisolated struct SettingsValues {
     }
 
     private func matches(_ field: ConfigField, _ other: Self) -> Bool {
-        if field.input.kind == ConfigFieldKind.strings { return equalConfigurationStrings(strings(field), other.strings(field)) }
+        if field.input.kind == ConfigFieldKind.strings { return config.strings[field.order] == other.config.strings[field.order] }
         if field.input.kind == ConfigFieldKind.bindings {
-            return NativeBindingSet.read(config).matches(NativeBindingSet.read(other.config))
+            return config.bindings.matches(other.config.bindings)
         }
         if field.input.kind == ConfigFieldKind.link {
-            return (config + field.input.offset).load(as: Bool.self) == (other.config + field.input.offset).load(as: Bool.self)
+            return (config.bytes + field.input.offset).load(as: Bool.self) == (other.config.bytes + field.input.offset).load(as: Bool.self)
         }
         if field.input.kind == ConfigFieldKind.directory {
-            let a = (config + field.input.offset).load(as: ConfigDirectory.self), b = (other.config + field.input.offset).load(as: ConfigDirectory.self)
+            let a = (config.bytes + field.input.offset).load(as: ConfigDirectory.self), b = (other.config.bytes + field.input.offset).load(as: ConfigDirectory.self)
             return a.tag == b.tag && a.path.configBytes.elementsEqual(b.path.configBytes)
         }
         if field.input.kind == ConfigFieldKind.theme {
-            let a = (config + field.input.offset).load(as: ConfigTheme.self), b = (other.config + field.input.offset).load(as: ConfigTheme.self)
+            let a = (config.bytes + field.input.offset).load(as: ConfigTheme.self), b = (other.config.bytes + field.input.offset).load(as: ConfigTheme.self)
             return (a.light.bytes == nil) == (b.light.bytes == nil) && a.light.configBytes.elementsEqual(b.light.configBytes) && a.dark.configBytes.elementsEqual(b.dark.configBytes)
         }
         if field.input.kind == ConfigFieldKind.keyRemaps { return keyRemaps(field).matches(other.keyRemaps(field)) }
-        if field.input.kind == ConfigFieldKind.sources { return inputs(field) == other.inputs(field) }
-        if field.input.kind == ConfigFieldKind.boundaries { return boundaries(field).values.elementsEqual(other.boundaries(field).values) }
+        if field.input.kind == ConfigFieldKind.sources { return config.inputs.rows == other.config.inputs.rows }
+        if field.input.kind == ConfigFieldKind.boundaries { return config.boundaries == other.config.boundaries }
         if field.input.kind == ConfigFieldKind.env {
-            return equalConfigurationEnvironments((config + field.input.offset).load(as: UnsafeMutableRawPointer?.self),
-                                                 (other.config + field.input.offset).load(as: UnsafeMutableRawPointer?.self))
+            return config.environment == other.config.environment
         }
         if field.input.kind == ConfigFieldKind.fontMap || field.input.kind == ConfigFieldKind.clipboardMap {
             return mappings(field).elementsEqual(other.mappings(field))
         }
         if field.input.kind == ConfigFieldKind.path || field.input.kind == ConfigFieldKind.paths {
-            return equalConfigurationPaths(paths(field), other.paths(field))
+            return equalConfigurationPaths(config.paths[field.order], other.config.paths[field.order])
         }
         if field.input.kind == ConfigFieldKind.fontAxes {
             return fontAxes(field).elementsEqual(other.fontAxes(field)) { $0.id == $1.id && $0.value == $1.value }
@@ -134,7 +114,7 @@ nonisolated struct SettingsValues {
     }
 
     private func writeBindings(docs: Bool, into sink: ConfigurationOutput) throws {
-        try NativeBindingSet.read(config).write(docs: docs, into: sink)
+        try config.bindings.write(docs: docs, into: sink)
     }
 
     func bindingListing(docs: Bool) -> Data? {
@@ -176,11 +156,11 @@ nonisolated struct SettingsValues {
 
     private func write(_ field: ConfigField, name: String, into output: ConfigurationOutput) throws {
         if name == "keybind" { return try writeBindings(docs: false, into: output) }
-        if field.input.kind == ConfigFieldKind.boundaries { return try output.entry(name, value: boundaries(field).formatted()) }
+        if field.input.kind == ConfigFieldKind.boundaries { return try output.entry(name, value: config.boundaries.formatted()) }
         if field.input.kind == ConfigFieldKind.link { return }
-        if field.input.kind == ConfigFieldKind.directory { return try output.entry(name, value: (config + field.input.offset).load(as: ConfigDirectory.self).spelling) }
+        if field.input.kind == ConfigFieldKind.directory { return try output.entry(name, value: (config.bytes + field.input.offset).load(as: ConfigDirectory.self).spelling) }
         if field.input.kind == ConfigFieldKind.theme {
-            let names = (config + field.input.offset).load(as: ConfigTheme.self)
+            let names = (config.bytes + field.input.offset).load(as: ConfigTheme.self)
             guard let text = names.spelling else { throw ConfigurationStorage.ParseFailure(name: "WriteFailed") }
             return try output.entry(name, value: text)
         }
@@ -191,18 +171,18 @@ nonisolated struct SettingsValues {
             return
         }
         if field.input.kind == ConfigFieldKind.sources {
-            let rows = inputs(field)
+            let rows = config.inputs.rows
             if rows.isEmpty { return try output.entry(name, value: [UInt8]()) }
-            guard rows.allSatisfy({ $0.spelling.length - 1 + ($0.path ? 5 : 4) <= 4096 }) else { throw ConfigurationStorage.ParseFailure(name: "WriteFailed") }
+            guard rows.allSatisfy({ $0.spelling.count + ($0.input.path ? 5 : 4) <= 4096 }) else { throw ConfigurationStorage.ParseFailure(name: "WriteFailed") }
             for row in rows {
-                try output.entry(name, value: Array((row.path ? "path:" : "raw:").utf8) + row.spelledBytes)
+                try output.entry(name, value: Array((row.input.path ? "path:" : "raw:").utf8) + row.spelling)
             }
             return
         }
         if field.input.kind == ConfigFieldKind.env {
-            guard let owner = (config + field.input.offset).load(as: UnsafeMutableRawPointer?.self) else { return try output.entry(name, value: [UInt8]()) }
-            for item in ConfigurationEnvironment.borrow(owner).entries {
-                try output.entry(name, value: Array(item.bytes.key) + [61] + item.bytes.value)
+            if config.environment.entries.isEmpty { return try output.entry(name, value: [UInt8]()) }
+            for item in config.environment.entries {
+                try output.entry(name, value: item.key + [61] + item.value)
             }
             return
         }
@@ -220,8 +200,7 @@ nonisolated struct SettingsValues {
             return
         }
         if field.input.kind == ConfigFieldKind.path || field.input.kind == ConfigFieldKind.paths {
-            guard let owner = paths(field) else { return try output.entry(name, value: [UInt8]()) }
-            let entries = ConfigurationPathList.borrow(owner).entries
+            guard let entries = config.paths[field.order]?.entries else { return try output.entry(name, value: [UInt8]()) }
             guard entries.allSatisfy({ !$0.optional || $0.bytes.count <= Int(PATH_MAX) }) else {
                 throw ConfigurationStorage.ParseFailure(name: "WriteFailed")
             }
@@ -246,12 +225,8 @@ nonisolated struct SettingsValues {
             return
         }
         if field.input.kind == ConfigFieldKind.strings {
-            guard let owner = strings(field) else { return try output.entry(name, value: [UInt8]()) }
-            for index in 0..<countConfigurationStrings(owner) {
-                var count = 0
-                let bytes = getConfigurationString(owner, index, &count)
-                try output.entry(name, value: UnsafeBufferPointer(start: bytes, count: count))
-            }
+            guard let strings = config.strings[field.order] else { return try output.entry(name, value: [UInt8]()) }
+            for bytes in strings.items { try output.entry(name, value: bytes) }
             return
         }
         if field.input.kind == ConfigFieldKind.command {

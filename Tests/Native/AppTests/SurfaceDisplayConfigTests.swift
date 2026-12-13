@@ -68,7 +68,7 @@ import Testing
         app.updateConfig(source)
         let initial = app.config
         app.setColorScheme(dark: true)
-        #expect(app.config.config != initial.config)
+        #expect(app.config.config !== initial.config)
         #expect(app.config.snapshot.backgroundColor == Color(red: 0x65 / 255.0, green: 0x43 / 255.0, blue: 0x21 / 255.0))
         #expect(source.snapshot.backgroundColor == Color(red: 0x12 / 255.0, green: 0x34 / 255.0, blue: 0x56 / 255.0))
         app.setColorScheme(dark: false)
@@ -282,7 +282,7 @@ import Testing
         let handles = TerminalRuntime.ConfigHandle.constructedHandlesForTesting
         app.updateConfig(try #require(source))
         #expect(TerminalRuntime.ConfigHandle.constructedHandlesForTesting == handles)
-        #expect(app.config.config == borrowed)
+        #expect(app.config.config === borrowed)
         source = nil
         #expect(app.config.snapshot.title == "App callback title")
         #expect(app.config.keyboardShortcut(for: "new_window") == .init("k", modifiers: .command))

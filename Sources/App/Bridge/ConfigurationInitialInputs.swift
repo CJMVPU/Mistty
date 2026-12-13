@@ -1,71 +1,39 @@
 import Darwin
 import Foundation
 
-nonisolated final class ConfigurationInitialInputs {
+nonisolated struct ConfigurationInitialInputs {
     struct Row: Equatable {
-        let path: Bool
-        let spelling, decoded: NSData
-        var spelledBytes: UnsafeBufferPointer<UInt8> { Self.bytes(spelling) }
-        static func bytes(_ data: NSData) -> UnsafeBufferPointer<UInt8> {
-            .init(start: data.bytes.assumingMemoryBound(to: UInt8.self), count: data.length - 1)
-        }
-        static func == (lhs: Self, rhs: Self) -> Bool { lhs.path == rhs.path && lhs.spelling == rhs.spelling }
+        let spelling: [UInt8]
+        let input: ConfigInput
     }
-    var rows: [Row]
-    init(_ rows: [Row] = []) { self.rows = rows }
-    static func borrow(_ owner: UnsafeMutableRawPointer) -> ConfigurationInitialInputs { Unmanaged<Self>.fromOpaque(owner).takeUnretainedValue() }
+    private(set) var rows = [Row]()
 
-    static func assign(_ input: UnsafeBufferPointer<UInt8>, into slot: UnsafeMutablePointer<ConfigSourcesField>) -> Int32 {
-        if input.isEmpty {
-            if let owner = slot.pointee.owner { releaseInitialInputs(owner) }
-            slot.pointee = .init()
-            return 0
-        }
+    mutating func assign(_ input: UnsafeBufferPointer<UInt8>) -> Int32 {
+        if input.isEmpty { rows.removeAll(); return 0 }
         let colon = input.firstIndex(of: 58) ?? input.count
         let tag = input[ConfigurationFields(bytes: input).trim(0..<colon)]
         let path = tag.elementsEqual("path".utf8)
         let literal = input[(path || tag.elementsEqual("raw".utf8) ? min(input.count, colon + 1) : 0)...]
-        let spelling = Data(Array(literal) + [0]) as NSData
+        let spelling = Array(literal)
         var decoded = spelling
         if literal.contains(92) {
-            let bytes: [UInt8]
             do {
-                bytes = try ConfigurationFields(bytes: .init(rebasing: literal)).literalBytes()
+                decoded = try ConfigurationFields(bytes: .init(rebasing: literal)).literalBytes()
             } catch ConfigurationFields.Failure.invalid {
                 return 12
             } catch { return 11 }
-            decoded = Data(bytes + [0]) as NSData
         }
-        let store: ConfigurationInitialInputs
-        if let owner = slot.pointee.owner { store = borrow(owner) } else {
-            store = .init()
-            slot.pointee.owner = Unmanaged.passRetained(store).toOpaque()
-        }
-        store.rows.append(.init(path: path, spelling: spelling, decoded: decoded))
-        slot.pointee.count = store.rows.count
+        rows.append(.init(spelling: spelling, input: .init(path: path, bytes: decoded)))
         return 0
     }
 }
 
-nonisolated func releaseInitialInputs(_ owner: UnsafeMutableRawPointer) {
-    Unmanaged<ConfigurationInitialInputs>.fromOpaque(owner).release()
-}
-
-nonisolated func getInitialInput(_ owner: UnsafeMutableRawPointer, _ index: Int, _ out: UnsafeMutablePointer<ConfigInput>) {
-    let row = ConfigurationInitialInputs.borrow(owner).rows[index]
-    let bytes = ConfigurationInitialInputs.Row.bytes(row.decoded), spelling = row.spelledBytes
-    out.pointee = .init(bytes: bytes.baseAddress, count: bytes.count, path: row.path,
-                        spelling: UnsafeRawPointer(spelling.baseAddress!).assumingMemoryBound(to: CChar.self), spelling_len: spelling.count)
-}
-
-nonisolated extension ConfigBoundaries {
-    var values: UnsafeBufferPointer<UInt32> {
-        if let points { return .init(start: points, count: count) }
-        return .init(start: defaults, count: default_count)
-    }
+nonisolated struct ConfigBoundaries: Equatable {
+    private static let defaults = "\0 \t'\"│`|:;,()[]{}<>$，。；：！？、（）【】「」『』《》〈〉“”‘’　".unicodeScalars.map(\.value)
+    private(set) var values = defaults
 
     mutating func assign(_ input: UnsafeBufferPointer<UInt8>) -> Int32 {
-        if input.isEmpty { free(points); points = nil; count = 0; return 0 }
+        if input.isEmpty { values = Self.defaults; return 0 }
         var reader = ConfigurationFields(bytes: input)
         var result: [UInt32] = [0]
         do {
@@ -81,11 +49,7 @@ nonisolated extension ConfigBoundaries {
                 result.append(try reader.escape(limit: input.count).0)
             }
         } catch { return 3 }
-        guard let storage = malloc(result.count * MemoryLayout<UInt32>.stride)?.assumingMemoryBound(to: UInt32.self) else { return 7 }
-        result.withUnsafeBufferPointer { storage.initialize(from: $0.baseAddress!, count: $0.count) }
-        free(points)
-        points = storage
-        count = result.count
+        values = result
         return 0
     }
 

@@ -19,7 +19,7 @@ extension TerminalRuntime {
         }
 
         /// Borrowed only by the internal bridge while this Config remains alive.
-        var config: UnsafeMutableRawPointer? { state.handle?.value }
+        var config: OptionGeneration? { state.handle?.value }
         var snapshot: ConfigSnapshot { state.snapshot }
         var window: WindowConfig { snapshot.window }
         var loaded: Bool { snapshot.loaded }
@@ -49,17 +49,16 @@ extension TerminalRuntime {
 
         /// Synchronous core callbacks can replace this Config or its generation.
         /// Keep the exact borrowed allocation alive through success or failure.
-        func withCValue<Result>(_ body: (UnsafeMutableRawPointer) throws -> Result) rethrows -> Result? {
+        func withOptionBuffer<Result>(_ body: (OptionGeneration) throws -> Result) rethrows -> Result? {
             guard let handle = state.handle else { return nil }
             return try withExtendedLifetime(handle) { try body(handle.value) }
         }
 
         /// Keep command operands and directory bytes alive across reentrant session creation.
-        func withSessionSource<Result>(_ body: (UnsafeMutableRawPointer, SessionDefaults, UnsafePointer<CChar>?, FontGridPlan) throws -> Result) rethrows -> Result? {
+        func withSessionSource<Result>(_ body: (PaneStyleUpdate, SessionDefaults, UnsafePointer<CChar>?, FontGridPlan) throws -> Result) rethrows -> Result? {
             guard let handle = state.handle else { return nil }
-            guard let raw = handle.storage.allocation.font_plan else { return nil }
-            let plan = Unmanaged<FontGridPlan>.fromOpaque(raw).takeUnretainedValue()
-            return try withExtendedLifetime(handle) { try body(handle.value, handle.storage.allocation.session, handle.storage.display.title, plan) }
+            guard let plan = handle.storage.allocation.fontPlan, let style = handle.paneStyle else { return nil }
+            return try withExtendedLifetime(handle) { try body(style, handle.storage.allocation.session, handle.storage.display.title, plan) }
         }
 
         // MARK: - Keybindings

@@ -172,14 +172,10 @@ import Darwin
         // empty repeatable value that can overwrite inherited settings.
         let values = Self.values(config)
         let darkValues = Self.values(darkConfig)
-        var errors = fieldDiagnostics(input)
-        let explainedKeys = Set(errors.compactMap(\.key))
         let parserError = SettingsDiagnostic(kind: .core, message: "Unable to create the settings parser.")
-        let coreErrors = (config?.settingsDiagnostics ?? [parserError]) + (darkConfig?.settingsDiagnostics ?? [parserError])
-        errors += coreErrors.filter { !explainedKeys.contains($0.key ?? "") }
-        var seen = Set<SettingsDiagnostic>()
-        return Evaluation(config: config, darkConfig: darkConfig, values: values, darkValues: darkValues,
-                          diagnostics: errors.filter { seen.insert($0).inserted })
+        let errors = evaluator.diagnostics(input, light: config?.settingsDiagnostics ?? [parserError],
+                                          dark: darkConfig?.settingsDiagnostics ?? [parserError])
+        return Evaluation(config: config, darkConfig: darkConfig, values: values, darkValues: darkValues, diagnostics: errors)
     }
 
     @discardableResult
@@ -194,19 +190,9 @@ import Darwin
     }
 
     func saveEvaluated(_ input: Input, revision: UUID) throws -> Saved {
-        let saved = try prepareSave(input, replacing: read(), revision: revision)
+        let saved = try evaluator.prepareSave(input, replacing: read(), revision: revision)
         try disk.withLock { try disk.commit(saved.record, replacing: revision) }
         return saved
-    }
-
-    private func prepareSave(_ input: Input, replacing old: Record, revision: UUID) throws -> Saved {
-        let evaluation = evaluate(input)
-        guard evaluation.diagnostics.isEmpty else { throw Failure.invalid(evaluation.diagnostics) }
-        guard old.revision == revision else { throw Failure.changed }
-        let previous = validate(old.current).isEmpty ? old.current : old.previous
-        return Saved(record: Record(current: input, previous: previous),
-                     evaluation: .init(values: evaluation.values, darkValues: evaluation.darkValues, diagnostics: evaluation.diagnostics),
-                     replacingRevision: revision)
     }
 
     @discardableResult
@@ -303,9 +289,11 @@ import Darwin
             } catch is ConfigurationFile.RecordError {
                 throw Failure.unreadable
             }
-            let record = try JSONDecoder().decode(Record.self, from: data)
-            guard record.schema == 1 else { throw Failure.unsupported }
-            return record
+            do {
+                return try Record.decode(data)
+            } catch SettingsDecodeError.version {
+                throw Failure.unsupported
+            } catch { throw Failure.unreadable }
         }
 
         /// Recheck under the lock: validation may race another instance's save.

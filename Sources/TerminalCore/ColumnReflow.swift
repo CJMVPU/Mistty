@@ -36,7 +36,7 @@ nonisolated extension PageGridResize {
         _ = PageChain.reset(chain, to: first)
         state.pointee.cols = width
         let storage = history.storage
-        let residency = HistoryCompression(pools: storage.pools, allocator: allocator.assumingMemoryBound(to: HistoryBlockAllocator.self).pointee,
+        let residency = HistoryCompression(pools: storage.pools,
                                            layout: storage.layout, simulate_reclaim: !storage.advise, allow_discard: allow_discard)
         let journal = ColumnReflowJournal.open(source, bytes: originalBytes, context: residency)
         var current = source.first
@@ -98,7 +98,7 @@ nonisolated extension PageGridResize {
 
 nonisolated struct ReflowCoordinate {
     let slot: PinSlot
-    let node: UnsafeMutableRawPointer?
+    let node: PageChain.Page?
     let y: UInt16
     let x: UInt16
     let garbage: Bool

@@ -1,3 +1,5 @@
+import Foundation
+
 /// The persisted layer/input layout is shared by the editor and the byte-exact configuration reader.
 nonisolated struct SettingsLayer<Text: Hashable & Sendable>: Equatable, Sendable {
     var text: Text
@@ -14,6 +16,12 @@ nonisolated struct SettingsRecord<Input: Sendable, Revision: Sendable>: Sendable
     var revision: Revision
     var current: Input
     var previous: Input?
+}
+
+// Older records can contain this key in either generation or in a captured
+// text layer. Ignore it without rejecting the rest of the saved settings.
+nonisolated enum RetiredSetting {
+    static let cursorMode = "cursor-effect-mode"
 }
 
 nonisolated enum SettingsGeneration: Int32, Sendable {
@@ -41,24 +49,13 @@ nonisolated final class SettingsPayload: Sendable {
     }
 }
 
-nonisolated final class SettingsArchive {
-    let record: SettingsRecord<SettingsPayload, Void>
-    init(_ current: SettingsInput<[UInt8]>, previous: SettingsInput<[UInt8]>? = nil) {
-        record = .init(revision: (), current: SettingsPayload(current), previous: previous.map(SettingsPayload.init))
-    }
-}
-
 nonisolated struct SettingsDocumentReader {
     typealias Bytes = [UInt8]
+    typealias Record = SettingsRecord<SettingsInput<Bytes>, UUID>
     let json: SettingsJSON
-    let record: Bool
 
-    func decode() throws(SettingsDecodeError) -> SettingsArchive {
-        if !record {
-            let value = try input()
-            try json.consume(.end)
-            return SettingsArchive(value)
-        }
+    func decode() throws(SettingsDecodeError) -> Record {
+        var revision: UUID?
         var schema: Int?
         var current: SettingsInput<Bytes>?
         var previous: SettingsInput<Bytes>?
@@ -69,6 +66,11 @@ nonisolated struct SettingsDocumentReader {
             case "schema":
                 guard schema == nil else { throw .duplicateField }
                 schema = Int(try json.integer())
+            case "revision":
+                guard revision == nil else { throw .duplicateField }
+                try json.consume(.string)
+                guard let text = String(validating: json.value, as: UTF8.self), let id = UUID(uuidString: text) else { throw .syntax }
+                revision = id
             case "current":
                 guard current == nil else { throw .duplicateField }
                 current = try input()
@@ -76,14 +78,14 @@ nonisolated struct SettingsDocumentReader {
                 guard !sawPrevious else { throw .duplicateField }
                 sawPrevious = true
                 if try json.peek() == .null { try json.consume(.null) } else { previous = try input() }
-            default: try ignore()
+            default: try json.skip()
             }
         }
         try json.consume(.objectEnd)
         try json.consume(.end)
-        guard let current, let schema else { throw .missingField }
+        guard let current, let schema, let revision else { throw .missingField }
         guard schema == 1 else { throw .version }
-        return SettingsArchive(current, previous: previous)
+        return Record(revision: revision, current: current, previous: previous)
     }
 
     private func input() throws(SettingsDecodeError) -> SettingsInput<Bytes> {
@@ -110,12 +112,14 @@ nonisolated struct SettingsDocumentReader {
                     result[key] = try json.bytes()
                 }
                 try json.consume(.objectEnd)
+                result.removeValue(forKey: Array(RetiredSetting.cursorMode.utf8))
                 values = result
-            default: try ignore()
+            default: try json.skip()
             }
         }
         try json.consume(.objectEnd)
-        return .init(layers: layers ?? [], values: values ?? [:])
+        guard let layers, let values else { throw .missingField }
+        return .init(layers: layers, values: values)
     }
 
     private func layer() throws(SettingsDecodeError) -> SettingsLayer<Bytes> {
@@ -130,17 +134,12 @@ nonisolated struct SettingsDocumentReader {
             case "source":
                 guard path == nil else { throw .duplicateField }
                 path = try json.bytes()
-            default: try ignore()
+            default: try json.skip()
             }
         }
         try json.consume(.objectEnd)
         guard let text, let path else { throw .missingField }
         return .init(text: text, path: path)
-    }
-
-    private func ignore() throws(SettingsDecodeError) {
-        guard record else { throw .unknownField }
-        try json.skip()
     }
 
     private func field() throws(SettingsDecodeError) -> String {

@@ -14,7 +14,7 @@ nonisolated extension OSCReceiver {
         if state.pointee.native_colors && (result.kind == .color || result.kind == .kittyColor) {
             let selector = state.pointee.selector
             let data = UnsafeBufferPointer(start: buffer, count: state.pointee.count)
-            let valid = OSCColors.decode(selector, bytes: data, batch: &state.pointee.colors, raw: nil, warnings: warnings)
+            let valid = OSCColors.decode(selector, bytes: data, batch: &state.pointee.colors, warnings: warnings)
             if !valid && result.kind == .kittyColor {
                 state.pointee.selector = OSCReceiver.invalid
                 result = .init(.invalid)

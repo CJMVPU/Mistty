@@ -59,8 +59,8 @@ nonisolated extension ReflowRow {
         // Include pins placed on the destination by earlier source rows.
         for slot in source.pointee.pins {
             let pin = slot!
-            guard pin.pointee.node == UnsafeMutableRawPointer(oldNode), pin.pointee.y == y else { continue }
-            pin.pointee.node = UnsafeMutableRawPointer(writer.pointee.node)
+            guard pin.pointee.node == oldNode, pin.pointee.y == y else { continue }
+            pin.pointee.node = writer.pointee.node
             pin.pointee.y = 0
         }
         previous.retire(from: y, end: y + 1)

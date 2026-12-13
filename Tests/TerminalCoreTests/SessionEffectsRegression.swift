@@ -22,7 +22,7 @@ final class SessionCapture {
         case AppEventKind.bell: bells += 1
         case AppEventKind.progress: progress.append(event.detail.progress.progress)
         case AppEventKind.notice:
-            let notice = Unmanaged<SessionNotice>.fromOpaque(event.detail.notice).takeUnretainedValue()
+            let notice = event.detail.notice!
             switch notice.content {
             case .readSelection(let destination): reads.append(destination)
             case .writeSelection(let destination, let bytes): writes.append((destination, bytes))
@@ -48,7 +48,7 @@ final class SessionCapture {
             replies.append(withUnsafeBytes(of: command.payload.small) { Data($0.prefix(Int(command.flags))) })
             effects.append(.bytes(replies.last!))
         case SessionIOOperation.writeAlloc:
-            replies.append(Data(bytes: command.payload.buffer.bytes!, count: command.payload.buffer.count))
+            replies.append(Data(bytes: command.payload.buffer.bytes, count: command.payload.buffer.count))
             effects.append(.bytes(replies.last!))
         default: break
         }

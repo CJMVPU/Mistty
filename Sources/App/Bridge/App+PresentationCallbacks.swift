@@ -8,7 +8,7 @@ extension TerminalRuntime.App {
         _ app: TerminalRuntime.App,
         target: ApplicationActionTarget,
         v: ActionSetTitle) {
-        guard target.tag == TargetTag.surface, let context = surfaceContext(from: target.surface_userdata), let bytes = v.title else { return }
+        guard target.tag == TargetTag.surface, let context = target.context, let bytes = v.title else { return }
         context.storeTitle(bytes, count: strlen(bytes))
         if let title = String(cString: bytes, encoding: .utf8) { context.view?.setTitle(title) }
     }
@@ -26,7 +26,7 @@ extension TerminalRuntime.App {
         case TargetTag.surface:
             guard let title = String(cString: v.title!, encoding: .utf8) else { return false }
             let titleOverride = title.isEmpty ? nil : title
-            guard let surfaceView = self.surfaceUserdata(from: target.surface_userdata) else { return false }
+            guard let surfaceView = target.context?.view else { return false }
             guard let controller = surfaceView.windowRegistry.owner(of: surfaceView) else { return false }
             controller.titleOverride = titleOverride
             return true
@@ -42,7 +42,7 @@ extension TerminalRuntime.App {
         target: ApplicationActionTarget) -> Bool {
         switch target.tag {
         case TargetTag.surface:
-            guard let surfaceView = self.surfaceUserdata(from: target.surface_userdata) else { return false }
+            guard let surfaceView = target.context?.view else { return false }
             let title = surfaceView.title
             if title.isEmpty { return false }
             let pasteboard = NSPasteboard.general
@@ -68,7 +68,7 @@ extension TerminalRuntime.App {
                 return false
 
             case TargetTag.surface:
-                guard let surfaceView = self.surfaceUserdata(from: target.surface_userdata) else { return false }
+                guard let surfaceView = target.context?.view else { return false }
                 surfaceView.promptTitle()
                 return true
 
@@ -88,7 +88,7 @@ extension TerminalRuntime.App {
                 return true
 
             case TargetTag.surface:
-                guard let surfaceView = self.surfaceUserdata(from: target.surface_userdata) else { return false }
+                guard let surfaceView = target.context?.view else { return false }
                 guard let controller = surfaceView.windowRegistry.owner(of: surfaceView) else { return false }
                 controller.promptTabTitle()
                 return true
@@ -177,7 +177,7 @@ extension TerminalRuntime.App {
                 return
 
             case TargetTag.surface:
-                guard let surfaceView = self.surfaceUserdata(from: target.surface_userdata) else { return }
+                guard let surfaceView = target.context?.view else { return }
                 surfaceView.acceptColorChange(TerminalRuntime.Action.ColorChange(c: change))
 
             default:

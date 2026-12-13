@@ -120,7 +120,7 @@ nonisolated extension ScreenViewport {
 nonisolated extension UnsafeMutablePointer where Pointee == ScreenGridStorage {
     func navigate(_ action: ScreenViewport.Action, amount: UInt, target: PagePosition?, reader: UnsafePointer<ScreenPageReader>) {
         guard pointee.limits.bytes.explicit_limit != 0 else { pointee.viewport = ScreenViewport.Mode.active.rawValue; return }
-        let anchor = UnsafeMutableRawPointer(pointee.viewport_pin!).assumingMemoryBound(to: PagePosition.self)
+        let anchor = pointee.viewport_pin!.pointer(to: \.coordinates)!
         var viewport = ScreenViewport(chain: pointee.pages, anchor: anchor, reader: reader, dimensions: reader.pointee.dimensions,
                                       total: pointee.total_rows, height: Int(pointee.rows), offset: pointee.viewport_pin_row_offset.value,
                                       mode: pointee.viewport, cached: pointee.viewport_pin_row_offset.valid)

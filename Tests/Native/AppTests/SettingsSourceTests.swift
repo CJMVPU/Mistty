@@ -13,9 +13,9 @@ import Testing
         let expected = ##"{"current":{"layers":[{"source":"\/tmp\/import","text":"# keep\n"}],"values":{"title":"A"}},"revision":"01234567-89AB-CDEF-0123-456789ABCDEF","schema":1}"##
         #expect(try encoder.encode(record) == Data(expected.utf8))
         let duplicate = expected.replacingOccurrences(of: #""title":"A""#, with: #""title":"first","title":"last""#)
-        #expect(try JSONDecoder().decode(SettingsStore.Record.self, from: Data(duplicate.utf8)).current.values["title"] == "first")
+        #expect(throws: SettingsDecodeError.duplicateField) { try SettingsStore.Record.decode(Data(duplicate.utf8)) }
         let incomplete = #"{"schema":1,"revision":"01234567-89AB-CDEF-0123-456789ABCDEF","current":{}}"#
-        #expect(throws: (any Error).self) { try JSONDecoder().decode(SettingsStore.Record.self, from: Data(incomplete.utf8)) }
+        #expect(throws: (any Error).self) { try SettingsStore.Record.decode(Data(incomplete.utf8)) }
     }
 
     private func withSource(_ body: (URL) throws -> Void) throws {

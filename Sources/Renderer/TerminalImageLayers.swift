@@ -1,10 +1,11 @@
 import Darwin
+import Metal
 
 /// Placement offsets index the full instance buffer, including placements whose texture is still pending.
-/// Texture pointers are borrowed from the renderer's image cache until its next upload.
+/// Keep a strong reference until the layer list is rebuilt.
 nonisolated final class TerminalImageLayers {
     struct Record {
-        let texture: UnsafeMutableRawPointer
+        let texture: any MTLTexture
         let index: Int
     }
 
@@ -24,10 +25,11 @@ nonisolated final class TerminalImageLayers {
     var records: UnsafeBufferPointer<Record> { .init(start: storage, count: count) }
 
     func update(placements: UnsafeBufferPointer<FrameImagePlacement>, revision: UInt64, textures: UInt64,
-                belowBackground: Int, belowText: Int, texture: (UInt32) -> UnsafeMutableRawPointer?) -> Bool {
+                belowBackground: Int, belowText: Int, texture: (UInt32) -> (any MTLTexture)?) -> Bool {
         if placementRevision == revision && textureRevision == textures { return true }
         placementRevision = nil
         textureRevision = nil
+        storage?.deinitialize(count: count)
         count = 0
         self.belowBackground = 0
         self.belowText = 0
@@ -37,12 +39,12 @@ nonisolated final class TerminalImageLayers {
                 let next = max(8, capacity + capacity / 2)
                 let (bytes, overflow) = next.multipliedReportingOverflow(by: MemoryLayout<Record>.stride)
                 guard !overflow, let replacement = allocate(bytes)?.bindMemory(to: Record.self, capacity: next) else { return false }
-                if let storage { replacement.initialize(from: storage, count: count) }
+                if let storage { replacement.moveInitialize(from: storage, count: count) }
                 free(storage)
                 storage = replacement
                 capacity = next
             }
-            storage![count] = Record(texture: handle, index: index)
+            (storage! + count).initialize(to: Record(texture: handle, index: index))
             count += 1
             if index < belowBackground { self.belowBackground += 1 }
             if index < belowText { self.belowText += 1 }
@@ -52,5 +54,8 @@ nonisolated final class TerminalImageLayers {
         return true
     }
 
-    deinit { free(storage) }
+    deinit {
+        storage?.deinitialize(count: count)
+        free(storage)
+    }
 }

@@ -67,7 +67,6 @@ nonisolated struct ExportPositionMap {
 }
 
 nonisolated struct ExportSink {
-    var context: UnsafeMutableRawPointer?
     var ranges: UnsafePointer<UInt32>?
     var rangeCount = 0
     var palette: UnsafePointer<UInt32>?
@@ -76,15 +75,15 @@ nonisolated struct ExportSink {
     var format: UInt8 = 0
     var map: UnsafeMutablePointer<ExportPositionMap>?
     var replacement: PageReplacement!
-    var write: ((UnsafeMutableRawPointer?, UnsafePointer<UInt8>?, UnsafePointer<UInt64>?, Int) -> Bool)!
+    var write: ((UnsafePointer<UInt8>?, UnsafePointer<UInt64>?, Int) -> Bool)!
 
     // Reserve before writing. A failed sink must leave the failed batch's
     // positions unpublished, while earlier successful batches remain readable.
     func writeBatch(_ bytes: UnsafePointer<UInt8>, positions: UnsafePointer<UInt64>?, count n: Int) -> Bool {
-        guard let map else { return write(context, bytes, positions, n) }
+        guard let map else { return write(bytes, positions, n) }
         let used = map.pointee.count
         guard ExportPositionMap.reserve(&map.pointee.points, capacity: &map.pointee.pointCapacity, used: used, adding: n),
-              write(context, bytes, positions, n) else { return false }
+              write(bytes, positions, n) else { return false }
         (map.pointee.points! + used).initialize(from: positions!, count: n)
         map.pointee.count += n
         return true

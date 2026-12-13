@@ -4,6 +4,10 @@ import Testing
 @testable import Mistty
 
 @MainActor struct SettingsTests {
+    private func descendants(_ view: NSView) -> [NSView] {
+        [view] + view.subviews.flatMap { descendants($0) }
+    }
+
     private func withStore(_ text: String = "", _ body: (SettingsStore, URL) throws -> Void) throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
@@ -135,7 +139,6 @@ import Testing
             _ = store.load(cli: false)
             let controller = SettingsController(store: store)
             let root = try #require(controller.window?.contentView)
-            func descendants(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(descendants) }
             let search = try #require(descendants(root).first { $0.accessibilityIdentifier() == "settings.search" } as? NSTextField)
             search.stringValue = "font-size"
             controller.controlTextDidChange(Notification(name: NSText.didChangeNotification, object: search))
@@ -152,7 +155,6 @@ import Testing
             _ = store.load(cli: false)
             let controller = SettingsController(store: store)
             let root = try #require(controller.window?.contentView)
-            func descendants(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(descendants) }
             try await NativeTestWait.until("settings loaded", timeout: .seconds(3), polling: .milliseconds(5),
                                            diagnostics: { controller.model.status }, { controller.model.record != nil && !controller.model.isBusy })
             let search = try #require(descendants(root).first { $0.accessibilityIdentifier() == "settings.search" } as? NSTextField)
@@ -223,8 +225,31 @@ import Testing
             #expect(config.formattedEntry("window-width") == "window-width = 157\n")
             #expect(config.formattedEntry("window-height") == "window-height = 43\n")
             #expect(config.formattedEntry("macos-titlebar-style") == "macos-titlebar-style = hidden\n")
+            #expect(config.formattedEntry("cursor-effect") == "cursor-effect = true\n")
+            #expect(SettingsField.byKey["cursor-effect-mode"] == nil)
             #expect(SettingsField.catalog.count > 150)
             #expect(!SettingsField.catalog.contains { $0.key == "config-file" })
+        }
+    }
+
+    @Test func retiredCursorModeDoesNotTriggerSettingsRecovery() throws {
+        try withStore("cursor-effect-mode = instant\ntitle = Keep") { store, _ in
+            _ = try #require(store.load(cli: false))
+            let seed = try store.read()
+            var input = seed.current
+            input.values = ["cursor-effect-mode": "instant", "cursor-effect": "false"]
+            let previous = SettingsStore.Input(values: ["cursor-effect-mode": "responsive", "font-size": "19"])
+            let data = try JSONEncoder().encode(SettingsStore.Record(current: input, previous: previous))
+            try data.write(to: store.url)
+            let config = try #require(store.load(cli: false))
+            #expect(store.startupErrors.isEmpty)
+            #expect(config.formattedEntry("title") == "title = Keep\n")
+            #expect(config.formattedEntry("cursor-effect") == "cursor-effect = false\n")
+            let record = try store.read()
+            #expect(record.current.values == ["cursor-effect": "false"])
+            #expect(record.previous?.values == ["font-size": "19"])
+            #expect(try Data(contentsOf: store.url) == data)
+            _ = try store.save(record.current, revision: record.revision)
         }
     }
 
@@ -405,7 +430,6 @@ import Testing
             #expect(window.appearance?.name == .darkAqua)
             #expect(window.styleMask.contains(.resizable))
             #expect(!window.isRestorable)
-            func descendants(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(descendants) }
             let search = try #require(window.contentView.flatMap { descendants($0).first { $0.accessibilityIdentifier() == "settings.search" } } as? NSTextField)
             #expect(search.focusRingType == .none)
             window.contentView?.layoutSubtreeIfNeeded()
@@ -548,7 +572,6 @@ import Testing
                 let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 575, height: 180), styleMask: [.titled], backing: .buffered, defer: false)
                 window.contentView = row
                 row.layoutSubtreeIfNeeded()
-                func descendants(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(descendants) }
                 for control in descendants(row).compactMap({ $0 as? NSControl }) where !control.isHiddenOrHasHiddenAncestor {
                     let rect = control.convert(control.alignmentRect(forFrame: control.bounds), to: row)
                     #expect(rect.minX >= -1 && rect.maxX <= row.bounds.width + 1, "\(key): \(rect)")
@@ -583,7 +606,6 @@ import Testing
         var published = ""
         let picker = SettingsFontPicker(field: field, value: "", usesPreset: false,
                                         changed: { published = $0 }, presetSelected: { _ in })
-        func descendants(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(descendants) }
         let primary = try #require(descendants(picker).compactMap { $0 as? NSComboBox }.first)
         let add = try #require(descendants(picker).compactMap { $0 as? NSButton }.first { $0.title == "Add Fallback" })
         #expect(!add.isEnabled)
@@ -754,7 +776,6 @@ import Testing
             let controller = SettingsController(store: store)
             defer { controller.window?.close() }
             let root = try #require(controller.window?.contentView)
-            func descendants(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(descendants) }
             try await NativeTestWait.until("settings loaded", timeout: .seconds(3), polling: .milliseconds(5),
                                            diagnostics: { controller.model.status }, { controller.model.record != nil && !controller.model.isBusy })
             let model = controller.model
@@ -810,7 +831,6 @@ import Testing
             #expect(model.status == "Unable to read settings. Retry or restore defaults.")
             #expect(model.diagnostics.contains { $0.kind == .storage })
             let root = try #require(controller.window?.contentView)
-            func descendants(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(descendants) }
             let errors = try #require(descendants(root).first { $0.accessibilityIdentifier() == "settings.errors" } as? NSTextField)
             #expect(!errors.isHidden && !errors.stringValue.isEmpty)
             // Retry recovers from the read error without retaining a stale revision.
@@ -828,7 +848,6 @@ import Testing
         let controller = SettingsController(store: store)
         let window = try #require(controller.window)
         let content = try #require(window.contentView)
-        func descendants(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(descendants) }
         try await NativeTestWait.until("settings loaded", timeout: .seconds(3), polling: .milliseconds(5),
                                        diagnostics: { controller.model.status }, { controller.model.record != nil && !controller.model.isBusy })
         window.setContentSize(NSSize(width: 840, height: 600))

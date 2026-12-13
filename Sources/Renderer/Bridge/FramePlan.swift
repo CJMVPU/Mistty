@@ -12,8 +12,8 @@ extension TerminalRuntime {
     /// The synchronous call borrows prepared resources for all passes in a frame.
     nonisolated static func encodeTerminalFrame(in frame: TerminalFrameSlot, pipelines: TerminalPipelines, packet: MisttyGPUFramePlan,
                                                 snapshot: Bool, plane: TerminalImagePlane, wallpaper: TerminalWallpaper.Frame) -> Bool {
-        guard let target: any MTLTexture = gpuObject(packet.target),
-              let uniforms = packet.uniforms,
+        let target = packet.target
+        guard let uniforms = packet.uniforms,
               let status = packet.scene_status else { return false }
         let grayscale = frame.grayscale.texture, color = frame.color.texture
         let scenes = pipelines.scenes
@@ -57,7 +57,7 @@ extension TerminalRuntime {
         packet.stats?.pointee.copied = copied
         let plan = TerminalFramePlan(
             pipelines: pipelines, target: target, scene: scene.current, previous: scene.previous, freeze: scene.freeze,
-            readback: gpuObject(packet.readback), wallpaper: wallpaper.texture,
+            readback: packet.readback, wallpaper: wallpaper.texture,
             uniforms: buffers.uniforms.buffer, contentUniforms: buffers.content.buffer, historyUniforms: buffers.history.buffer,
             glyphs: frame.cells.glyphs, backgrounds: frame.cells.backgrounds, wallpaperInstances: buffers.wallpaper.buffer, imageInstances: buffers.images.buffer,
             grayscale: grayscale, color: color, viewport: viewport, clip: clip,
@@ -65,7 +65,7 @@ extension TerminalRuntime {
             glyphCount: frame.cells.glyphCount, sceneDirty: scene.repaint, clearTarget: packet.clear_target, drawBaseColor: wallpaper.texture == nil
         )
         let images = layers.records.lazy.map { record -> TerminalFramePlan.Image? in
-            guard let texture: any MTLTexture = gpuObject(record.texture) else { return nil }
+            let texture = record.texture
             return .init(texture: texture, byteOffset: UInt64(record.index * MemoryLayout<TerminalFrameParameters.ImageInstance>.stride))
         }
         frame.begin()

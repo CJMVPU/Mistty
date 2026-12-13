@@ -62,15 +62,13 @@ import Testing
             let previous = SettingsStore.Input(values: ["title": "Previous", "theme": previousIsDamaged ? themes.brokenDark : themes.valid])
             let data = try JSONEncoder().encode(SettingsStore.Record(current: current, previous: previous))
             var value = try ConfigurationStorage.openGeneration(dark: false)
-            defer { ConfigurationStorage.disposeGeneration(value) }
-            try data.withUnsafeBytes { raw in
+                try data.withUnsafeBytes { raw in
                 try Array(root.appendingPathComponent("settings.json").path.utf8).withUnsafeBufferPointer { path in
                     try ConfigurationStorage.applyRecord(raw.bindMemory(to: UInt8.self), path: path, to: &value)
                 }
             }
-            let buffers = ConfigurationSessionBuffers()
-            defer { withExtendedLifetime(buffers) {} }
-            let projection = try ConfigurationStorage.project(value, buffers: buffers)
+            defer { withExtendedLifetime(value) {} }
+            let projection = ConfigurationStorage.project(value)
             let values = SettingsValues(value, projection.metadata)
             #expect(values.formatted("title") == (previousIsDamaged ? "title = \n" : "title = Previous\n"))
             #expect(projection.session.layout.points != 75)

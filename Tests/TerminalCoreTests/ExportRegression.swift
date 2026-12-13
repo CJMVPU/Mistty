@@ -99,7 +99,6 @@ enum ExportRegression {
         }
         if fixture.cold == true {
             var compression = HistoryCompression(pools: storage.pools,
-                allocator: screen.page_allocator.assumingMemoryBound(to: HistoryBlockAllocator.self).pointee,
                 layout: storage.layout, simulate_reclaim: !storage.advise, allow_discard: nil)
             let first = history.grid.pointee.pages.first!
             for node in [first, first.pointee.next!] {
@@ -128,18 +127,16 @@ enum ExportRegression {
 
         func run(_ grid: TerminalGrid) throws {
             var sink = ExportSink()
-            sink.context = Unmanaged.passUnretained(self).toOpaque()
             sink.format = fixture.format == .plain ? 0 : fixture.format == .vt ? 1 : 2
             if fixture.colors == true { sink.background = 0x563412; sink.foreground = 0xefcdab }
             if fixture.palette == true { sink.palette = UnsafePointer(grid.colors) }
-            sink.replacement = { raw, index, scalar, size in
-                let replacement = Unmanaged<Capture>.fromOpaque(raw!).takeUnretainedValue().replacements[index]
+            sink.replacement = { index, scalar, size in
+                let replacement = self.replacements[index]
                 if replacement.scalar >= 0 { scalar!.pointee = UInt32(replacement.scalar); return nil }
                 size!.pointee = replacement.text.length
                 return replacement.text.bytes.assumingMemoryBound(to: UInt8.self)
             }
-            sink.write = { raw, bytes, coords, count in
-                let target = Unmanaged<Capture>.fromOpaque(raw!).takeUnretainedValue()
+            sink.write = { [target = self] bytes, coords, count in
                 let available = (target.fixture.limit ?? Int.max) - target.output.count
                 target.output.append(bytes!, count: min(count, available))
                 if count > available { return false }

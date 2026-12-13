@@ -100,13 +100,6 @@ nonisolated public struct ShapedCell {
     var glyph_index: UInt32 = 0
 }
 
-nonisolated public struct ShapingRun {
-    var hash: UInt64 = 0
-    var attributes: UnsafeRawPointer! = nil
-    var units: UnsafePointer<ShapingUnit>! = nil
-    var count: Int = 0
-}
-
 nonisolated public struct ShapingResult {
     var cells: UnsafePointer<ShapedCell>! = nil
     var count: Int = 0
@@ -121,26 +114,4 @@ nonisolated public struct SpritePathElement {
     var b: Double = 0
     var c: Double = 0
     var d: Double = 0
-}
-
-nonisolated public struct FontGridRef {
-    var key: UnsafeMutableRawPointer! = nil
-    var grid: UnsafeMutableRawPointer! = nil
-    var cell: SessionCellSize = .init()
-}
-
-nonisolated public struct RenderFontGrid {
-    var resource_id: UInt64 = 0
-    var release_service: UnsafeMutableRawPointer! = nil
-    var codepoints: UnsafeMutablePointer<FontMatchTable>! = nil
-    var glyphs: UnsafeMutableRawPointer! = nil
-    var atlas_grayscale: UnsafeMutableRawPointer! = nil
-    var atlas_color: UnsafeMutableRawPointer! = nil
-    var faces: UnsafeMutableRawPointer! = nil
-    var lock: UnsafeMutableRawPointer! = nil
-    var metrics: FontCellMetrics = .init()
-}
-
-nonisolated public struct FontRegistry {
-    var owner: UnsafeMutableRawPointer! = nil
 }

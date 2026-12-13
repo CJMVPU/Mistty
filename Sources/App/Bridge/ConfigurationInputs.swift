@@ -3,18 +3,11 @@ import OSLog
 nonisolated extension ConfigurationStorage {
     typealias InputBytes = UnsafeBufferPointer<UInt8>
 
-    static func journals(_ config: UnsafeMutableRawPointer) -> OptionJournals {
-        let layout = NativeOptions.shared.layout
-        return .init(sources: (config + layout.sources).assumingMemoryBound(to: UnsafeMutableRawPointer?.self),
-                     replay: (config + layout.replay).assumingMemoryBound(to: UnsafeMutableRawPointer?.self),
-                     palette: (config + layout.palette).assumingMemoryBound(to: UInt8.self), palette_len: layout.palette_len)
+    static func diagnostics(_ config: OptionGeneration) -> UnsafeMutablePointer<ConfigDiagnostics> {
+        (config.bytes + NativeOptions.shared.layout.diagnostics).assumingMemoryBound(to: ConfigDiagnostics.self)
     }
 
-    static func diagnostics(_ config: UnsafeMutableRawPointer) -> UnsafeMutablePointer<ConfigDiagnostics> {
-        (config + NativeOptions.shared.layout.diagnostics).assumingMemoryBound(to: ConfigDiagnostics.self)
-    }
-
-    static func appendWarning(_ config: UnsafeMutableRawPointer, _ bytes: UnsafePointer<UInt8>?, _ count: Int) -> Bool {
+    static func appendWarning(_ config: OptionGeneration, _ bytes: UnsafePointer<UInt8>?, _ count: Int) -> Bool {
         var item = DiagnosticRecord()
         item.detail = bytes.map { UnsafeRawPointer($0).assumingMemoryBound(to: CChar.self) }
         item.detail_len = count
@@ -25,20 +18,12 @@ nonisolated extension ConfigurationStorage {
         .init(start: NativeOptions.shared.catalog.fields, count: NativeOptions.shared.catalog.count)
     }
 
-    static func assignOption(key: InputBytes, value: InputBytes?, line: Int, path: InputBytes?, into config: UnsafeMutableRawPointer,
+    static func assignOption(key: InputBytes, value: InputBytes?, line: Int, path: InputBytes?, into config: OptionGeneration,
                              palette: UnsafePointer<ConfigPaletteTarget>? = nil) throws {
-        var write = OptionWrite()
-        write.config = config
-        write.allocate_text = { context, length in
-            let config = context!.assumingMemoryBound(to: OptionWrite.self).pointee.config!
-            let handle = (config + NativeOptions.shared.layout.native_arena).load(as: UnsafeMutableRawPointer.self)
-            return allocateConfigurationBytes(handle, length, 1)?.assumingMemoryBound(to: UInt8.self)
-        }
-        let status = withUnsafeMutablePointer(to: &write) { context in
-            ConfigurationSchema.assign(key: key, value: value, fields: optionFields, palette: palette, config: config, context: context)
-        }
-        guard write.error_name != nil || status != 0 else { return }
-        let failure = write.error_name.map { String(cString: $0) } ?? {
+        if key.elementsEqual(RetiredSetting.cursorMode.utf8) { return }
+        let status = ConfigurationSchema.assign(key: key, value: value, fields: optionFields, palette: palette, config: config)
+        guard status != 0 else { return }
+        let failure: String = {
             switch status {
             case 1: "InvalidField"
             case 2: "ValueRequired"
@@ -82,7 +67,7 @@ nonisolated extension ConfigurationStorage {
         try recordDiagnostic(on: config, key: key, message: message, path: path, line: line)
     }
 
-    static func recordDiagnostic(on config: UnsafeMutableRawPointer, key: InputBytes, message: [UInt8], path: InputBytes?, line: Int) throws {
+    static func recordDiagnostic(on config: OptionGeneration, key: InputBytes, message: [UInt8], path: InputBytes?, line: Int) throws {
         var item = DiagnosticRecord()
         item.key = key.baseAddress.map { UnsafeRawPointer($0).assumingMemoryBound(to: CChar.self) }
         item.key_len = key.count
@@ -108,7 +93,7 @@ nonisolated extension ConfigurationStorage {
         if !stored { throw ParseFailure(name: "OutOfMemory") }
     }
 
-    static func expandPaths(in config: UnsafeMutableRawPointer, base: InputBytes?) throws {
+    static func expandPaths(in config: OptionGeneration, base: InputBytes?) throws {
         guard let base else {
             guard let cwd = getcwd(nil, 0) else { throw ParseFailure(name: ConfigurationFile.openError(errno)) }
             defer { free(cwd) }
@@ -116,27 +101,25 @@ nonisolated extension ConfigurationStorage {
         }
         let empty: StaticString = ""
         let directoryBytes = base.baseAddress ?? empty.utf8Start
-        let journal = journals(config).replay!
-        journal.pointee = appendConfigurationReplay(journal.pointee, ReplayKind.directory, base.baseAddress, base.count)
+        config.replay.append(.directory, payload: base)
         let fields = optionFields.filter { $0.input.kind == ConfigFieldKind.path || $0.input.kind == ConfigFieldKind.paths }
         for field in fields.sorted(by: { $0.order < $1.order }) {
-            let slot = config.advanced(by: field.input.offset).assumingMemoryBound(to: ConfigPaths.self)
-            let result = expandConfigurationPaths(slot, directoryBytes, base.count, diagnostics(config))
+            guard let paths = config.paths[field.order] else { continue }
+            let result = expandConfigurationPaths(paths, directoryBytes, base.count, diagnostics(config))
             if result != 0 { throw ParseFailure(name: result < 0 ? "OutOfMemory" : ConfigurationFile.openError(result)) }
         }
     }
 
-    static func loadText(_ bytes: InputBytes, path: InputBytes, into value: UnsafeMutableRawPointer) throws {
+    static func loadText(_ bytes: InputBytes, path: InputBytes, into value: OptionGeneration) throws {
         try parseText(bytes, fd: -1, path: path, into: value, palette: nil)
         let base = path.lastIndex(of: 47).map { InputBytes(rebasing: path.prefix(max(1, $0))) }
         try expandPaths(in: value, base: base)
     }
 
-    static func parseText(_ bytes: InputBytes, fd: Int32, path: InputBytes, into value: UnsafeMutableRawPointer,
+    static func parseText(_ bytes: InputBytes, fd: Int32, path: InputBytes, into value: OptionGeneration,
                           palette: UnsafePointer<ConfigPaletteTarget>?) throws {
-        let owners = journals(value)
         var failure: Error?
-        let result = parseConfigurationInput(bytes, fd: fd, path: path, sources: palette == nil ? owners.sources : nil, replay: owners.replay) { key, data, length, line in
+        let result = parseConfigurationInput(bytes, fd: fd, path: path, config: value, recordSource: palette == nil) { key, data, length, line in
             do {
                 try assignOption(key: key, value: data.map { .init(start: $0, count: length) }, line: line, path: path, into: value, palette: palette)
                 return true
@@ -153,30 +136,24 @@ nonisolated extension ConfigurationStorage {
     }
 
     /// Keep recovery and include diagnostics through theme and appearance replays.
-    static func warn(_ bytes: [UInt8], on value: UnsafeMutableRawPointer, replay: Bool) throws {
+    static func warn(_ bytes: [UInt8], on value: OptionGeneration, replay: Bool) throws {
         try bytes.withUnsafeBufferPointer {
             guard appendWarning(value, $0.baseAddress, $0.count) else { throw ParseFailure(name: "OutOfMemory") }
-            if replay {
-                let slot = journals(value).replay!
-                slot.pointee = appendConfigurationReplay(slot.pointee, ReplayKind.warning, $0.baseAddress, $0.count)
-            }
+            if replay { value.replay.append(.warning, payload: $0) }
         }
     }
 
-    static func loadIncludes(into value: UnsafeMutableRawPointer) throws {
+    static func loadIncludes(into value: OptionGeneration) throws {
         let descriptor = optionFields.first { $0.input.kind == ConfigFieldKind.paths }!
-        let includeSlot = value.advanced(by: descriptor.input.offset).assumingMemoryBound(to: ConfigPaths.self)
-        let journal = journals(value).replay!
-        let start = journal.pointee.map(countConfigurationReplay) ?? 0
-        defer { if let owner = journal.pointee { finishConfigurationIncludes(owner, start) } }
+        let start = value.replay.entries.count
+        defer { value.replay.finishIncludes(start: start) }
         var failure: Error?
         func consume(_ operation: () throws -> Void) -> Bool {
             do { try operation(); return true } catch { failure = error; return false }
         }
         do {
             try ConfigurationIncludes.load { index in
-                guard let address = includeSlot.pointee.owner else { return nil }
-                let includes = ConfigurationPathList.borrow(address)
+                guard let includes = value.paths[descriptor.order] else { return nil }
                 guard includes.entries.indices.contains(index) else { return nil }
                 let entry = includes.entries[index]
                 return .init(path: Array(entry.bytes), optional: entry.optional)
@@ -196,7 +173,7 @@ nonisolated extension ConfigurationStorage {
         }
     }
 
-    static func applyModel(_ payload: SettingsPayload, path: InputBytes, to config: UnsafeMutableRawPointer) throws {
+    static func applyModel(_ payload: SettingsPayload, path: InputBytes, to config: OptionGeneration) throws {
         var failure: Error?
         let overrides = SettingsOverrides(apply: { operation, key, value in
             do {
@@ -229,36 +206,34 @@ nonisolated extension ConfigurationStorage {
 
     /// Validate immutable inputs against both appearances. Apply the selected input to the
     /// real generation before CLI arguments so they can override it before finalization.
-    static func applyRecord(_ bytes: InputBytes, path: InputBytes, to value: inout UnsafeMutableRawPointer) throws {
-        let archive: SettingsArchive
+    static func applyRecord(_ bytes: InputBytes, path: InputBytes, to value: inout OptionGeneration) throws {
+        let record: SettingsDocumentReader.Record
         do {
-            archive = try SettingsDocumentReader(json: SettingsJSON(bytes), record: true).decode()
+            record = try SettingsDocumentReader(json: SettingsJSON(bytes)).decode()
         } catch {
             throw ParseFailure(name: error.name)
         }
         func applyIfValid(_ input: SettingsPayload) throws -> Bool {
-            func populate(_ destination: UnsafeMutableRawPointer) throws -> Bool {
+            func populate(_ destination: OptionGeneration) throws -> Bool {
                 do { try applyModel(input, path: path, to: destination); return true } catch let error as ParseFailure {
                     if error.name == "OutOfMemory" { throw error }
                     return false
                 }
             }
             // A rejected or partially written input must never mutate the caller's generation.
-            var candidate = try openGeneration(dark: false)
-            defer { disposeGeneration(candidate) }
+            let candidate = try openGeneration(dark: false)
             guard try populate(candidate) else { return false }
             for dark in [false, true] {
                 var temporary = try openGeneration(dark: dark)
-                defer { disposeGeneration(temporary) }
                 guard try populate(temporary) else { return false }
                 try finalizeGeneration(&temporary)
                 if diagnostics(temporary).pointee.count != 0 { return false }
             }
-            swap(&value, &candidate)
+            value = candidate
             return true
         }
-        if try applyIfValid(archive.record.current) { return }
-        if let previous = archive.record.previous, try applyIfValid(previous) {
+        if try applyIfValid(SettingsPayload(record.current)) { return }
+        if let previous = record.previous, try applyIfValid(SettingsPayload(previous)) {
             try warn(Array("Invalid settings; using the previous successful settings.".utf8), on: value, replay: true)
         } else {
             try warn(Array("Invalid settings; using built-in defaults. Open Settings to repair.".utf8), on: value, replay: true)

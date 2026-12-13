@@ -3,17 +3,17 @@ import Dispatch
 
 /// Requests own, copy or borrow bytes until completion or cancellation.
 nonisolated final class SessionWriter: @unchecked Sendable {
-    typealias Completion = @convention(c) (UnsafeMutableRawPointer, Int32) -> Void
+    typealias Completion = @Sendable (Int32) -> Void
 
     private typealias Inline = InlineArray<64, UInt8>
     static let inlineCapacity = MemoryLayout<Inline>.size
 
     private final class Request: @unchecked Sendable {
+        var owner: OwnedIOBuffer?
         private var borrowed: UnsafeRawBufferPointer
         private var allocation: UnsafeMutableRawPointer?
         private var inline = Inline(repeating: 0)
         private let inlineCount: Int
-        let token: UnsafeMutableRawPointer?
         let complete: Completion?
         let finished: (@Sendable () -> Void)?
         let input: Bool
@@ -21,19 +21,13 @@ nonisolated final class SessionWriter: @unchecked Sendable {
         var next: Request?
         var count: Int { inlineCount > 0 ? inlineCount : borrowed.count }
 
-        init(_ bytes: UnsafeRawBufferPointer, _ token: UnsafeMutableRawPointer? = nil, _ complete: Completion? = nil,
+        init(_ bytes: UnsafeRawBufferPointer, _ complete: Completion? = nil,
              input: Bool = false, finished: (@Sendable () -> Void)? = nil) {
             borrowed = bytes
-            self.token = token
             self.complete = complete
             self.finished = finished
             self.input = input
             inlineCount = 0
-        }
-
-        convenience init(adopting bytes: UnsafeRawBufferPointer) {
-            self.init(bytes)
-            allocation = UnsafeMutableRawPointer(mutating: bytes.baseAddress)
         }
 
         init?(copying bytes: UnsafeRawBufferPointer, linefeed: Bool) {
@@ -41,7 +35,6 @@ nonisolated final class SessionWriter: @unchecked Sendable {
             if linefeed { for byte in bytes where byte == 13 { carriageReturns += 1 } }
             let (length, overflow) = bytes.count.addingReportingOverflow(carriageReturns)
             guard !overflow, length > 0 else { return nil }
-            token = nil
             complete = nil
             finished = nil
             input = false
@@ -77,12 +70,12 @@ nonisolated final class SessionWriter: @unchecked Sendable {
         }
 
         func finish(_ code: Int32) {
-            if let token { complete?(token, code) }
+            complete?(code)
             finished?()
         }
 
         #if MISTTY_TEST_NATIVE
-        var heapBytes: Int { allocation.map { malloc_size($0) } ?? 0 }
+        var heapBytes: Int { allocation.map { malloc_size($0) } ?? owner?.count ?? 0 }
         #endif
 
         deinit { free(allocation) }
@@ -106,14 +99,9 @@ nonisolated final class SessionWriter: @unchecked Sendable {
         }
     }
 
-    private struct Failure: @unchecked Sendable {
-        let context: UnsafeMutableRawPointer
-        let report: Completion
-    }
-
     private var input: SessionInput?
     private var inputWatcher: DispatchSourceRead?
-    private var inputFault: Failure?
+    private var inputFault: Completion?
     private var inputFailed = false
     private let queue = DispatchQueue(label: "mistty.session.write", qos: .userInitiated)
     private let cancelled = DispatchGroup()
@@ -130,8 +118,8 @@ nonisolated final class SessionWriter: @unchecked Sendable {
         self.descriptor = descriptor
     }
 
-    func submit(_ bytes: UnsafeRawBufferPointer, token: UnsafeMutableRawPointer, complete: @escaping Completion) {
-        enqueue(Request(bytes, token, complete))
+    func submit(_ bytes: UnsafeRawBufferPointer, complete: @escaping Completion) {
+        enqueue(Request(bytes, complete))
     }
 
     @discardableResult
@@ -164,9 +152,10 @@ nonisolated final class SessionWriter: @unchecked Sendable {
         enqueue(Request(bytes, finished: finished))
     }
 
-    /// Transfer a malloc allocation directly to the writer, including if stopped.
-    func submitOwned(_ bytes: UnsafeRawBufferPointer) {
-        enqueue(Request(adopting: bytes))
+    func submitOwned(_ buffer: OwnedIOBuffer) {
+        let item = Request(.init(start: buffer.bytes, count: buffer.count))
+        item.owner = buffer
+        enqueue(item)
     }
 
     private func enqueue(_ item: Request) {
@@ -185,11 +174,10 @@ nonisolated final class SessionWriter: @unchecked Sendable {
         }
     }
 
-    func install(_ input: SessionInput, context: UnsafeMutableRawPointer, failed: @escaping Completion) {
-        let fault = Failure(context: context, report: failed)
+    func install(_ input: SessionInput, failed: @escaping Completion) {
         queue.sync {
             self.input = input
-            inputFault = fault
+            inputFault = failed
             drain()
         }
     }
@@ -228,7 +216,7 @@ nonisolated final class SessionWriter: @unchecked Sendable {
 
     private func failInput(_ error: Int32) {
         inputFailed = true
-        if let fault = inputFault { fault.report(fault.context, error) }
+        inputFault?(error)
     }
 
     private func finishFirst(error: Int32) {

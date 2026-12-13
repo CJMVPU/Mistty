@@ -11,7 +11,7 @@ extension TerminalRuntime.App {
             undoManager = app.undoManager
 
         case TargetTag.surface:
-            guard let surfaceView = self.surfaceUserdata(from: target.surface_userdata) else { return false }
+            guard let surfaceView = target.context?.view else { return false }
             undoManager = surfaceView.windowRegistry.owner(of: surfaceView)?.undoManager
 
         default:
@@ -31,7 +31,7 @@ extension TerminalRuntime.App {
             undoManager = app.undoManager
 
         case TargetTag.surface:
-            guard let surfaceView = self.surfaceUserdata(from: target.surface_userdata) else { return false }
+            guard let surfaceView = target.context?.view else { return false }
             undoManager = surfaceView.windowRegistry.owner(of: surfaceView)?.undoManager
 
         default:
@@ -49,7 +49,7 @@ extension TerminalRuntime.App {
         case TargetTag.app:
             _ = TerminalController.newWindow(app)
         case TargetTag.surface:
-            guard let surface = surfaceContext(from: target.surface_userdata)?.surface else { return }
+            guard let surface = target.context?.surface else { return }
             let config = TerminalRuntime.SurfaceConfiguration(inheriting: surface, context: SurfaceContext.window,
                                                       policy: app.config.snapshot.inheritance)
             _ = TerminalController.newWindow(app, withBaseConfig: config)
@@ -64,7 +64,7 @@ extension TerminalRuntime.App {
             return
 
         case TargetTag.surface:
-            guard let surfaceView = self.surfaceUserdata(from: target.surface_userdata) else { return }
+            guard let surfaceView = target.context?.view else { return }
             surfaceView.windowRegistry.owner(of: surfaceView)?.requestNewTab(from: surfaceView)
 
         default:
@@ -83,7 +83,7 @@ extension TerminalRuntime.App {
             return
 
         case TargetTag.surface:
-            guard let surfaceView = self.surfaceUserdata(from: target.surface_userdata) else { return }
+            guard let surfaceView = target.context?.view else { return }
 
             let splitDirection: SplitTree<TerminalRuntime.SurfaceView>.NewDirection
             switch direction {
@@ -109,7 +109,7 @@ extension TerminalRuntime.App {
             return false
 
         case TargetTag.surface:
-            guard let surfaceView = self.surfaceUserdata(from: target.surface_userdata) else { return false }
+            guard let surfaceView = target.context?.view else { return false }
 
             guard let controller = surfaceView.windowRegistry.owner(of: surfaceView) else { return false }
             controller.presentTerminal(surfaceView)
@@ -187,7 +187,7 @@ extension TerminalRuntime.App {
             return
 
         case TargetTag.surface:
-            guard let context = surfaceContext(from: target.surface_userdata), context.admitBell() else { return }
+            guard let context = target.context, context.admitBell() else { return }
             context.view?.ringBell()
 
         default:
@@ -205,7 +205,7 @@ extension TerminalRuntime.App {
                 return false
 
             case TargetTag.surface:
-                guard let surfaceView = self.surfaceUserdata(from: target.surface_userdata) else { return false }
+                guard let surfaceView = target.context?.view else { return false }
 
                 // See gotoTab for notes on this check.
                 guard (surfaceView.window?.tabGroup?.windows.count ?? 0) > 1 else { return false }
@@ -229,7 +229,7 @@ extension TerminalRuntime.App {
                 return false
 
             case TargetTag.surface:
-                guard let surfaceView = self.surfaceUserdata(from: target.surface_userdata) else { return false }
+                guard let surfaceView = target.context?.view else { return false }
 
                 // See gotoTab for notes on this check. A lone tab is already
                 // a window of its own, so there is nothing to move.
@@ -254,7 +254,7 @@ extension TerminalRuntime.App {
                 return false
 
             case TargetTag.surface:
-                guard let surfaceView = self.surfaceUserdata(from: target.surface_userdata) else { return false }
+                guard let surfaceView = target.context?.view else { return false }
 
                 // Similar to goto_split (see comment there) about our performability,
                 // we should make this more accurate later.
@@ -282,7 +282,7 @@ extension TerminalRuntime.App {
                 return false
 
             case TargetTag.surface:
-                guard let surfaceView = self.surfaceUserdata(from: target.surface_userdata) else { return false }
+                guard let surfaceView = target.context?.view else { return false }
                 guard let controller = surfaceView.windowRegistry.owner(of: surfaceView) else { return false }
 
                 // If the window has no splits, the action is not performable
@@ -380,7 +380,7 @@ extension TerminalRuntime.App {
                 return false
 
             case TargetTag.surface:
-                guard let surfaceView = self.surfaceUserdata(from: target.surface_userdata) else { return false }
+                guard let surfaceView = target.context?.view else { return false }
                 guard let controller = surfaceView.windowRegistry.owner(of: surfaceView) else { return false }
 
                 // If the window has no splits, the action is not performable
@@ -452,7 +452,7 @@ extension TerminalRuntime.App {
             return
 
         case TargetTag.surface:
-            guard let surfaceView = self.surfaceUserdata(from: target.surface_userdata),
+            guard let surfaceView = target.context?.view,
                 let controller = surfaceView.windowRegistry.owner(of: surfaceView) else { return }
 
             controller.toggleBackgroundOpacity()
@@ -475,7 +475,7 @@ extension TerminalRuntime.App {
             appDelegate.setSecureInput(mode)
 
         case TargetTag.surface:
-            guard let surfaceView = self.surfaceUserdata(from: target.surface_userdata) else { return }
+            guard let surfaceView = target.context?.view else { return }
             guard app.config.autoSecureInput else { return }
 
             switch mode {

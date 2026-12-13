@@ -1,17 +1,11 @@
 import Foundation
 
-nonisolated extension SettingsLayer: Codable where Text == String {
+nonisolated extension SettingsLayer: Encodable where Text == String {
     var source: URL { URL(fileURLWithPath: path) }
 
     init(text: String, source: URL) { self.init(text: text, path: source.path) }
 
     private enum CodingKeys: String, CodingKey { case text, source }
-    init(from decoder: any Decoder) throws {
-        let fields = try decoder.container(keyedBy: CodingKeys.self)
-        self.init(text: try fields.decode(String.self, forKey: .text),
-                  source: URL(fileURLWithPath: try fields.decode(String.self, forKey: .source)))
-    }
-
     func encode(to encoder: any Encoder) throws {
         var fields = encoder.container(keyedBy: CodingKeys.self)
         try fields.encode(text, forKey: .text)
@@ -19,14 +13,8 @@ nonisolated extension SettingsLayer: Codable where Text == String {
     }
 }
 
-nonisolated extension SettingsInput: Codable where Text == String {
+nonisolated extension SettingsInput: Encodable where Text == String {
     private enum CodingKeys: String, CodingKey { case layers, values }
-    init(from decoder: any Decoder) throws {
-        let fields = try decoder.container(keyedBy: CodingKeys.self)
-        self.init(layers: try fields.decode([SettingsLayer<String>].self, forKey: .layers),
-                  values: try fields.decode([String: String].self, forKey: .values))
-    }
-
     func encode(to encoder: any Encoder) throws {
         var fields = encoder.container(keyedBy: CodingKeys.self)
         try fields.encode(layers, forKey: .layers)
@@ -34,14 +22,8 @@ nonisolated extension SettingsInput: Codable where Text == String {
     }
 }
 
-nonisolated extension SettingsRecord: Codable where Input == SettingsInput<String>, Revision == UUID {
+nonisolated extension SettingsRecord: Encodable where Input == SettingsInput<String>, Revision == UUID {
     private enum CodingKeys: String, CodingKey { case schema, revision, current, previous }
-    init(from decoder: any Decoder) throws {
-        let fields = try decoder.container(keyedBy: CodingKeys.self)
-        self.init(schema: try fields.decode(Int.self, forKey: .schema), revision: try fields.decode(UUID.self, forKey: .revision),
-                  current: try fields.decode(Input.self, forKey: .current), previous: try fields.decodeIfPresent(Input.self, forKey: .previous))
-    }
-
     func encode(to encoder: any Encoder) throws {
         var fields = encoder.container(keyedBy: CodingKeys.self)
         try fields.encode(schema, forKey: .schema)
@@ -51,4 +33,26 @@ nonisolated extension SettingsRecord: Codable where Input == SettingsInput<Strin
     }
 
     init(current: Input, previous: Input? = nil) { self.init(revision: UUID(), current: current, previous: previous) }
+}
+
+nonisolated extension SettingsRecord where Input == SettingsInput<String>, Revision == UUID {
+    static func decode(_ data: Data) throws -> Self {
+        let raw = try data.withUnsafeBytes {
+            try SettingsDocumentReader(json: SettingsJSON($0.bindMemory(to: UInt8.self))).decode()
+        }
+        func text(_ bytes: [UInt8]) throws -> String {
+            guard let string = String(validating: bytes, as: UTF8.self) else { throw SettingsDecodeError.syntax }
+            return string
+        }
+        func input(_ bytes: SettingsInput<[UInt8]>) throws -> Input {
+            let layers = try bytes.layers.map { try SettingsLayer(text: text($0.text), path: text($0.path)) }
+            var values: [String: String] = [:]
+            for (key, value) in bytes.values {
+                // The editor cannot round-trip byte-distinct, canonically equivalent keys.
+                guard try values.updateValue(text(value), forKey: text(key)) == nil else { throw SettingsDecodeError.duplicateField }
+            }
+            return Input(layers: layers, values: values)
+        }
+        return try Self(revision: raw.revision, current: input(raw.current), previous: raw.previous.map(input))
+    }
 }

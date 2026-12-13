@@ -42,7 +42,6 @@ extension TerminalRuntime {
         private(set) var startupConfigurationErrors: [String] = []
         @ObservationIgnored private let mailbox = AppEventMailbox()
         @ObservationIgnored let fontRegistry = FontGridRegistry()
-        @ObservationIgnored private(set) var app: UnsafeMutablePointer<RuntimeConfig>?
 
         // Include sessions retained by undo or detached from a window.
         @ObservationIgnored private var darkAppearance = false
@@ -86,19 +85,6 @@ extension TerminalRuntime {
                 return
             }
 
-            // Create our "runtime" config. The "runtime" is the configuration that mistty
-            // uses to interface with the application runtime environment.
-            let runtime = RuntimeConfig(
-                mailbox: Unmanaged.passUnretained(mailbox).toOpaque(),
-                fonts: .init(owner: Unmanaged.passUnretained(fontRegistry).toOpaque())
-            )
-
-            guard let storage = malloc(MemoryLayout<RuntimeConfig>.stride)?.bindMemory(to: RuntimeConfig.self, capacity: 1) else {
-                readiness = .error
-                return
-            }
-            storage.initialize(to: runtime)
-            self.app = storage
             DispatchQueue.global(qos: .utility).async { warmFontRegistry() }
             TerminalPipelines.warmup()
             // Set our initial focus state
@@ -124,11 +110,6 @@ extension TerminalRuntime {
         }
 
         isolated deinit {
-            if let app {
-                self.app = nil
-                app.deinitialize(count: 1)
-                free(app)
-            }
             NotificationCenter.default.removeObserver(self)
         }
 
@@ -138,16 +119,16 @@ extension TerminalRuntime {
             (delegate as? AppDelegate)?.acceptConfiguration(config)
         }
 
-        var isReady: Bool { app != nil }
+        var isReady: Bool { readiness == .ready }
 
         var hasGlobalKeyBindings: Bool {
-            app != nil && config.keyBindings?.hasGlobal == true
+            isReady && config.keyBindings?.hasGlobal == true
         }
 
         @discardableResult
         func sendKeyEvent(_ event: Input.KeyEvent) -> Bool {
-            guard app != nil, let bindings = config.keyBindings else { return false }
-            return event.withCValue { value in
+            guard isReady, let bindings = config.keyBindings else { return false }
+            return event.withInputKey { value in
                 bindings.dispatch(value, focused: isFocused, perform: dispatchBinding)
             }
         }
@@ -158,20 +139,20 @@ extension TerminalRuntime {
             case let .application(tag):
                 var action = ApplicationAction()
                 action.tag = tag
-                _ = Self.action(self, target: .init(tag: TargetTag.app, target: .init(), surface_userdata: nil), action: action)
+                _ = Self.action(self, target: .init(), action: action)
             case let .surface(operand):
                 visitSessions { $0.perform(binding: operand) }
             }
         }
 
         func setColorScheme(dark: Bool) {
-            guard app != nil, darkAppearance != dark else { return }
+            guard isReady, darkAppearance != dark else { return }
             darkAppearance = dark
             applyTheme()
         }
 
         func makeSurface(view: SurfaceView, configuration: SurfaceConfiguration, pty: SessionPTY) -> Surface? {
-            guard let app else { return nil }
+            guard isReady else { return nil }
             let context = SurfaceCallbackContext(view: view, pty: pty)
             var configuration = configuration
             if configuration.workingDirectory == nil, let lastFocusedSurface,
@@ -197,7 +178,7 @@ extension TerminalRuntime {
             context.keys.bindings = effective.keyBindings
             context.selectionPolicy = effective.selectionPolicy
             context.exitThreshold = effective.abnormalCommandExitRuntime
-            let surface: Surface? = effective.withSessionSource { source, defaults, title, plan in
+            let surface: Surface? = effective.withSessionSource { style, defaults, title, plan in
                 status.pointee.layout.open(scale: Double(view.layer?.contentsScale ?? 1), defaults: defaults.layout)
                 return configuration.withLaunch(initialSession: status.pointee.initial_session, dark: status.pointee.dark,
                                                 defaults: defaults, id: status.pointee.session_id) { launch, io, command in
@@ -207,7 +188,7 @@ extension TerminalRuntime {
                     } else if command.count > 0, let first = command.arguments?.pointee, let bytes = first.bytes {
                         context.storeTitle(bytes, count: first.count)
                     }
-                    return context.open(app: self, runtime: app, source: source, font: (plan, configuration.fontSize ?? 0),
+                    return context.open(app: self, mailbox: mailbox, style: style, font: (plan, configuration.fontSize ?? 0),
                                         launch: &launch, traceDirectory: defaults.trace_directory)
                 }
             } ?? nil
@@ -260,13 +241,11 @@ extension TerminalRuntime {
                 withSession(event.session_id) { $0.callbackContext.reportTitle() }
             case AppEventKind.bell, AppEventKind.mouseShape, AppEventKind.progress, AppEventKind.notice, AppEventKind.color:
                 withSession(event.session_id) { surface in
-                    var target = ApplicationActionTarget()
-                    target.tag = TargetTag.surface
-                    target.surface_userdata = surface.callbackContext.host.pointee.userdata
+                    let target = ApplicationActionTarget(surface.callbackContext)
                     switch event.kind {
                     case AppEventKind.color: Self.colorChange(self, target: target, change: event.detail.color)
                     case AppEventKind.notice:
-                        let notice = Unmanaged<SessionNotice>.fromOpaque(event.detail.notice).takeUnretainedValue()
+                        let notice = event.detail.notice!
                         deliver(notice.content, target: target, context: surface.callbackContext)
                     case AppEventKind.bell: Self.ringBell(self, target: target)
                     case AppEventKind.progress: Self.progressReport(self, target: target, v: event.detail.progress)
@@ -312,7 +291,7 @@ extension TerminalRuntime {
         }
 
         func appTick() {
-            guard startingSessions == 0, app != nil else { return }
+            guard startingSessions == 0, isReady else { return }
             if mailbox.drain(deliverEvent) { requestTick() }
             for context in sessions {
                 guard let surface = context.surface else { continue }
@@ -349,7 +328,7 @@ extension TerminalRuntime {
         }
 
         func updateConfig(_ source: Config) {
-            guard app != nil, source.loaded else { return }
+            guard isReady, source.loaded else { return }
             let generation = source.frozen()
             visitSessions { $0.updateConfig(generation) }
             acceptConfiguration(generation.applyingAppearance(dark: darkAppearance))

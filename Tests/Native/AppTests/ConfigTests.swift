@@ -5,6 +5,41 @@ import SwiftUI
 
 @Suite
 struct ConfigTests {
+    @Test func sessionCollectionsRemainValidAfterGenerationRelease() throws {
+        weak var previous: OptionGeneration?
+        func compile() throws -> SessionDefaults {
+            let generation = try ConfigurationStorage.openGeneration(dark: false)
+            previous = generation
+            let source = "env = KEY=first\nenv = KEY=last\ninput = raw:hello\ninput = path:/tmp/fixture\n"
+            try Array(source.utf8).withUnsafeBufferPointer { bytes in
+                try ConfigurationStorage.loadText(bytes, path: .init(start: nil, count: 0), into: generation)
+            }
+            return ConfigurationStorage.project(generation).session
+        }
+        let result = try compile()
+        #expect(previous == nil)
+        #expect(result.environment == [.init(key: Array("KEY".utf8), value: Array("last".utf8))])
+        #expect(result.inputs == [.init(path: false, bytes: Array("hello".utf8)), .init(path: true, bytes: Array("/tmp/fixture".utf8))])
+    }
+
+    @Test func inheritedFontFamiliesAndAxisResetsAreIndependent() throws {
+        var generation = try ConfigurationStorage.openGeneration(dark: false)
+        func load(_ text: String) throws {
+            try Array(text.utf8).withUnsafeBufferPointer { bytes in
+                try ConfigurationStorage.loadText(bytes, path: .init(start: nil, count: 0), into: generation)
+            }
+        }
+        try load("font-family = Regular\nfont-variation = wght=500\nselection-word-chars = abc\n")
+        try ConfigurationStorage.finalizeGeneration(&generation)
+        try load("font-family-bold = Bold\nfont-variation =\nselection-word-chars =\n")
+        let regular = ConfigurationStorage.descriptor("font-family").order
+        let bold = ConfigurationStorage.descriptor("font-family-bold").order
+        #expect(generation.strings[regular]?.items == [Array("Regular".utf8)])
+        #expect(generation.strings[bold]?.items == [Array("Regular".utf8), Array("Bold".utf8)])
+        #expect(generation.fontAxes[ConfigurationStorage.descriptor("font-variation").order]?.isEmpty == true)
+        #expect(generation.boundaries == ConfigBoundaries())
+    }
+
     @Test func profilesResolveOnlyInsideTheirOwnDomain() {
         let root = URL(fileURLWithPath: "/Profiles")
         for suffix in ["", ".debug"] {
@@ -229,19 +264,18 @@ struct ConfigTests {
 
     @Test func replayPreservesPaletteCommandBoundariesAndWarningsAcrossAppearanceChanges() throws {
         let source = try ConfigurationStorage.openGeneration(dark: false)
-        defer { ConfigurationStorage.disposeGeneration(source) }
-        let original = ConfigurationStorage.journals(source)
+        let original = source.palette
         func append(_ kind: ReplayKind, _ value: String) {
             Array(value.utf8).withUnsafeBufferPointer { bytes in
-                original.replay.pointee = appendConfigurationReplay(original.replay.pointee, kind, bytes.baseAddress, bytes.count)
+                source.replay.append(kind, payload: bytes)
             }
         }
         append(ReplayKind.argument, "--title=light")
-        original.palette[9 * 4] = 23
-        original.palette[9 * 4 + 1] = 45
-        original.palette[9 * 4 + 2] = 67
-        original.palette[256 * 4 + 1] |= 2
-        original.replay.pointee = sealConfigurationTheme(original.replay.pointee, false, original.palette, original.palette_len)
+        original[9 * 4] = 23
+        original[9 * 4 + 1] = 45
+        original[9 * 4 + 2] = 67
+        original[256 * 4 + 1] |= 2
+        source.replay.sealTheme(dark: false, palette: UnsafeBufferPointer(original))
         append(ReplayKind.command, "")
         append(ReplayKind.argument, "echo")
         append(ReplayKind.warning, "after command")
@@ -249,14 +283,11 @@ struct ConfigTests {
         append(ReplayKind.argument, "--title=argument")
 
         let dark = try ConfigurationStorage.openGeneration(dark: true)
-        defer { ConfigurationStorage.disposeGeneration(dark) }
         let light = try ConfigurationStorage.openGeneration(dark: false)
-        defer { ConfigurationStorage.disposeGeneration(light) }
-        try ConfigurationStorage.restore(try #require(original.replay.pointee), from: 0, dark: true, into: dark)
-        let second = ConfigurationStorage.journals(dark)
-        try ConfigurationStorage.restore(try #require(second.replay.pointee), from: 0, dark: false, into: light)
-        #expect(memcmp(original.palette, second.palette, original.palette_len) != 0)
-        #expect(memcmp(original.palette, ConfigurationStorage.journals(light).palette, original.palette_len) == 0)
+        try ConfigurationStorage.restore(source.replay, from: 0, dark: true, into: dark)
+        try ConfigurationStorage.restore(dark.replay, from: 0, dark: false, into: light)
+        #expect(!original.elementsEqual(dark.palette))
+        #expect(original.elementsEqual(light.palette))
         for config in [dark, light] {
             let slot = ConfigurationStorage.fieldAddress("initial-command", in: config)
             let command = slot.load(as: LaunchCommand.self)
@@ -290,34 +321,30 @@ struct ConfigTests {
     }
 
     @Test func bindingNodesReleaseOnTableResetAndGenerationDisposal() throws {
-        let config = try ConfigurationStorage.openGeneration(dark: false)
-        var disposed = false
-        defer { if !disposed { ConfigurationStorage.disposeGeneration(config) } }
-        let slot = ConfigurationStorage.fieldAddress("keybind", in: config).assumingMemoryBound(to: NativeBindingSet.Handle.self)
+        var generation: OptionGeneration? = try ConfigurationStorage.openGeneration(dark: false)
         func configure(_ row: String) -> Int32 {
-            Array(row.utf8).withUnsafeBufferPointer { NativeBindingSet.configure($0, slot: slot) }
+            Array(row.utf8).withUnsafeBufferPointer { NativeBindingSet.configure($0, in: generation!) }
         }
 
-        weak let defaults = NativeBindingSet.read(config).root.index
+        weak let defaults = generation!.bindings.root.index
         #expect(defaults != nil)
         #expect(configure("clear") == 0)
         #expect(defaults == nil)
         #expect(configure("mode/a>b=undo") == 0)
         #expect(configure("chain=redo") == 0)
         let mode = Array("mode".utf8)
-        weak let named = NativeBindingSet.read(config).tables[mode]
+        weak let named = generation!.bindings.tables[mode]
         weak let child = named?.table.entries.values.first?.branch
         weak let chain = child?.table.entries.values.first
         #expect(named != nil && child != nil)
         #expect(chain?.actions.map(\.kind) == [.undo, .redo])
         #expect(configure("mode/") == 0)
         #expect(chain == nil && child == nil && named == nil)
-        #expect(NativeBindingSet.read(config).tables[mode]?.table.entries.isEmpty == true)
+        #expect(generation!.bindings.tables[mode]?.table.entries.isEmpty == true)
         #expect(configure("f1=quit") == 0)
-        weak let finalNode = NativeBindingSet.read(config).root.index
+        weak let finalNode = generation!.bindings.root.index
         #expect(finalNode != nil)
-        ConfigurationStorage.disposeGeneration(config)
-        disposed = true
+        generation = nil
         #expect(finalNode == nil)
     }
 
@@ -335,7 +362,7 @@ struct ConfigTests {
         func matches(_ key: TerminalRuntime.Input.Key, text: String? = nil, mods: TerminalRuntime.Input.Mods = [], unshifted: UInt32 = 0,
                      action: TerminalRuntime.Input.Action = .press) -> Bool {
             TerminalRuntime.Input.KeyEvent(key: key, action: action, text: text, mods: mods, consumedMods: mods,
-                                   unshiftedCodepoint: unshifted).withCValue { keys.matches($0) }
+                                   unshiftedCodepoint: unshifted).withInputKey { keys.matches($0) }
         }
         #expect(config.errors.isEmpty)
         #expect(keys.hasGlobal)
@@ -355,8 +382,8 @@ struct ConfigTests {
         try config.reload("keybind = clear\nkeybind = catch_all=ignore")
         let replaced = try #require(config.keyBindings)
         #expect(!replaced.hasGlobal)
-        #expect(TerminalRuntime.Input.KeyEvent(key: .f9, mods: .alt).withCValue { replaced.matches($0) })
-        #expect(TerminalRuntime.Input.KeyEvent(key: .f9, action: .release).withCValue { !replaced.matches($0) })
+        #expect(TerminalRuntime.Input.KeyEvent(key: .f9, mods: .alt).withInputKey { replaced.matches($0) })
+        #expect(TerminalRuntime.Input.KeyEvent(key: .f9, action: .release).withInputKey { !replaced.matches($0) })
         #expect(keys.hasGlobal)
         #expect(keys.trigger(for: "goto_tab:02").key.code == 0x00DF)
         #expect(replaced.trigger(for: "goto_tab:2").key.code == 0)
@@ -376,7 +403,7 @@ struct ConfigTests {
         let table = try #require(source.keyBindings)
         var effects: [String] = []
         func dispatch(_ key: TerminalRuntime.Input.Key, focused: Bool, phase: TerminalRuntime.Input.Action = .press) -> Bool {
-            TerminalRuntime.Input.KeyEvent(key: key, action: phase).withCValue { input in
+            TerminalRuntime.Input.KeyEvent(key: key, action: phase).withInputKey { input in
                 table.dispatch(input, focused: focused) { action in
                     switch action {
                     case .ignore: effects.append("ignore")

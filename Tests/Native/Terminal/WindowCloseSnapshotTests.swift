@@ -24,7 +24,7 @@ import Testing
         window.addTabbedWindow(try #require(idle.window), ordered: .above)
         defer { first.window?.close(); second.window?.close(); idle.window?.close() }
         var reviewed: [TerminalController] = []
-        let task = try #require(first.startCloseWindow(
+        let pendingTask = first.startCloseWindow(
             needsConfirmation: { $0 !== idle },
             review: { _, count in
                 #expect(count == 2)
@@ -35,7 +35,8 @@ import Testing
                 reviewed.append(controller)
                 return .allowed
             }
-        ))
+        )
+        let task = try #require(pendingTask)
         await task.value
         #expect(reviewed.count == 2)
         #expect(!reviewed.contains { $0 === idle })
@@ -55,22 +56,24 @@ import Testing
         window.addTabbedWindow(try #require(idle.window), ordered: .above)
         defer { first.window?.close(); second.window?.close(); idle.window?.close() }
         var count = 0
-        let task = try #require(first.startCloseWindow(
+        let pendingTask = first.startCloseWindow(
             needsConfirmation: { $0 !== idle },
             review: { _, _ in .alertFirstButtonReturn },
             confirm: { _ in
                 count += 1
                 return count == 1 ? .allowed : result
             }
-        ))
+        )
+        let task = try #require(pendingTask)
         await task.value
         #expect(count == 2)
         #expect(isOpen(first) && isOpen(second) && isOpen(idle))
-        let retry = try #require(idle.startCloseWindow(
+        let pendingRetry = idle.startCloseWindow(
             needsConfirmation: { $0 !== idle },
             review: { _, _ in .alertThirdButtonReturn },
             confirm: { _ in Issue.record("Cancelled review must not confirm"); return .cancelled }
-        ))
+        )
+        let retry = try #require(pendingRetry)
         await retry.value
         #expect(isOpen(first) && isOpen(second) && isOpen(idle))
     }
@@ -91,7 +94,7 @@ import Testing
         let controllers = [first, second, idle, newcomer, destination]
         defer { controllers.forEach { $0.window?.close() } }
         var reviewed = 0
-        let task = try #require(first.startCloseWindow(
+        let pendingTask = first.startCloseWindow(
             needsConfirmation: { $0 !== idle },
             review: { _, _ in .alertFirstButtonReturn },
             confirm: { _ in
@@ -104,7 +107,8 @@ import Testing
                 #expect(isOpen(first) && isOpen(second) && isOpen(idle))
                 return .allowed
             }
-        ))
+        )
+        let task = try #require(pendingTask)
         await task.value
         #expect(reviewed == 2)
         #expect(!isOpen(first) && !isOpen(second) && !isOpen(idle))
@@ -120,14 +124,15 @@ import Testing
         window.addTabbedWindow(secondWindow, ordered: .above)
         defer { window.close(); secondWindow.close() }
         var reviewed: [TerminalController] = []
-        let task = try #require(first.startCloseWindow(
+        let pendingTask = first.startCloseWindow(
             needsConfirmation: { _ in true },
             review: { _, _ in
                 secondWindow.close()
                 return .alertFirstButtonReturn
             },
             confirm: { controller in reviewed.append(controller); return .allowed }
-        ))
+        )
+        let task = try #require(pendingTask)
         await task.value
         #expect(reviewed.count == 1)
         #expect(reviewed.first === first)
@@ -144,7 +149,7 @@ import Testing
         window.addTabbedWindow(try #require(second.window), ordered: .above)
         let newWindow = try #require(newcomer.window)
         defer { first.window?.close(); second.window?.close(); newcomer.window?.close() }
-        let task = try #require(first.startCloseWindow(
+        let pendingTask = first.startCloseWindow(
             needsConfirmation: { multipleBusy || $0 === first },
             review: { _, _ in
                 #expect(multipleBusy)
@@ -156,7 +161,8 @@ import Testing
                 window.addTabbedWindow(newWindow, ordered: .above)
                 return .allowed
             }
-        ))
+        )
+        let task = try #require(pendingTask)
         await task.value
         #expect(!isOpen(first) && !isOpen(second))
         #expect(isOpen(newcomer))
@@ -170,7 +176,7 @@ import Testing
         let window = try #require(first.window)
         window.addTabbedWindow(try #require(second.window), ordered: .above)
         defer { first.window?.close(); second.window?.close() }
-        let task = try #require(first.startCloseWindow(
+        let pendingTask = first.startCloseWindow(
             needsConfirmation: { multipleBusy || $0 === first },
             review: { _, _ in
                 withUnsafeCurrentTask { $0?.cancel() }
@@ -180,7 +186,8 @@ import Testing
                 withUnsafeCurrentTask { $0?.cancel() }
                 return .allowed
             }
-        ))
+        )
+        let task = try #require(pendingTask)
         await task.value
         #expect(isOpen(first) && isOpen(second))
     }
@@ -215,7 +222,7 @@ import Testing
         }
         undo.removeAllActions()
         undo.groupsByEvent = false
-        let task = try #require(originals[0].startCloseWindow(
+        let pendingTask = originals[0].startCloseWindow(
             needsConfirmation: { $0 !== originals[2] },
             review: { _, count in
                 #expect(count == 2)
@@ -223,7 +230,8 @@ import Testing
                 return .alertFirstButtonReturn
             },
             confirm: { _ in .allowed }
-        ))
+        )
+        let task = try #require(pendingTask)
         await task.value
         try expectRegistry(app, live: [newcomerSurface], closed: originalSurfaces)
 
@@ -297,7 +305,7 @@ import Testing
         window.addTabbedWindow(try #require(second.window), ordered: .above)
         window.addTabbedWindow(try #require(idle.window), ordered: .above)
         defer { first.window?.close(); second.window?.close(); idle.window?.close() }
-        let task = try #require(first.startCloseWindow(
+        let pendingTask = first.startCloseWindow(
             needsConfirmation: { $0 !== idle },
             review: { _, _ in
                 #expect(idle.startCloseWindow(needsConfirmation: { _ in false }) == nil)
@@ -309,7 +317,8 @@ import Testing
                 #expect(isOpen(first) && isOpen(idle))
                 return .allowed
             }
-        ))
+        )
+        let task = try #require(pendingTask)
         #expect(first.startCloseWindow(needsConfirmation: { _ in false }) == nil)
         await task.value
         #expect(!isOpen(first) && !isOpen(second) && !isOpen(idle))

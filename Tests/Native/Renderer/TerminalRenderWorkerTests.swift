@@ -24,13 +24,11 @@ struct TerminalRenderWorkerTests {
         init(keepWaking: Bool = false) { self.keepWaking = keepWaking }
 
         func start() -> Int32 {
-            worker.start(context: Unmanaged.passUnretained(self).toOpaque()) { context, event, bits in
-                Unmanaged<Probe>.fromOpaque(context).takeUnretainedValue().consume(event, bits)
-            }
+            worker.start { [weak self] event, bits in self?.consume(event, bits) ?? 0 }
         }
 
-        func consume(_ event: UInt8, _ bits: UInt8) -> UInt16 {
-            switch TerminalRenderWorker.Event(rawValue: event)! {
+        func consume(_ event: TerminalRenderWorker.Event, _ bits: UInt8) -> UInt16 {
+            switch event {
             case .start:
                 // Production starts visible and focused before consuming its first wake.
                 #expect(TerminalRenderWorker.setPriority(visible: true, focused: true) == 0)
@@ -61,8 +59,7 @@ struct TerminalRenderWorkerTests {
 
     @Test nonisolated func failedSpawnCanRetryAndConcurrentStopJoinsExactlyOnce() throws {
         let probe = Probe()
-        let context = Unmanaged.passUnretained(probe).toOpaque()
-        #expect(probe.worker.start(context: context, handler: { _, _, _ in 0 }, spawn: { _, _ in EAGAIN }) == EAGAIN)
+        #expect(probe.worker.start(handler: { _, _ in 0 }, spawn: { _, _ in EAGAIN }) == EAGAIN)
         for _ in 0..<128 { probe.worker.notify() }
         try #require(probe.start() == 0)
         defer { probe.worker.stopAndJoin() }

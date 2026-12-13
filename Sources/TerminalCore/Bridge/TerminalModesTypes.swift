@@ -10,8 +10,6 @@ nonisolated extension TerminalModes {
     }
 }
 
-typealias ModeCapture = @convention(c) (UnsafeMutableRawPointer) -> Void
-
 public nonisolated func terminalModeReply(
     _ number: UInt16, _ ansi: Bool, _ values: UInt64, _ clipboardRead: Bool, _ output: UnsafeMutablePointer<UInt8>
 ) -> Int {

@@ -142,7 +142,7 @@ nonisolated final class SessionEnvironment {
         features(request.features, blink: request.blink)
         let arguments = SessionArguments(request)
         let result = try integrate(request, arguments: arguments)
-        for item in request.overrides { set(Storage(item.key), Storage(item.value)) }
+        for item in request.overrides { set(.owned(item.key), .owned(item.value)) }
         for (key, value) in request.surfaceEnvironment {
             set(.owned(Array(key.utf8.prefix { $0 != 0 })), .owned(Array(value.utf8.prefix { $0 != 0 })))
         }

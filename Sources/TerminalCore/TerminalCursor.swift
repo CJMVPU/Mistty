@@ -198,7 +198,7 @@ nonisolated extension ActiveScreenCursor {
     }
 
     private func reverse(grid: CursorGrid, region: CursorRegion, flags: UInt8, count: UInt) {
-        let pin = cursor.pointee.page_pin.pointee
+        let pin = cursor.pointee.page_pin.pointee.coordinates
         let header = page(pin)
         if pin.y >= grid.y, header.pointee.size.rows - pin.y >= grid.rows - grid.y {
             let rows = (header.pointee.memory.memory! + Int(header.pointee.rows)).assumingMemoryBound(to: UInt64.self)

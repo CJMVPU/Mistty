@@ -6,7 +6,7 @@ nonisolated final class CoreTextRunAttributes {
     private let standard, explicit: CFDictionary
     private let allocate: (Int) -> UnsafeMutableRawPointer?
     private var grid: UInt64?
-    private var slots: UnsafeMutablePointer<UnsafeMutableRawPointer?>?
+    private var slots: UnsafeMutablePointer<CFDictionary?>?
     private var capacity = 0
 
     init(features: [OpenTypeFeature] = [], allocate: @escaping (Int) -> UnsafeMutableRawPointer? = { malloc($0) }) {
@@ -23,8 +23,7 @@ nonisolated final class CoreTextRunAttributes {
         guard let slots else { return }
         for i in 0..<capacity {
             if let value = slots[i] {
-                let font = Unmanaged<CFDictionary>.fromOpaque(value).takeRetainedValue()
-                client?.append(font)
+                client?.append(value)
                 slots[i] = nil
             }
         }
@@ -37,14 +36,14 @@ nonisolated final class CoreTextRunAttributes {
         }
         let index = Int(slot)
         if index < capacity, let value = slots?[index] {
-            return Unmanaged<CFDictionary>.fromOpaque(value).takeUnretainedValue()
+            return value
         }
         if index >= capacity {
             let next = max(index + 1, max(8, capacity * 2))
-            guard let buffer = allocate(next * MemoryLayout<UnsafeMutableRawPointer?>.stride) else { return nil }
-            let expanded = buffer.bindMemory(to: UnsafeMutableRawPointer?.self, capacity: next)
-            expanded.initialize(repeating: nil, count: next)
-            if let slots { expanded.update(from: slots, count: capacity); free(slots) }
+            guard let buffer = allocate(next * MemoryLayout<CFDictionary?>.stride) else { return nil }
+            let expanded = buffer.bindMemory(to: CFDictionary?.self, capacity: next)
+            if let slots { expanded.moveInitialize(from: slots, count: capacity); free(slots) }
+            (expanded + capacity).initialize(repeating: nil, count: next - capacity)
             slots = expanded
             capacity = next
         }
@@ -52,14 +51,14 @@ nonisolated final class CoreTextRunAttributes {
         let descriptor = CTFontDescriptorCreateWithAttributes(suppressDefaults ? explicit : standard)
         let font = CTFontCreateCopyWithAttributes(original, 0, nil, descriptor)
         let attributes = [kCTFontAttributeName: font] as CFDictionary
-        slots![index] = Unmanaged.passRetained(attributes).toOpaque()
+        slots![index] = attributes
         releases.append(descriptor)
         releases.append(font)
         return attributes
     }
 
     deinit {
-        discard(retiringInto: nil)
+        slots?.deinitialize(count: capacity)
         free(slots)
     }
 }

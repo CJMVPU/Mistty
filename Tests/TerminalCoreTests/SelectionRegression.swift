@@ -179,9 +179,9 @@ enum SelectionRegression {
         init(_ host: ScreenGesture) { self.host = host }
         var screens: TerminalScreens { host.screens }
         var dimensions: Int { host.dimensions }
-        var released: [UnsafeMutableRawPointer] = []
-        func track(_ pin: UnsafePointer<PagePosition>) -> UnsafeMutablePointer<PagePosition>? { nil }
-        func untrack(_ screen: UnsafeMutableRawPointer, _ pin: UnsafeMutablePointer<PagePosition>) {
+        var released: [UnsafeMutablePointer<ScreenRecord>] = []
+        func track(_ pin: UnsafePointer<PagePosition>) -> PinSlot? { nil }
+        func untrack(_ screen: UnsafeMutablePointer<ScreenRecord>, _ pin: PinSlot) {
             released.append(screen)
             host.untrack(screen, pin)
         }

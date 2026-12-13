@@ -65,9 +65,8 @@ nonisolated struct SurfaceTextRead {
         let options = PageTextOptions(columns: 0, rows: 0, rectangle: bounds.rectangle, unwrap: true, trim: false)
         let success = withUnsafeMutablePointer(to: &bytes) { buffer in
             var sink = ExportSink()
-            sink.context = UnsafeMutableRawPointer(buffer)
-            sink.write = { context, bytes, _, count in
-                context!.assumingMemoryBound(to: [UInt8].self).pointee.append(contentsOf: UnsafeBufferPointer(start: bytes, count: count))
+            sink.write = { bytes, _, count in
+                buffer.pointee.append(contentsOf: UnsafeBufferPointer(start: bytes, count: count))
                 return true
             }
             return view.pages.format(from: bounds.start, through: bounds.end, options: options, to: sink)
@@ -85,11 +84,5 @@ nonisolated struct SurfaceTextRead {
         let point = CGPoint(x: Double(Int(start.x) * Int(view.cell_width) + Int(view.left)) / Double(view.scale_x),
                             y: Double((y + 1) * Int(view.cell_height) - Int(view.baseline) + Int(view.top)) / Double(view.scale_y))
         return Snapshot(text: text, viewportCellRange: NSRange(location: offset, length: through - offset + 1), topLeft: point)
-    }
-}
-
-nonisolated extension TrackedPinSlot {
-    var coordinates: PagePosition {
-        .init(node: node?.assumingMemoryBound(to: ScreenPageLinks.self), y: y, x: x, garbage: garbage)
     }
 }

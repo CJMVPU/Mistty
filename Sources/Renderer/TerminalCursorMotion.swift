@@ -8,7 +8,6 @@ nonisolated final class TerminalCursorMotion: @unchecked Sendable {
         var size: SIMD2<Float>
         var timingWidth: Float
         var shape: TerminalCursorSolver.Shape
-        var mode: TerminalCursorSolver.Mode = .responsive
     }
 
     struct Frame {
@@ -63,7 +62,6 @@ nonisolated final class TerminalCursorMotion: @unchecked Sendable {
         guard enabled else { solver.reset(); return nil }
         guard let target else { solver.hide(); return nil }
         guard target.size.x > 0, target.size.y > 0 else { solver.reset(); return nil }
-        if solver.mode != target.mode { solver = TerminalCursorSolver(mode: target.mode) }
         let time = solver.lastSubmittedTime.map { max(presentation, $0) } ?? presentation
         let pose = solver.update(target: target.center, size: target.size, timingWidth: target.timingWidth, now: time, shape: target.shape)
         active = solver.running && (time < solver.holdUntil + Double(TerminalCursorSolver.recoveryDuration) || pose.trail.count != 0)

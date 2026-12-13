@@ -7,10 +7,6 @@ extension TerminalRuntime {
     /// The AppKit SurfaceView's lifecycle owns this resource; its SurfaceState
     /// contains presentation values and does not extend the handle's lifetime.
     final class Surface: CompositorSurface {
-        /// A surface is sendable because it is just a reference type. Using the surface in parameters
-        /// may be unsafe but the value itself is safe to send across threads.
-        nonisolated(unsafe) private let surface: UnsafeMutableRawPointer
-
         /// The core app must outlive every surface, including handles retained
         /// briefly by queued work after a window or controller has closed.
         let app: TerminalRuntime.App
@@ -27,15 +23,7 @@ extension TerminalRuntime {
         private let compositorGate = NSLock()
         nonisolated(unsafe) private var activeCompositor: WindowCompositorSignal?
 
-        /// Read the underlying C value for this surface. This is unsafe because the value will be
-        /// freed when the Surface class is deinitialized.
-        var unsafeCValue: UnsafeMutableRawPointer {
-            surface
-        }
-
-        /// Initialize from the C structure.
-        @MainActor init(cSurface: UnsafeMutableRawPointer, app: TerminalRuntime.App, callbackContext: SurfaceCallbackContext) {
-            self.surface = cSurface
+        @MainActor init(app: TerminalRuntime.App, callbackContext: SurfaceCallbackContext) {
             let info = callbackContext.presentation.current
             compositorLatency = info.latency
             compositorTracing = info.tracing
@@ -141,8 +129,8 @@ extension TerminalRuntime {
         func updateConfig(_ source: TerminalRuntime.Config) -> Bool {
             let effective = source.applyingAppearance(dark: callbackContext.status.pointee.dark).frozen()
             let context = callbackContext
-            return effective.withSessionSource { config, defaults, _, plan in
-                guard let channel = context.sessionGrid, let style = PaneStyleUpdate(config) else { return false }
+            return effective.withSessionSource { style, defaults, _, plan in
+                guard let channel = context.sessionGrid else { return false }
                 let configuration = SessionIOConfiguration(defaults, dark: context.status.pointee.dark)
                 guard context.zoom(command: .reload, amount: 0, defaults: defaults.layout, plan: plan),
                       channel.mailbox.push(.style(style)) else { return false }
@@ -522,12 +510,12 @@ extension TerminalRuntime {
         /// - Parameter event: The key event to send to the terminal
         @MainActor @discardableResult
         func sendKeyEvent(_ event: Input.KeyEvent) -> Bool {
-            event.withCValue { keyEvent($0, probe: false) > 0 }
+            event.withInputKey { keyEvent($0, probe: false) > 0 }
         }
 
         @MainActor
         func keyIsBinding(_ event: Input.KeyEvent) -> Input.BindingFlags? {
-            event.withCValue { value in
+            event.withInputKey { value in
                 guard value.action != InputAction.release else { return nil }
                 let flags = keyEvent(value, probe: true)
                 return flags < 0 ? nil : Input.BindingFlags(cFlags: BindingOptions(rawValue: UInt32(flags)))

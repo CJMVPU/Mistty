@@ -1,21 +1,12 @@
 nonisolated extension SessionVTDispatch {
-    private struct MetadataDelivery {
-        let events: SessionEvents
-        let publication: SessionGrid
-    }
-
     private func metadata(_ field: OSCMetadata.Field, _ bytes: UnsafeBufferPointer<UInt8>, publication: SessionGrid) {
-        var delivery = MetadataDelivery(events: events, publication: publication)
-        withUnsafeMutablePointer(to: &delivery) { pointer in
-            let state = OSCMetadata(buffers: grid.buffers, explicit_title: decoder.pointer(to: \.seenTitle)!, context: pointer) { raw, kind, start, count in
-                let delivery = raw!.assumingMemoryBound(to: MetadataDelivery.self).pointee
-                let copy = Self.terminated(.init(start: start, count: count), limit: count)
-                let title = kind == OSCMetadata.Field.title.rawValue
-                delivery.events.post(title ? .title(copy) : .directory(copy), publication: delivery.publication)
-            }
-            let result = state.apply(field, bytes: bytes.baseAddress!, count: bytes.count)
-            if result != .success { TerminalRuntime.logger.warning("Terminal metadata update returned \(result.rawValue)") }
+        let state = OSCMetadata(buffers: grid.buffers, explicit_title: decoder.pointer(to: \.seenTitle)!) { [events] kind, start, count in
+            let copy = Self.terminated(.init(start: start, count: count), limit: count)
+            let title = kind == OSCMetadata.Field.title.rawValue
+            events.post(title ? .title(copy) : .directory(copy), publication: publication)
         }
+        let result = state.apply(field, bytes: bytes.baseAddress!, count: bytes.count)
+        if result != .success { TerminalRuntime.logger.warning("Terminal metadata update returned \(result.rawValue)") }
     }
 
     private static func terminated(_ bytes: UnsafeBufferPointer<UInt8>, limit: Int) -> [UInt8] {
@@ -94,12 +85,6 @@ nonisolated extension SessionVTDispatch {
         }
     }
 
-    private struct ColorOutput {
-        let events: SessionEvents
-        let publication: SessionGrid
-        var bytes: [UInt8] = []
-    }
-
     // Apply the entire batch in wire order. An oversized xterm response aborts
     // the rest of the batch without publishing a partial reply. OSC 21 grows.
     private func applyColors(bell: Bool, publication: SessionGrid) {
@@ -109,34 +94,29 @@ nonisolated extension SessionVTDispatch {
         let local = UnsafeRawPointer(words.pointer(to: \.local)!).assumingMemoryBound(to: UInt64.self)
         let source = words.pointee.heap.map { UnsafePointer($0) } ?? local
         let state = grid.state
-        var output = ColorOutput(events: events, publication: publication)
-        let success = withUnsafeMutablePointer(to: &output) { pointer in
-            var batch = TerminalColorBatchStorage()
-            batch.context = UnsafeMutableRawPointer(pointer)
-            batch.palette = grid.colors
-            batch.modified = UnsafeMutableRawPointer(state.pointer(to: \.colors.palette.mask)!).assumingMemoryBound(to: UInt64.self)
-            batch.original = UnsafePointer(state.pointer(to: \.colors.palette.original)!)
-            batch.foreground = state.pointer(to: \.colors.foreground)
-            batch.background = state.pointer(to: \.colors.background)
-            batch.cursor = state.pointer(to: \.colors.cursor)
-            batch.flags = state.pointer(to: \.flags)
-            batch.palette_dirty_mask = TerminalGridFlags.palette
-            batch.append = { context, data, size in
-                context!.assumingMemoryBound(to: ColorOutput.self).pointee.bytes.append(contentsOf: UnsafeBufferPointer(start: data, count: size))
-                return true
-            }
-            batch.append_xterm = { context, data, size, _, _ in
-                let out = context!.assumingMemoryBound(to: ColorOutput.self)
-                guard size <= 1024 - out.pointee.bytes.count else { return false }
-                out.pointee.bytes.append(contentsOf: UnsafeBufferPointer(start: data, count: size))
-                return true
-            }
-            batch.changed = { context, slot, rgb in
-                let out = context!.assumingMemoryBound(to: ColorOutput.self)
-                out.pointee.events.color(slot, rgb: rgb, publication: out.pointee.publication)
-            }
-            return applyTerminalColors(&batch, capture.pointee.selector, settings.current.colorDepth, bell, source, count)
+        var bytes: [UInt8] = []
+        var batch = TerminalColorBatchStorage()
+        batch.palette = grid.colors
+        batch.modified = UnsafeMutableRawPointer(state.pointer(to: \.colors.palette.mask)!).assumingMemoryBound(to: UInt64.self)
+        batch.original = UnsafePointer(state.pointer(to: \.colors.palette.original)!)
+        batch.foreground = state.pointer(to: \.colors.foreground)
+        batch.background = state.pointer(to: \.colors.background)
+        batch.cursor = state.pointer(to: \.colors.cursor)
+        batch.flags = state.pointer(to: \.flags)
+        batch.palette_dirty_mask = TerminalGridFlags.palette
+        batch.append = { data, size in
+            bytes.append(contentsOf: UnsafeBufferPointer(start: data, count: size))
+            return true
         }
-        if success, !output.bytes.isEmpty { sendResponse(output.bytes, publication: publication) }
+        batch.append_xterm = { data, size, _, _ in
+            guard size <= 1024 - bytes.count else { return false }
+            bytes.append(contentsOf: UnsafeBufferPointer(start: data, count: size))
+            return true
+        }
+        batch.changed = { [events] slot, rgb in
+            events.color(slot, rgb: rgb, publication: publication)
+        }
+        let success = applyTerminalColors(&batch, capture.pointee.selector, settings.current.colorDepth, bell, source, count)
+        if success, !bytes.isEmpty { sendResponse(bytes, publication: publication) }
     }
 }

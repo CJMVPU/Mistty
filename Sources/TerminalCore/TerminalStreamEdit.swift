@@ -62,7 +62,7 @@ nonisolated extension TerminalScalarWriter {
             _ = TerminalScroll(fields: .init(screen.pointee.scroll)).run(.reverseIndex, count: 1)
         case .index, .linefeed, .nextLine:
             guard advanceLine(softWrap: false) else {
-                batch.controls!(batch.stream, screen, batch.scalars, 0, GroundBoundary.linefeed.rawValue)
+                batch.controls!(batch.scalars, 0, GroundBoundary.linefeed.rawValue)
                 return
             }
             if command.operation == .nextLine || (command.operation == .linefeed && native.linefeed_cr) {
@@ -86,7 +86,7 @@ nonisolated extension TerminalScalarWriter {
             default: .down
             }
             if !TerminalScroll(fields: .init(screen.pointee.scroll)).run(operation, count: value) {
-                batch.controls!(batch.stream, screen, batch.scalars, 0, GroundBoundary.linefeed.rawValue)
+                batch.controls!(batch.scalars, 0, GroundBoundary.linefeed.rawValue)
             }
         case .topAndBottomMargin, .leftAndRightMargin, .leftAndRightMarginAmbiguous:
             if command.operation == .leftAndRightMarginAmbiguous && !native.modes.pointee.enabled(.enableLeftAndRightMargin) {

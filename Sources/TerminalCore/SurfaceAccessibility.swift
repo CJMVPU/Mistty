@@ -202,7 +202,7 @@ nonisolated final class SurfaceAccessibility {
         var node = view.grid.pointee.pages.first
         let reader = view.pages.reader.pointee
         while let current = node {
-            if reader.withPreservedPage(current, allocator: view.pages.allocator, read: capturePage) == nil {
+            if reader.withPreservedPage(current, read: capturePage) == nil {
                 capturePage(reader.page(current))
             }
             node = current.pointee.next

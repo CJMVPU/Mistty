@@ -1,24 +1,9 @@
 import MisttyGPU
-
-nonisolated public struct CursorMotionTarget {
-    var cell_width: UInt32 = 0
-    var cell_height: UInt32 = 0
-    var padding_left: UInt32 = 0
-    var padding_top: UInt32 = 0
-    var width: UInt32 = 0
-    var height: UInt32 = 0
-    var grid_x: UInt16 = 0
-    var grid_y: UInt16 = 0
-    var bearing_x: Int16 = 0
-    var bearing_y: Int16 = 0
-    var color: ShaderUchar4 = .init()
-    var style: UInt8 = 0
-    var mode: UInt8 = 0
-}
+import Metal
 
 nonisolated public struct MisttyGPUFramePlan {
-    var target: UnsafeMutableRawPointer! = nil
-    var readback: UnsafeMutableRawPointer! = nil
+    let target: any MTLTexture
+    let readback: (any MTLTexture)?
     var uniforms: UnsafeMutablePointer<MisttyGPUUniforms>! = nil
     var region: UnsafePointer<PaneRegion>! = nil
     var cells: CellUploadInput = .init()
@@ -30,9 +15,9 @@ nonisolated public struct MisttyGPUFramePlan {
 }
 
 nonisolated public struct CellBatch {
-    var preedit: UnsafeMutableRawPointer! = nil
-    var trace: UnsafeMutableRawPointer! = nil
-    var grid: UnsafePointer<RenderFontGrid>! = nil
+    var preedit: TerminalPreedit?
+    var trace: TerminalFrameTrace?
+    var grid: RenderFontGrid! = nil
     var uniforms: UnsafeMutablePointer<MisttyGPUUniforms>! = nil
     var dirty: UnsafeMutablePointer<Bool>! = nil
     var rows: UInt16 = 0
@@ -66,7 +51,6 @@ nonisolated public struct RenderTextStyle {
     var compress: Bool = false
     var defaults: CellBatch = .init()
     var frame_latency: Float = 0
-    var effect_mode: UInt8 = 0
     var link_url: Bool = false
     var scroll_output: Bool = false
     var smooth_scroll: Bool = false

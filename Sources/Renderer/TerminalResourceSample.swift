@@ -39,28 +39,26 @@ nonisolated struct TerminalImageResources: Sendable, Codable {
 }
 
 nonisolated extension TerminalRendererResources {
-    init(storage: RenderStorageView) {
+    init(font: FontRasterResources) {
         self.init()
-        gridID = storage.grid_id
-        let mask = TerminalGlyphAtlas.borrow(storage.grayscale_atlas)
-        let color = TerminalGlyphAtlas.borrow(storage.color_atlas)
+        gridID = font.id
+        let mask = font.grayscale
+        let color = font.color
         cpuGrayscaleBytes = UInt64(mask.pixelPlane.count)
         cpuColorBytes = UInt64(color.pixelPlane.count)
         cpuNodeBytes = UInt64(mask.nodeBytes + color.nodeBytes)
-        codepointEntries = UInt64(storage.matches.used)
-        codepointCapacity = UInt64(storage.matches.capacity)
-        let glyphs = TerminalGlyphCache.borrow(storage.glyphs)
+        codepointEntries = UInt64(font.matches.pointee.used)
+        codepointCapacity = UInt64(font.matches.pointee.capacity)
+        let glyphs = font.glyphs
         glyphEntries = UInt64(glyphs.used)
         glyphCapacity = UInt64(glyphs.capacity)
-        for raw in UnsafeBufferPointer(start: storage.textures, count: storage.texture_count) {
-            guard let raw, let texture = Unmanaged<AnyObject>.fromOpaque(raw).takeUnretainedValue() as? any MTLTexture else { continue }
-            let bytes = texture.pixelFormat == .r8Unorm ? 1 : 4
-            gpuTexelBytes += UInt64(texture.width * texture.height * bytes)
-            gpuAllocatedBytes += UInt64(texture.allocatedSize)
-            gpuTextureCount += 1
-        }
-        gpuScrollAllocatedBytes = storage.scroll_bytes
-        gpuScrollTextureCount = storage.scroll_count
+    }
+
+    mutating func add(_ texture: any MTLTexture) {
+        let bytes = texture.pixelFormat == .r8Unorm ? 1 : 4
+        gpuTexelBytes += UInt64(texture.width * texture.height * bytes)
+        gpuAllocatedBytes += UInt64(texture.allocatedSize)
+        gpuTextureCount += 1
     }
 
     mutating func add(_ images: RenderImageSlots) {

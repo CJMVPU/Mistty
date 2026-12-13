@@ -13,7 +13,7 @@ nonisolated extension ActiveScreenCursor {
         cursor.pointee.hyperlink_id = 0
     }
 
-    func copyLink(from owner: UnsafeMutableRawPointer) -> CapacityStatus { beginLink(OwnedCursorLink.view(owner)) }
+    func copyLink(from owner: UnsafeMutablePointer<OwnedCursorLink>) -> CapacityStatus { beginLink(OwnedCursorLink.view(owner)) }
 
     func beginLink(_ source: PageHyperlinkInput) -> CapacityStatus {
         var key = source
@@ -21,7 +21,7 @@ nonisolated extension ActiveScreenCursor {
         if implicit { key.implicit_id = cursor.pointee.hyperlink_implicit_id }
         // Copy before ending the old link. Either input slice can borrow from
         // that link, and several independent capacity increases may be needed.
-        guard let owned = OwnedCursorLink.copy(key, memory: .init(cursor: cursor)) else { return .outOfMemory }
+        guard let owned = OwnedCursorLink.copy(key, memory: .init()) else { return .outOfMemory }
         endLink()
         if implicit { cursor.pointee.hyperlink_implicit_id &+= 1 }
         let status = installLink(owned, grow: true)
@@ -30,7 +30,7 @@ nonisolated extension ActiveScreenCursor {
     }
 
     // Takes ownership of the detached heap handle, including on failure.
-    private func installLink(_ owner: UnsafeMutableRawPointer, grow: Bool) -> CapacityStatus {
+    private func installLink(_ owner: UnsafeMutablePointer<OwnedCursorLink>, grow: Bool) -> CapacityStatus {
         let key = OwnedCursorLink.view(owner)
         while true {
             let view = HistoryPageView(borrowing: page(pin))
@@ -62,7 +62,7 @@ nonisolated extension ActiveScreenCursor {
         }
     }
 
-    func bindDetachedLink(_ owner: UnsafeMutableRawPointer, replaced: Bool) {
+    func bindDetachedLink(_ owner: UnsafeMutablePointer<OwnedCursorLink>, replaced: Bool) {
         if replaced {
             // The page replacement is still being published. Keep the existing
             // implicit ID and avoid recursively replacing the new page.

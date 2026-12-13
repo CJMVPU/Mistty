@@ -1,12 +1,4 @@
-nonisolated public struct MisttyGPUTextureKind: RawRepresentable, Hashable, Sendable {
-    public let rawValue: UInt32
-    public init(rawValue: UInt32) { self.rawValue = rawValue }
-    init(_ value: UInt32 = 0) { rawValue = value }
-
-    static let glyphMask = Self(0)
-    static let colorGlyph = Self(1)
-    static let image = Self(2)
-}
+import Synchronization
 
 nonisolated public struct ScreenEraseRange {
     var blank: UInt64 = 0
@@ -23,12 +15,6 @@ nonisolated public struct ScreenEraseRange {
     var hyperlinks: PageHyperlinkStorage = .init()
 }
 
-nonisolated public struct RowCopySpanRecord {
-    var left: UInt16 = 0
-    var end: UInt16 = 0
-    var rows: UInt16 = 0
-}
-
 nonisolated public struct RenderGrapheme {
     var scalars: UnsafePointer<UInt32>! = nil
     var count: Int = 0
@@ -39,12 +25,6 @@ nonisolated public struct RenderTextRow {
     var tails: UnsafePointer<RenderGrapheme>! = nil
     var columns: Int = 0
     var wraps: Bool = false
-}
-
-nonisolated public struct RenderTextSource {
-    var context: UnsafeMutableRawPointer! = nil
-    var row: ((UnsafeMutableRawPointer?, Int, UnsafeMutablePointer<RenderTextRow>?) -> Void)! = nil
-    var write: (@convention(c) (UnsafeMutableRawPointer?, UnsafePointer<UInt8>?, UnsafePointer<UInt64>?, Int) -> Bool)! = nil
 }
 
 nonisolated public struct ScrollRect {
@@ -151,9 +131,6 @@ nonisolated public struct RowGlyph {
 }
 
 nonisolated public struct RowGlyphLookup {
-    var context: UnsafeMutableRawPointer! = nil
-    var cache: UnsafeRawPointer! = nil
-    var load: ((UnsafeMutableRawPointer?, RenderGlyphKey, UInt16, Bool) -> Bool)! = nil
     var sprite_face: UInt16 = 0
     var strength: UInt8 = 0
     var thicken: Bool = false
@@ -193,26 +170,6 @@ nonisolated public struct RowWorkView {
     var cell_count: Int = 0
     var match_count: Int = 0
     var glyph_count: Int = 0
-}
-
-nonisolated public struct CellRowSource {
-    var glyphs: UnsafeRawPointer! = nil
-    var len: Int = 0
-}
-
-nonisolated public struct CellUploadInput {
-    var rows: UnsafePointer<CellRowSource>! = nil
-    var versions: UnsafePointer<UInt64>! = nil
-    var backgrounds: UnsafeRawPointer! = nil
-    var cursor_before: UnsafeRawPointer! = nil
-    var cursor_after: UnsafeRawPointer! = nil
-    var row_count: Int = 0
-    var columns: Int = 0
-    var glyph_count: Int = 0
-    var revision: UInt64 = 0
-    var row_generation: UInt64 = 0
-    var background_revision: UInt64 = 0
-    var invalidate: Bool = false
 }
 
 nonisolated public struct ScrollRegion {
@@ -300,12 +257,6 @@ nonisolated public struct MisttyGPUSceneStatus {
     var freeze: Bool = false
 }
 
-nonisolated public struct RenderImageTexture {
-    var texture: UnsafeMutableRawPointer! = nil
-    var allocated_bytes: Int = 0
-    var bytes_per_pixel: Int = 0
-}
-
 nonisolated public struct AtlasRegion {
     var x: UInt32 = 0
     var y: UInt32 = 0
@@ -313,43 +264,12 @@ nonisolated public struct AtlasRegion {
     var height: UInt32 = 0
 }
 
-nonisolated public struct RenderImageResources: Sendable {
-    var bgra: UInt32 = 0
-    var bgra_srgb: UInt32 = 0
-    var release: (@convention(c) (UnsafeMutableRawPointer?) -> Void)! = nil
-    var texture: (@Sendable (UnsafeMutableRawPointer?, MisttyGPUTextureKind, Int, Int, UnsafeRawPointer?, Int, UnsafeMutablePointer<RenderImageTexture>?) -> Bool)! = nil
-}
-
 nonisolated public struct RenderImagePixels {
     var data: UnsafeMutablePointer<UInt8>! = nil
-    var owner: UnsafeMutableRawPointer! = nil
+    var owner: UnsafeMutablePointer<Atomic<UInt>>! = nil
     var width: UInt32 = 0
     var height: UInt32 = 0
     var pixel_format: UInt8 = 0
-}
-
-nonisolated public struct RenderImageRecord {
-    var pending: RenderImagePixels = .init()
-    var texture: UnsafeMutableRawPointer! = nil
-    var release: (@convention(c) (UnsafeMutableRawPointer?) -> Void)! = nil
-    var texel_bytes: Int = 0
-    var allocated_bytes: Int = 0
-    var unloading: Bool = false
-    var capture_selected: Bool = false
-}
-
-nonisolated public struct RenderImageEntry {
-    var image: RenderImageRecord = .init()
-    var generation: UInt64 = 0
-}
-
-nonisolated public struct RenderImageSlots {
-    var occupied: UnsafeMutablePointer<UInt8>! = nil
-    var keys: UnsafeMutablePointer<UInt32>! = nil
-    var entries: UnsafeMutablePointer<RenderImageEntry>! = nil
-    var capacity: Int = 0
-    var count: Int = 0
-    var removed: Int = 0
 }
 
 nonisolated public struct RenderImageAnchor {
@@ -401,13 +321,6 @@ nonisolated public struct PreeditLayout {
     var end: UInt16 = 0
 }
 
-nonisolated public struct PreeditDraw {
-    var context: UnsafeMutableRawPointer! = nil
-    var text: ((UnsafeMutableRawPointer?, UInt32, UnsafeMutablePointer<RowGlyph>?) -> Bool)! = nil
-    var underline: ((UnsafeMutableRawPointer?, UnsafeMutablePointer<RowGlyph>?) -> Bool)! = nil
-    var append: (@convention(c) (UnsafeMutableRawPointer?, UInt16, Int) -> UnsafeMutableRawPointer?)! = nil
-}
-
 nonisolated public struct FrameHighlight {
     var first: UInt16 = 0
     var last: UInt16 = 0
@@ -442,23 +355,4 @@ nonisolated public struct CompositionGeometry {
     var cursor_x: UInt16 = 0
     var cursor_y: UInt16 = 0
     var columns: UInt16 = 0
-}
-
-nonisolated public struct RenderStorageView {
-    var grid_id: UInt64 = 0
-    var scroll_bytes: UInt64 = 0
-    var scroll_count: UInt64 = 0
-    var grayscale_atlas: UnsafeRawPointer! = nil
-    var color_atlas: UnsafeRawPointer! = nil
-    var matches: FontMatchTable = .init()
-    var glyphs: UnsafeRawPointer! = nil
-    var textures: UnsafePointer<UnsafeRawPointer?>! = nil
-    var texture_count: Int = 0
-}
-
-nonisolated public struct RenderSceneSettings {
-    var grid: UnsafeMutableRawPointer! = nil
-    var geometry: PaneGeometry = .init()
-    var visible: Bool = false
-    var focused: Bool = false
 }

@@ -61,9 +61,8 @@ struct AppConcurrencyTests {
 
     @Test func appMailboxHonorsCancellationBudgetAndQuitBarrier() {
         let box = AppEventMailbox()
-        let handle = Unmanaged.passUnretained(box).toOpaque()
         var cancelled = false
-        cancelAppEvents(handle, &cancelled)
+        box.cancel(&cancelled)
         var message = AppEvent(session_id: 0, kind: AppEventKind.quit, detail: .init())
         #expect(box.push(message, timeout: 0, cancellation: &cancelled) == 0)
         #expect(box.push(message, timeout: 0, cancellation: nil) == 1)
@@ -104,7 +103,7 @@ struct AppConcurrencyTests {
         weak var accepted: SessionNotice?
         weak var rejected: SessionNotice?
         func message(_ notice: SessionNotice) -> AppEvent {
-            .init(session_id: 42, kind: AppEventKind.notice, detail: .init(notice: Unmanaged.passRetained(notice).toOpaque()))
+            .init(session_id: 42, kind: AppEventKind.notice, detail: .init(notice: notice))
         }
         do {
             let first = SessionNotice(.commandStarted)
@@ -115,7 +114,6 @@ struct AppConcurrencyTests {
             var cancelled = true
             let event = message(second)
             #expect(box?.push(event, timeout: 0, cancellation: &cancelled) == 0)
-            SessionNotice.release(event)
         }
         #expect(accepted != nil && rejected == nil)
         box = nil
@@ -126,7 +124,6 @@ struct AppConcurrencyTests {
         let native = TerminalGridResources.shared
         let expected = UnsafeBufferPointer(start: NativeOptions.shared.catalog.default_palette, count: 256)
         #expect(UnsafeBufferPointer(start: native.builtIn, count: 256).elementsEqual(expected))
-        #expect(native.screen.allocator.vtable == nil && native.screen.io.vtable == nil)
         #expect(native.screen.image_policy.file && native.screen.image_policy.shared_memory)
     }
 
@@ -135,16 +132,17 @@ struct AppConcurrencyTests {
         let config = TerminalRuntime.Config(at: "/dev/null")
         let source = try #require(config.withSessionSource { _, _, _, plan in plan })
         let size = RasterFontSize(points: 14, xdpi: 144, ydpi: 144)
-        let first = try #require(grids.acquire(source, size: size))
-        let second = try #require(grids.acquire(source.forGrid(), size: size))
-        let larger = try #require(grids.acquire(source, size: .init(points: 18, xdpi: 144, ydpi: 144)))
-        #expect(first.key == second.key && first.grid == second.grid)
-        #expect(first.key != larger.key && first.cell.height < larger.cell.height)
-        grids.release(first.key)
-        #expect(grids.count == 2)
-        grids.release(larger.key)
-        #expect(grids.count == 1)
-        grids.release(second.key)
+        do {
+            let first = try #require(grids.acquire(source, size: size))
+            let second = try #require(grids.acquire(source.forGrid(), size: size))
+            #expect(first === second)
+            do {
+                let larger = try #require(grids.acquire(source, size: .init(points: 18, xdpi: 144, ydpi: 144)))
+                #expect(first !== larger && first.cell.height < larger.cell.height)
+                #expect(grids.count == 2)
+            }
+            withExtendedLifetime(second) { #expect(grids.count == 1) }
+        }
         #expect(grids.count == 0)
     }
 
@@ -156,24 +154,21 @@ struct AppConcurrencyTests {
         let missing = FontGridPlan(settings: source.settings)
         #expect(grids.acquire(missing, size: size) == nil && grids.count == 0)
         let first = try #require(grids.acquire(source, size: size))
-        let firstID = UInt(bitPattern: first.key)
+        let firstID = ObjectIdentifier(first)
         DispatchQueue.concurrentPerform(iterations: 128) { _ in
             guard let lease = grids.acquire(source, size: size) else {
                 Issue.record("concurrent font acquisition failed")
                 return
             }
-            #expect(UInt(bitPattern: lease.key) == firstID)
-            grids.release(lease.key)
+            #expect(ObjectIdentifier(lease) == firstID)
         }
-        #expect(grids.count == 1)
-        grids.release(first.key)
-        #expect(grids.count == 0)
+        withExtendedLifetime(first) { #expect(grids.count == 1) }
     }
 
     @Test func queuedWakeupDoesNotRetainApp() async {
         var app: TerminalRuntime.App? = TerminalRuntime.App(configPath: "/dev/null")
         weak let releasedApp = app
-        TerminalRuntime.App.wakeup(Unmanaged.passUnretained(app!).toOpaque())
+        app?.requestTick()
         app = nil
         #expect(releasedApp == nil)
         await withCheckedContinuation { continuation in
@@ -185,14 +180,14 @@ struct AppConcurrencyTests {
     @Test func backgroundWakeupReturnsToMainActor() async throws {
         let app = TerminalRuntime.App(configPath: "/dev/null")
         #expect(app.readiness == .ready)
-        _ = try #require(app.app)
+        try #require(app.isReady)
 
         await Task.detached { @Sendable in
             dispatchPrecondition(condition: .notOnQueue(.main))
-            TerminalRuntime.App.wakeup(Unmanaged.passUnretained(app).toOpaque())
+            app.requestTick()
         }.value
 
-        // Drain the tick queued by wakeup before releasing its unretained C userdata.
+        // Allow the coalesced tick to run on the main actor.
         await withCheckedContinuation { continuation in
             DispatchQueue.main.async { continuation.resume() }
         }

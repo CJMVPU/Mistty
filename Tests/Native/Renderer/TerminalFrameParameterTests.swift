@@ -84,7 +84,9 @@ struct TerminalFrameParameterTests {
         }
     }
 
-    @Test func imageResourceSampleIncludesReplacementsAndDeferredUnloads() {
+    @Test func imageResourceSampleIncludesReplacementsAndDeferredUnloads() throws {
+        let device = try #require(MTLCreateSystemDefaultDevice())
+        let texture = try #require(device.makeTexture(descriptor: .texture2DDescriptor(pixelFormat: .rgba8Unorm, width: 2, height: 2, mipmapped: false)))
         var cache = RenderImageSlots()
         defer { cache.release() }
         for index in 0..<6 {
@@ -95,8 +97,7 @@ struct TerminalFrameParameterTests {
                                             height: 2, pixel_format: PixelLayout.rgba)
             }
             if index >= 2 {
-                entry.image.texture = UnsafeMutableRawPointer(bitPattern: 1)
-                entry.image.release = { _ in }
+                entry.image.texture = texture
                 entry.image.texel_bytes = 24
                 entry.image.allocated_bytes = 128
             }
@@ -146,8 +147,6 @@ struct TerminalFrameParameterTests {
         let device = try #require(MTLCreateSystemDefaultDevice())
         let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba8Unorm, width: 2, height: 2, mipmapped: false)
         let texture = try #require(device.makeTexture(descriptor: descriptor))
-        defer { withExtendedLifetime(texture) {} }
-        let raw = Unmanaged.passUnretained(texture as AnyObject).toOpaque()
         var permitted = false, lookups = 0
         let layers = TerminalImageLayers { permitted ? malloc($0) : nil }
         let placements = (0..<12).map { id in
@@ -159,7 +158,7 @@ struct TerminalFrameParameterTests {
             placements.withUnsafeBufferPointer { input in
                 layers.update(placements: input, revision: 1, textures: textures, belowBackground: 3, belowText: 7) { id in
                     lookups += 1
-                    return id == 1 || id == 4 ? nil : raw
+                    return id == 1 || id == 4 ? nil : texture
                 }
             }
         }
@@ -167,7 +166,7 @@ struct TerminalFrameParameterTests {
         permitted = true
         #expect(update(1))
         #expect(layers.records.map(\.index) == [0, 2, 3, 5, 6, 7, 8, 9, 10, 11])
-        #expect(layers.records.allSatisfy { $0.texture == raw })
+        #expect(layers.records.allSatisfy { $0.texture === texture })
         #expect(layers.belowBackground == 2 && layers.belowText == 5)
         let cached = layers.records.baseAddress, first = lookups
         permitted = false
@@ -230,7 +229,8 @@ struct TerminalFrameParameterTests {
         let index = try #require(pool.claim(wait: true))
         defer { pool.retire(index) }
         let frame = pool.slots[index]
-        #expect(!TerminalRuntime.encodeTerminalFrame(in: frame, pipelines: pipelines, packet: .init(), snapshot: true,
+        let target = try #require(device.makeTexture(descriptor: .texture2DDescriptor(pixelFormat: .rgba8Unorm, width: 2, height: 2, mipmapped: false)))
+        #expect(!TerminalRuntime.encodeTerminalFrame(in: frame, pipelines: pipelines, packet: .init(target: target, readback: nil), snapshot: true,
                                              plane: TerminalImagePlane(), wallpaper: .init()))
         let queue = try #require(device.makeMTL4CommandQueue())
         frame.begin()

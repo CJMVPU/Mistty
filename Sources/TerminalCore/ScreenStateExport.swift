@@ -115,6 +115,6 @@ private nonisolated struct ScreenStateOutput {
     }
 
     private func write(_ bytes: UnsafePointer<UInt8>, count: Int) throws {
-        guard sink.pointee.write(sink.pointee.context, bytes, nil, count) else { throw PageTextOutput.Failure.write }
+        guard sink.pointee.write(bytes, nil, count) else { throw PageTextOutput.Failure.write }
     }
 }

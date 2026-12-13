@@ -3,15 +3,15 @@ import Darwin
 nonisolated enum ConfigurationAtomKind: UInt8 { case empty, boolean, signed, unsigned, float32, float64, text, flags, color, duration, padding = 11, limit, blur, metricScale }
 
 nonisolated extension ConfigurationSchema {
-    static func atom(_ field: ConfigField, in config: UnsafeMutableRawPointer) -> ConfigAtom {
+    static func atom(_ field: ConfigField, in config: OptionGeneration) -> ConfigAtom {
         let input = field.input
         if input.kind == ConfigFieldKind.text {
-            let text = (config + input.offset).load(as: LaunchArg.self)
+            let text = (config.bytes + input.offset).load(as: LaunchArg.self)
             if text.bytes == nil { return .init(data: nil, bits: 0, kind: ConfigurationAtomKind.empty.rawValue) }
             return .init(data: text.bytes, bits: UInt64(text.count), kind: ConfigurationAtomKind.text.rawValue)
         }
         if input.kind == ConfigFieldKind.fontMetric {
-            let metric = config.advanced(by: input.offset).assumingMemoryBound(to: ConfigMetric.self).pointee
+            let metric = config.bytes.advanced(by: input.offset).assumingMemoryBound(to: ConfigMetric.self).pointee
             switch metric.kind {
             case ConfigMetricKind.pixels: return .init(data: nil, bits: UInt64(bitPattern: Int64(metric.value)), kind: ConfigurationAtomKind.signed.rawValue)
             case ConfigMetricKind.scale: return .init(data: nil, bits: metric.value.bitPattern, kind: ConfigurationAtomKind.metricScale.rawValue)
@@ -21,7 +21,7 @@ nonisolated extension ConfigurationSchema {
         precondition(input.scalar_bytes != 0)
         var bits: UInt64 = 0
         withUnsafeMutableBytes(of: &bits) {
-            $0.baseAddress!.copyMemory(from: config.advanced(by: input.offset), byteCount: Int(input.scalar_bytes))
+            $0.baseAddress!.copyMemory(from: config.bytes.advanced(by: input.offset), byteCount: Int(input.scalar_bytes))
         }
         if input.tagged_scalar {
             if bits == UInt32.max { return .init(data: nil, bits: 0, kind: ConfigurationAtomKind.empty.rawValue) }
@@ -73,7 +73,7 @@ nonisolated extension ConfigurationSchema {
 
 /// Borrows field values from an immutable generation while constructing the App display snapshot.
 nonisolated struct ConfigurationDisplay {
-    let config: UnsafeMutableRawPointer
+    let config: OptionGeneration
     let fields: UnsafeBufferPointer<ConfigField>
 
     func field(_ name: StaticString) -> ConfigField {
@@ -97,10 +97,8 @@ nonisolated struct ConfigurationDisplay {
     }
     private func milliseconds(_ key: StaticString) -> UInt { UInt(min(UInt64(UInt32.max), bits(key) / 1_000_000)) }
     private func path(_ key: StaticString) -> ConfigPathRecord {
-        let slot = (config + field(key).input.offset).assumingMemoryBound(to: ConfigPaths.self)
-        var path = ConfigPathEntry()
-        guard let owner = slot.pointee.owner, getConfigurationPath(owner, 0, &path) else { return .init() }
-        return .init(path: UnsafeRawPointer(path.bytes).assumingMemoryBound(to: CChar.self), optional: path.optional)
+        guard let path = config.paths[field(key).order]?.entries.first else { return .init() }
+        return .init(path: path.storage.bytes.assumingMemoryBound(to: CChar.self), optional: path.optional)
     }
 
     func read() -> ConfigView {
@@ -134,7 +132,7 @@ nonisolated struct ConfigurationDisplay {
         view.quick_terminal_autohide = bits("quick-terminal-autohide") != 0
         view.quick_terminal_position = text("quick-terminal-position")
         view.quick_terminal_screen = text("quick-terminal-screen")
-        view.quick_terminal_size = (config + field("quick-terminal-size").input.offset).load(as: ConfigQuickTerminalSize.self)
+        view.quick_terminal_size = (config.bytes + field("quick-terminal-size").input.offset).load(as: ConfigQuickTerminalSize.self)
         view.quick_terminal_space_behavior = text("quick-terminal-space-behavior")
         view.quit_after_last_window_closed = bits("quit-after-last-window-closed") != 0
         view.resize_overlay = text("resize-overlay")
@@ -147,7 +145,7 @@ nonisolated struct ConfigurationDisplay {
         view.undo_timeout = milliseconds("undo-timeout")
         view.unfocused_split_fill = optionalColor("unfocused-split-fill")
         view.unfocused_split_opacity = Double(bitPattern: bits("unfocused-split-opacity"))
-        view.window_decoration = (config + field("window-decoration").input.offset).load(as: WindowDecoration.self)
+        view.window_decoration = (config.bytes + field("window-decoration").input.offset).load(as: WindowDecoration.self)
         view.window_new_tab_position = text("window-new-tab-position")
         view.window_position_x = position("window-position-x")
         view.window_position_y = position("window-position-y")
@@ -161,4 +159,13 @@ nonisolated struct ConfigurationDisplay {
         view.window_title_font_family = text("window-title-font-family")
         return view
     }
+}
+
+nonisolated struct ConfigStorage {
+    var metadata: ConfigMetadata = .init()
+    var session: SessionDefaults = .init()
+    var selection = SessionSelectionPolicy()
+    var display: ConfigView = .init()
+    var fontPlan: FontGridPlan?
+    var font_points: Float = 0
 }

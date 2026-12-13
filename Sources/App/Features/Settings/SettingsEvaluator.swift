@@ -61,12 +61,16 @@ nonisolated struct SettingsEvaluator: Sendable {
         let payload = SettingsPayload(input)
         let light = try TerminalRuntime.ConfigHandle.settingsProjection(payload, source: source, fields: fields, dark: false)
         let dark = try TerminalRuntime.ConfigHandle.settingsProjection(payload, source: source, fields: fields, dark: true)
+        return Projection(values: light.values, darkValues: dark.values,
+                          diagnostics: diagnostics(input, light: light.diagnostics, dark: dark.diagnostics))
+    }
+
+    func diagnostics(_ input: SettingsStore.Input, light: [SettingsDiagnostic], dark: [SettingsDiagnostic]) -> [SettingsDiagnostic] {
         let fieldErrors = fieldDiagnostics(input)
         let explained = Set(fieldErrors.compactMap(\.key))
         var seen = Set<SettingsDiagnostic>()
-        let errors = fieldErrors + (light.diagnostics + dark.diagnostics).filter { !explained.contains($0.key ?? "") }
-        return Projection(values: light.values, darkValues: dark.values,
-                          diagnostics: errors.filter { seen.insert($0).inserted })
+        let errors = fieldErrors + (light + dark).filter { !explained.contains($0.key ?? "") }
+        return errors.filter { seen.insert($0).inserted }
     }
 
     func prepareSave(_ input: SettingsStore.Input, replacing old: SettingsStore.Record, revision: UUID,

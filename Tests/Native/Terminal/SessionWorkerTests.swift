@@ -5,9 +5,10 @@ import Testing
 
 struct SessionWorkerTests {
     @Test func firstFaultOutlivesDeliveryAndClosesAFullMailbox() throws {
-        let worker = try #require(SessionWorker(messageSize: MemoryLayout<Int>.stride))
+        let worker = SessionWorker()
+        try #require(worker.prepareMailbox())
         let mailbox = try #require(worker.mailbox)
-        for var byte in 0..<SessionMailbox.capacity { #expect(mailbox.push(&byte, wait: false)) }
+        for _ in 0..<MailboxLimits.capacity { #expect(mailbox.push(.init(), wait: false)) }
         worker.publishFailure(.init(errorCode: "PtyReadFailed"))
         #expect(mailbox.isClosed && worker.failed)
         let first = worker.takeNotices().failure
@@ -53,9 +54,8 @@ struct SessionWorkerTests {
         let stopped = Mutex(0)
 
         func start(_ worker: SessionWorker) {
-            let accepted = worker.start(context: Unmanaged.passUnretained(self).toOpaque()) { context, value in
-                let counts = Unmanaged<Starts>.fromOpaque(context).takeUnretainedValue()
-                switch SessionWorker.Event(rawValue: value) {
+            let accepted = worker.start { [counts = self] event in
+                switch event {
                 case .start: counts.entered.withLock { $0 += 1 }
                 case .stop: counts.stopped.withLock { $0 += 1 }
                 default: break
@@ -66,7 +66,8 @@ struct SessionWorkerTests {
     }
 
     @Test func concurrentStartAndCloseDeliverOneLifetime() throws {
-        let worker = try #require(SessionWorker(messageSize: 1))
+        let worker = SessionWorker()
+        try #require(worker.prepareMailbox())
         let calls = Starts()
         DispatchQueue.concurrentPerform(iterations: 16) { _ in calls.start(worker) }
         DispatchQueue.concurrentPerform(iterations: 16) { _ in worker.stopAndJoin() }
@@ -75,17 +76,19 @@ struct SessionWorkerTests {
         #expect(calls.entered.withLock { $0 } == 1)
         #expect(calls.stopped.withLock { $0 } == 1)
 
-        let idle = try #require(SessionWorker(messageSize: 1))
+        let idle = SessionWorker()
+        try #require(idle.prepareMailbox())
         idle.stopAndJoin()
         calls.start(idle)
         #expect(calls.accepted.withLock { $0 } == 1)
     }
 
     @Test func resizeKeepsFirstDeadlineWhileSynchronizedOutputRestartsItsTimeout() throws {
-        let worker = try #require(SessionWorker(messageSize: 1))
+        let worker = SessionWorker()
+        try #require(worker.prepareMailbox())
         let timers = Timers(worker)
-        worker.start(context: Unmanaged.passUnretained(timers).toOpaque()) { context, event in
-            Unmanaged<Timers>.fromOpaque(context).takeUnretainedValue().handle(SessionWorker.Event(rawValue: event))
+        worker.start { event in
+            timers.handle(event)
         }
         defer { worker.stopAndJoin(); withExtendedLifetime(timers) {} }
         try #require(timers.resized.wait(timeout: .now() + 2) == .success)

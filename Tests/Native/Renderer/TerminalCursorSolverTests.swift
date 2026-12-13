@@ -4,7 +4,6 @@ import XCTest
 private typealias Solver = TerminalCursorSolver
 private typealias Point = Solver.Point
 private typealias Shape = Solver.Shape
-private typealias Mode = Solver.Mode
 private typealias Sample = Solver.Sample
 private nonisolated struct Geometry {
     let size: Point
@@ -483,9 +482,9 @@ nonisolated final class TerminalCursorSolverTests: XCTestCase {
         }
     }
 
-    func testResponsivePresetKeepsShortInputFastAndSettlesLongMovesSooner() {
+    func testShortAndLongMovesUseDifferentDurationsAndRecover() {
 
-        var s = Solver(mode: .responsive)
+        var s = Solver()
         _ = s.update(Point(0, 0), Point(10, 20), 10, 0, .block)
         _ = s.update(Point(10, 0), s.size, 10, 1, .block)
         approx(Float(0.024), s.duration, 0.000001)
@@ -499,196 +498,119 @@ nonisolated final class TerminalCursorSolverTests: XCTestCase {
         _ = s.update(s.target, s.size, 10, 2.281, .block)
         assertEqual(s.size, s.sample(2.281).size)
         XCTAssertTrue(!s.running)
-        s.reset()
-        assertEqual(Mode.responsive, s.mode)
     }
 
-    func testInstantBodyFollowsRapidAlternatingLongAndShortLinesAtEveryFrameRate() {
-
-        for interval in [1.0 / 60.0, 1.0 / 120.0, 1.0 / 240.0] {
-            for shape in [Shape.block, .bar, .underline] {
-                var s = Solver(mode: .instant)
-                s.record(0, s.update(Point(600, 0), Point(10, 20), 10, 0, shape))
-                for i in 1..<101 {
-                    let now = Double(i) * interval
-                    let target: Point = Point(i % 2 == 0 ? 600 : 80, Float(i) * 20)
-                    let pose = s.update(target, s.size, 10, now, shape)
-                    assertEqual(target, pose.center)
-                    assertEqual(target, s.sample(now + interval / 2).center)
-                    XCTAssertTrue(pose.trail.count > 0 && pose.trail.count <= 32)
-                    XCTAssertTrue(pose.size[0] >= 10 && pose.size[0] <= 11.20001)
-                    s.record(now, pose)
-                }
-                let stop = s.began
-                assertEqual(Int(0), s.sample(stop + 0.041).trail.count)
-                _ = s.update(s.target, s.size, 10, stop + 0.201, shape)
-                XCTAssertTrue(!s.running)
-                assertEqual(s.size, s.sample(stop + 0.201).size)
+    func testRepeatAccelerationFollowsElapsedInputTimeAndKeepsTheTrailDuration() {
+        // Repeat intervals and rendering frequencies must not determine the
+        // final multiplier: 300ms of sustained updates reaches the same cap.
+        for interval in [0.008, 0.016, 0.033, 0.060, 0.100] {
+            var s = Solver()
+            _ = s.update(Point(0, 0), Point(10, 20), 10, 0, .block)
+            _ = s.update(Point(1000, 0), s.size, 10, 1, .block)
+            assertEqual(Float(1), s.speedMultiplier)
+            approx(Solver.maximumDuration, s.duration, 0.000001)
+            var priorMultiplier: Float = 1
+            for i in 1..<101 {
+                let now = 1 + Double(i) * interval
+                let before = s.sample(now)
+                let target: Point = Point(1000 + 100 * Float(i), 0)
+                let after = s.update(target, s.size, 10, now, .block)
+                assertEqual(before.center, after.center)
+                XCTAssertTrue(s.speedMultiplier >= priorMultiplier && s.speedMultiplier <= 2.5)
+                if i == 1 { XCTAssertTrue(s.speedMultiplier < 1.4) }
+                XCTAssertTrue(s.duration >= 0.024 && s.duration <= Solver.maximumDuration)
+                approx(Float(0.040), TerminalCursorTrail.duration, 0.000001)
+                if now >= 1.301 { approx(Float(2.5), s.speedMultiplier, 0.000001) }
+                priorMultiplier = s.speedMultiplier
             }
-        }
-    }
-
-    func testInstantTrailSpansLongJumpsRetainsReversalsAndFadesIndependentlyOfBody() {
-
-        var s = Solver(mode: .instant)
-        s.record(0, s.update(Point(0, 0), Point(10, 20), 10, 0, .block))
-        let jump = s.update(Point(2000, 0), s.size, 10, 1, .block)
-        assertEqual(Point(2000, 0), jump.center)
-        assertEqual(Int(1), jump.trail.count)
-        assertEqual(Point(-2000, 0), jump.trail[0].lowHalf)
-        approx(Float(0.35), jump.trail[0].w, 0.000001)
-        s.record(1, jump)
-        let reversed = s.update(Point(100, 20), s.size, 10, 1.01, .block)
-        assertEqual(Int(2), reversed.trail.count)
-        assertEqual(Point(2000, 0), reversed.center + reversed.trail[0].lowHalf)
-        assertEqual(Point(0, 0), reversed.center + reversed.trail[1].lowHalf)
-        XCTAssertTrue(reversed.trail[1].w < reversed.trail[0].w)
-        s.record(1.01, reversed)
-        let fading = s.sample(1.03)
-        XCTAssertTrue(fading.trail[0].w < reversed.trail[0].w)
-        XCTAssertTrue(fading.size[0] > s.size[0])
-        s.record(1.03, fading)
-        // Stationary submissions must not refresh the lifetime of old edges.
-        let drained = s.sample(1.051)
-        assertEqual(Int(0), drained.trail.count)
-        XCTAssertTrue(drained.size[0] > s.size[0])
-    }
-
-    func testInstantAbortedFramesDoNotInventTrailPointsAndHidePreservesMode() {
-
-        var s = Solver(mode: .instant)
-        s.record(0, s.update(Point(0, 0), Point(10, 20), 10, 0, .block))
-        _ = s.update(Point(1000, 0), s.size, 10, 1, .block)
-        s.hide()
-        let resumed = s.update(Point(1000, 1000), Point(2, 20), 10, 1.01, .bar)
-        assertEqual(s.target, resumed.center)
-        assertEqual(Int(1), resumed.trail.count)
-        assertEqual(Point(0, 0), resumed.center + resumed.trail[0].lowHalf)
-        s.reset()
-        assertEqual(Mode.instant, s.mode)
-        assertEqual(Int(0), s.history.count)
-    }
-
-    func testRepeatAccelerationFollowsElapsedInputTimeAndKeepsThePresetTail() {
-
-        for mode in [Mode.responsive] {
-            // Repeat intervals and rendering frequencies must not determine the
-            // final multiplier: 300ms of sustained updates reaches the same cap.
-            for interval in [0.008, 0.016, 0.033, 0.060, 0.100] {
-                var s = Solver(mode: mode)
-                _ = s.update(Point(0, 0), Point(10, 20), 10, 0, .block)
-                _ = s.update(Point(1000, 0), s.size, 10, 1, .block)
-                assertEqual(Float(1), s.speedMultiplier)
-                approx(Solver.maximumDuration, s.duration, 0.000001)
-                var priorMultiplier: Float = 1
-                for i in 1..<101 {
-                    let now = 1 + Double(i) * interval
-                    let before = s.sample(now)
-                    let target: Point = Point(1000 + 100 * Float(i), 0)
-                    let after = s.update(target, s.size, 10, now, .block)
-                    assertEqual(before.center, after.center)
-                    XCTAssertTrue(s.speedMultiplier >= priorMultiplier && s.speedMultiplier <= 2.5)
-                    if i == 1 { XCTAssertTrue(s.speedMultiplier < 1.4) }
-                    XCTAssertTrue(s.duration >= 0.024 && s.duration <= Solver.maximumDuration)
-                    approx(Float(0.040), TerminalCursorTrail.duration, 0.000001)
-                    if now >= 1.301 { approx(Float(2.5), s.speedMultiplier, 0.000001) }
-                    priorMultiplier = s.speedMultiplier
-                }
-                approx(Solver.maximumDuration / 2.5, s.duration, 0.000001)
-            }
+            approx(Solver.maximumDuration / 2.5, s.duration, 0.000001)
         }
     }
 
     func testReversingOneAxisKeepsUsefulSpeedOnTheOtherWithoutOvershoot() {
 
-        for mode in [Mode.responsive] {
-            for reversedAxis in 0..<2 {
-                var s = Solver(mode: mode)
-                _ = s.update(Point(0, 0), Point(10, 20), 10, 0, .block)
-                _ = s.update(Point(1000, 1000), s.size, 10, 1, .block)
-                let origin = s.sample(1.05).center
-                let incoming = s.velocity(1.05)
-                var delta: Point = Point(1000, 1000)
-                delta[reversedAxis] = -1000
-                let target = origin + delta
-                assertEqual(origin, s.update(target, s.size, 10, 1.05, .block).center)
-                let continuingAxis = 1 - reversedAxis
-                assertEqual(Float(0), s.velocity(1.05)[reversedAxis])
-                approx(incoming[continuingAxis], s.velocity(1.05)[continuingAxis], 0.001)
-                var previous = origin
-                for ms in 1..<202 {
-                    let pose = s.sample(1.05 + Double(ms) / 1000)
-                    for axis in 0..<2 {
-                        let sign = (delta[axis] < 0 ? Float(-1) : 1)
-                        XCTAssertTrue((pose.center[axis] - previous[axis]) * sign >= -0.001)
-                        XCTAssertTrue((target[axis] - pose.center[axis]) * sign >= -0.001)
-                    }
-                    previous = pose.center
+        for reversedAxis in 0..<2 {
+            var s = Solver()
+            _ = s.update(Point(0, 0), Point(10, 20), 10, 0, .block)
+            _ = s.update(Point(1000, 1000), s.size, 10, 1, .block)
+            let origin = s.sample(1.05).center
+            let incoming = s.velocity(1.05)
+            var delta: Point = Point(1000, 1000)
+            delta[reversedAxis] = -1000
+            let target = origin + delta
+            assertEqual(origin, s.update(target, s.size, 10, 1.05, .block).center)
+            let continuingAxis = 1 - reversedAxis
+            assertEqual(Float(0), s.velocity(1.05)[reversedAxis])
+            approx(incoming[continuingAxis], s.velocity(1.05)[continuingAxis], 0.001)
+            var previous = origin
+            for ms in 1..<202 {
+                let pose = s.sample(1.05 + Double(ms) / 1000)
+                for axis in 0..<2 {
+                    let sign = (delta[axis] < 0 ? Float(-1) : 1)
+                    XCTAssertTrue((pose.center[axis] - previous[axis]) * sign >= -0.001)
+                    XCTAssertTrue((target[axis] - pose.center[axis]) * sign >= -0.001)
                 }
-                assertEqual(target, previous)
+                previous = pose.center
             }
+            assertEqual(target, previous)
         }
     }
 
     func testAlternatingVimLineLengthsRetainDownwardSpeedDuringRepeatedTurns() {
 
-        for mode in [Mode.responsive] {
-            var s = Solver(mode: mode)
-            _ = s.update(Point(600, 0), Point(10, 20), 10, 0, .block)
-            _ = s.update(Point(80, 20), s.size, 10, 1, .block)
-            for i in 1..<31 {
-                let now = 1 + Double(i) * 0.033
-                let before = s.sample(now)
-                let speed = s.velocity(now)
-                let target: Point = Point(i % 2 == 0 ? 80 : 600, 20 * Float(i + 1))
-                let after = s.update(target, s.size, 10, now, .block)
-                assertEqual(before.center, after.center)
-                XCTAssertTrue(speed[1] > 0)
-                approx(speed[1], s.velocity(now)[1], 0.001)
-                if speed[0] * (target[0] - before.center[0]) < 0 {
-                    assertEqual(Float(0), s.velocity(now)[0])
-                }
-                let next = s.sample(now + 0.008)
-                XCTAssertTrue(next.center[1] > before.center[1] && next.center[1] <= target[1])
+        var s = Solver()
+        _ = s.update(Point(600, 0), Point(10, 20), 10, 0, .block)
+        _ = s.update(Point(80, 20), s.size, 10, 1, .block)
+        for i in 1..<31 {
+            let now = 1 + Double(i) * 0.033
+            let before = s.sample(now)
+            let speed = s.velocity(now)
+            let target: Point = Point(i % 2 == 0 ? 80 : 600, 20 * Float(i + 1))
+            let after = s.update(target, s.size, 10, now, .block)
+            assertEqual(before.center, after.center)
+            XCTAssertTrue(speed[1] > 0)
+            approx(speed[1], s.velocity(now)[1], 0.001)
+            if speed[0] * (target[0] - before.center[0]) < 0 {
+                assertEqual(Float(0), s.velocity(now)[0])
             }
-            approx(Float(2.5), s.speedMultiplier, 0.000001)
-            // After warming up, the body stays within two rows of the new target,
-            // even while the requested column swings between 8 and 60 every 33ms.
-            XCTAssertTrue(s.target[1] - s.sample(s.began).center[1] < 40)
+            let next = s.sample(now + 0.008)
+            XCTAssertTrue(next.center[1] > before.center[1] && next.center[1] <= target[1])
         }
+        approx(Float(2.5), s.speedMultiplier, 0.000001)
+        // After warming up, the body stays within two rows of the new target,
+        // even while the requested column swings between 8 and 60 every 33ms.
+        XCTAssertTrue(s.target[1] - s.sample(s.began).center[1] < 40)
     }
 
     func testStopRetainsAcceleratedFinalDeadlineThenResetsForAnIsolatedJump() {
 
-        for mode in [Mode.responsive] {
-            var s = Solver(mode: mode)
-            _ = s.update(Point(0, 0), Point(10, 20), 10, 0, .block)
-            for i in 0..<12 {
-                _ = s.update(Point(Float(i + 1) * 1000, 0), s.size, 10, 1 + Double(i) * 0.033, .block)
-            }
-            let start = s.began
-            let duration = s.duration
-            let deadline = start + Double(duration)
-            let multiplier = s.speedMultiplier
-            assertEqual(Float(2.5), multiplier)
-            for i in 1..<10 {
-                let now = start + Double(i) * Double(duration) / 10
-                let expected = s.sample(now)
-                // No more new positions, just normal render callbacks.
-                assertEqual(expected, s.update(s.target, s.size, 10, now, .block))
-                assertEqual(start, s.began)
-                assertEqual(duration, s.duration)
-                assertEqual(multiplier, s.speedMultiplier)
-            }
-            assertEqual(s.target, s.sample(deadline + 0.001).center)
-            assertEqual(Point.zero, s.velocity(deadline + 0.001))
-            _ = s.update(s.target, s.size, 10, start + 1, .block)
-            XCTAssertTrue(!s.running)
-            assertEqual(Float(1), s.speedMultiplier)
-            _ = s.update(s.target + Point(1000, 0), s.size, 10, start + 2, .block)
-            assertEqual(Float(1), s.speedMultiplier)
-            assertEqual(Solver.maximumDuration, s.duration)
+        var s = Solver()
+        _ = s.update(Point(0, 0), Point(10, 20), 10, 0, .block)
+        for i in 0..<12 {
+            _ = s.update(Point(Float(i + 1) * 1000, 0), s.size, 10, 1 + Double(i) * 0.033, .block)
         }
+        let start = s.began
+        let duration = s.duration
+        let deadline = start + Double(duration)
+        let multiplier = s.speedMultiplier
+        assertEqual(Float(2.5), multiplier)
+        for i in 1..<10 {
+            let now = start + Double(i) * Double(duration) / 10
+            let expected = s.sample(now)
+            // No more new positions, just normal render callbacks.
+            assertEqual(expected, s.update(s.target, s.size, 10, now, .block))
+            assertEqual(start, s.began)
+            assertEqual(duration, s.duration)
+            assertEqual(multiplier, s.speedMultiplier)
+        }
+        assertEqual(s.target, s.sample(deadline + 0.001).center)
+        assertEqual(Point.zero, s.velocity(deadline + 0.001))
+        _ = s.update(s.target, s.size, 10, start + 1, .block)
+        XCTAssertTrue(!s.running)
+        assertEqual(Float(1), s.speedMultiplier)
+        _ = s.update(s.target + Point(1000, 0), s.size, 10, start + 2, .block)
+        assertEqual(Float(1), s.speedMultiplier)
+        assertEqual(Solver.maximumDuration, s.duration)
     }
 
     func testRedrawFrequencyDoesNotAccelerateAndSparseTargetsStartFresh() {

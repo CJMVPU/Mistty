@@ -192,17 +192,9 @@ extension TerminalRuntime.Input {
             self.unshiftedCodepoint = unshiftedCodepoint
         }
 
-        /// Executes a closure with a temporary C representation of this KeyEvent.
-        ///
-        /// This method safely converts the Swift KeyEntity to a C `InputKey` struct
-        /// and passes it to the provided closure. The C struct is only valid within the closure's
-        /// execution scope. The text field's C string pointer is managed automatically and will
-        /// be invalid after the closure returns.
-        ///
-        /// - Parameter execute: A closure that receives the C struct and returns a value
-        /// - Returns: The value returned by the closure
+        /// The input key borrows its UTF-8 text only during this call.
         @discardableResult
-        func withCValue<T>(execute: (InputKey) -> T) -> T {
+        func withInputKey<T>(execute: (InputKey) -> T) -> T {
             var keyEvent = InputKey()
             keyEvent.action = action.cAction
             // IME and scripted keys without a native code historically synthesize code zero (A).

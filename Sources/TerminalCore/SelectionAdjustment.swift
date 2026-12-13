@@ -74,7 +74,7 @@ nonisolated extension TerminalGrid {
         let state = view.grid.pointee
         var rows = ScreenContentRows(reader: view.pages.reader)
         rows.adjust(&target, action, chain: state.pages, height: state.rows)
-        end.pointee.setPosition(target)
+        end.pointee.coordinates = target
         let dimensions = view.pages.reader.pointee.dimensions
         let distance = SurfaceTextRead(view: view).viewport.rowDistance(to: target, dimensions: dimensions)
         if distance < 0 || distance >= Int(state.rows) {

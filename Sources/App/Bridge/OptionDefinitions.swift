@@ -154,7 +154,6 @@ nonisolated extension NativeOptions {
         .init("osc-color-report-format", ConfigFieldKind.enum, bytes: 1, bits: 2, suggest: true, choices: "none\08-bit\016-bit\0"),
         .init("vt-kam-allowed", ConfigFieldKind.bool, bytes: 1),
         .init("cursor-effect", ConfigFieldKind.bool, bytes: 1, bits: 1),
-        .init("cursor-effect-mode", ConfigFieldKind.enum, bytes: 1, suggest: true, choices: "responsive\0instant\0"),
         .init("smooth-scroll", ConfigFieldKind.bool, bytes: 1, bits: 1),
         .init("bell-features", ConfigFieldKind.flags, bytes: 1, width: 5, mask: 12, bits: 12, choices: "system\0audio\0attention\0title\0border\0"),
         .init("bell-audio-path", ConfigFieldKind.path),

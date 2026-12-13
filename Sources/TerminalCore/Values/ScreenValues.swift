@@ -23,9 +23,9 @@ nonisolated public struct TerminalModeStorage {
 }
 
 nonisolated public struct TerminalScreens {
-    var primary: UnsafeMutableRawPointer! = nil
-    var alternate: UnsafeMutableRawPointer! = nil
-    var active: UnsafeMutableRawPointer! = nil
+    var primary: UnsafeMutablePointer<ScreenRecord>! = nil
+    var alternate: UnsafeMutablePointer<ScreenRecord>! = nil
+    var active: UnsafeMutablePointer<ScreenRecord>! = nil
     var alternate_generation: Int = 0
     var active_key: UInt8 = 0
 }
@@ -42,11 +42,10 @@ nonisolated public struct TerminalColorBatchStorage {
     var foreground: UnsafeMutablePointer<TerminalDynamicColor>! = nil
     var background: UnsafeMutablePointer<TerminalDynamicColor>! = nil
     var cursor: UnsafeMutablePointer<TerminalDynamicColor>! = nil
-    var context: UnsafeMutableRawPointer! = nil
-    var append: (@convention(c) (UnsafeMutableRawPointer?, UnsafePointer<UInt8>?, Int) -> Bool)! = nil
-    var append_xterm: (@convention(c) (UnsafeMutableRawPointer?, UnsafePointer<UInt8>?, Int, UnsafePointer<UInt8>?, Int) -> Bool)! = nil
-    var changed: (@convention(c) (UnsafeMutableRawPointer?, UInt16, UInt32) -> Void)! = nil
-    var unsupported: (@convention(c) (UnsafeMutableRawPointer?, UInt8, UInt16) -> Void)! = nil
+    var append: ((UnsafePointer<UInt8>?, Int) -> Bool)! = nil
+    var append_xterm: ((UnsafePointer<UInt8>?, Int, UnsafePointer<UInt8>?, Int) -> Bool)! = nil
+    var changed: ((UInt16, UInt32) -> Void)! = nil
+    var unsupported: ((UInt8, UInt16) -> Void)! = nil
     var flags: UnsafeMutablePointer<UInt16>! = nil
     var palette_dirty_mask: UInt16 = 0
 }
@@ -96,13 +95,11 @@ nonisolated public struct TerminalTextStorage {
 }
 
 nonisolated public struct TerminalBufferHeap {
-    var owner: HistoryBlockAllocator = .init()
 }
 
 nonisolated public struct TerminalTabStorage {
     var cols: Int = 0
     var heap_length: Int = 0
-    var owner: HistoryBlockAllocator = .init()
     var heap_bytes: UnsafeMutablePointer<UInt8>! = nil
     var inline_stops: InlineArray<64, UInt8> = .init(repeating: 0)
 }
@@ -143,21 +140,6 @@ nonisolated public struct PageReferenceLedger {
     var living: Int = 0
 }
 
-nonisolated public struct RefView {
-    var table: UnsafeMutablePointer<UInt16>! = nil
-    var items: UnsafeMutableRawPointer! = nil
-    var context: UnsafeRawPointer! = nil
-    var hash: (@convention(c) (UnsafeRawPointer?, UnsafeRawPointer?) -> UInt64)! = nil
-    var equals: (@convention(c) (UnsafeRawPointer?, UnsafeRawPointer?, UnsafeRawPointer?) -> Bool)! = nil
-    var deleted: (@convention(c) (UnsafeRawPointer?, UnsafeRawPointer?) -> Void)! = nil
-    var capacity: UInt16 = 0
-    var mask: UInt16 = 0
-    var stride: UInt16 = 0
-    var metadata_offset: UInt16 = 0
-    var value_offset: UInt16 = 0
-    var value_bytes: UInt16 = 0
-}
-
 nonisolated public struct PageHyperlinkInput {
     var uri: UnsafePointer<UInt8>! = nil
     var uri_length: Int = 0
@@ -187,6 +169,7 @@ nonisolated public struct ScreenPageLinks {
 }
 
 nonisolated public struct ScreenPageChain {
+    var topology: UInt64 = 0
     var first: UnsafeMutablePointer<ScreenPageLinks>! = nil
     var last: UnsafeMutablePointer<ScreenPageLinks>! = nil
 }
@@ -219,7 +202,6 @@ nonisolated public struct ScreenPageReader {
 
 nonisolated public struct ExportPages {
     var reader: UnsafePointer<ScreenPageReader>! = nil
-    var allocator: HistoryBlockAllocator = .init()
 }
 
 nonisolated public struct ScreenViewport {
@@ -267,7 +249,6 @@ nonisolated public struct TrackedSelection {
 
 nonisolated public struct ScreenClone {
     var store: UnsafeMutablePointer<TrackedPinStorage>! = nil
-    var allocator: UnsafeRawPointer! = nil
     var first: UnsafeMutablePointer<ScreenPageLinks>! = nil
     var last: UnsafeMutablePointer<ScreenPageLinks>! = nil
     var active: UnsafePointer<PagePosition>! = nil
@@ -303,8 +284,8 @@ nonisolated public struct CursorPreferences {
 }
 
 nonisolated public struct ActiveCursorStorage {
-    var hyperlink: UnsafeMutableRawPointer! = nil
-    var page_pin: UnsafeMutablePointer<PagePosition>! = nil
+    var hyperlink: UnsafeMutablePointer<OwnedCursorLink>! = nil
+    var page_pin: PinSlot! = nil
     var page_row: UnsafeMutablePointer<UInt64>! = nil
     var page_cell: UnsafeMutablePointer<UInt64>! = nil
     var style: InlineArray<7, UInt32> = .init(repeating: 0)
@@ -364,12 +345,6 @@ nonisolated public struct TerminalEditView {
     var interval: UInt8 = 0
 }
 
-nonisolated public struct ModeCommandResult {
-    var effect: UInt8 = 0
-    var enabled: Bool = false
-    var screen_status: Int8 = 0
-}
-
 nonisolated public struct ScreenGridStorage {
     var pages: ScreenPageChain = .init()
     var page_serial: UInt64 = 0
@@ -396,7 +371,6 @@ nonisolated public struct ScreenGridOptions {
 nonisolated public struct ScreenGridLifetime {
     var storage: HistoryNodeStorage = .init()
     var grid: UnsafeMutablePointer<ScreenGridStorage>! = nil
-    var allocator: UnsafeRawPointer! = nil
 }
 
 nonisolated public struct ActiveScrollFields {
@@ -409,11 +383,10 @@ nonisolated public struct ActiveScrollFields {
 }
 
 nonisolated public struct ScreenPool {
-    var owner: UnsafeMutableRawPointer! = nil
+    var owner: UnsafeMutablePointer<TerminalPagePool>! = nil
 }
 
 nonisolated public struct ScreenPools {
-    var alloc: HistoryBlockAllocator = .init()
     var nodes: ScreenPool = .init()
     var pages: ScreenPool = .init()
     var vm_tag: UInt8 = 0
@@ -444,8 +417,6 @@ nonisolated public struct SemanticPrompt {
 }
 
 nonisolated public struct ScreenRecord {
-    var io: IOContext = .init()
-    var alloc: HistoryBlockAllocator = .init()
     var pages: ScreenPages = .init()
     var cursor: ActiveCursorStorage = .init()
     var tracked_selection: TrackedSelection = .init()
@@ -463,13 +434,10 @@ nonisolated public struct ScreenRecord {
 
 nonisolated public struct ActiveCursorAccess {
     var reader: ScreenPageReader = .init()
-    var test_pages: UnsafePointer<HistoryBlockAllocator>! = nil
 }
 
 nonisolated public struct ScreenFactory {
     var lifetime: UnsafePointer<ActiveCursorAccess>! = nil
-    var io: IOContext = .init()
-    var allocator: HistoryBlockAllocator = .init()
     var options: ScreenGridOptions = .init()
     var image_policy: KittyInputPolicy = .init()
     var image_budget: Int = 0
@@ -484,7 +452,6 @@ nonisolated public struct ScreenSwitchCursor {
 }
 
 nonisolated public struct ScreenSwitchState {
-    var context: UnsafeMutableRawPointer! = nil
     var current: ScreenSwitchCursor = .init()
     var access: UnsafePointer<ActiveCursorAccess>! = nil
     var modes: UnsafeMutablePointer<TerminalModeStorage>! = nil
@@ -495,7 +462,6 @@ nonisolated public struct ScreenSwitchState {
     var scroll_epoch: UnsafeMutablePointer<UInt64>! = nil
     var viewport_fraction: UnsafeMutablePointer<Double>! = nil
     var dirty_byte: UnsafeMutablePointer<UInt8>! = nil
-    var clear_screen: (@convention(c) (UnsafeMutableRawPointer?) -> Void)! = nil
     var clear_mask: UInt8 = 0
 }
 
@@ -513,7 +479,7 @@ nonisolated public struct TerminalStart {
 
 nonisolated public struct ScreenResizeFields {
     var grid: UnsafeMutablePointer<PageGridResize>! = nil
-    var allow: (@convention(c) (Bool) -> Bool)! = nil
+    var allow: ((Bool) -> Bool)! = nil
     var pins: UnsafeMutablePointer<TrackedPinStorage>! = nil
     var cursor: UnsafeMutablePointer<ActiveCursorStorage>! = nil
     var access: UnsafePointer<ActiveCursorAccess>! = nil
@@ -540,8 +506,8 @@ nonisolated public struct GridResizeOperations {
     var scroll_epoch: UnsafeMutablePointer<UInt64>! = nil
     var viewport_fraction: UnsafeMutablePointer<Double>! = nil
     var buffers: UnsafeMutablePointer<TerminalBuffers>! = nil
-    var report_replacement: (@convention(c) (Bool) -> Void)! = nil
-    var allow: (@convention(c) (UInt8) -> Bool)! = nil
+    var report_replacement: ((Bool) -> Void)! = nil
+    var allow: ((UInt8) -> Bool)! = nil
     var redraw: UInt8 = 0
     var pull_scrollback: Bool = false
 }
@@ -569,10 +535,9 @@ nonisolated public struct GroundControls {
 }
 
 nonisolated public struct GroundTextBatch {
-    var stream: UnsafeMutableRawPointer! = nil
     var native: UnsafeMutablePointer<GroundControls>! = nil
     var scalars: UnsafeMutablePointer<UInt32>! = nil
-    var controls: ((UnsafeMutableRawPointer?, UnsafeMutablePointer<ScalarPrintScreen>?, UnsafePointer<UInt32>?, Int, UInt8) -> Void)! = nil
+    var controls: ((UnsafePointer<UInt32>, Int, UInt8) -> Void)! = nil
 }
 
 nonisolated public struct ReflowMetrics {
@@ -606,13 +571,6 @@ nonisolated public struct RunSpan {
     var face: UInt16 = 0
 }
 
-nonisolated public struct RunFonts {
-    var context: UnsafeMutableRawPointer! = nil
-    var cache: UnsafePointer<FontMatchTable>! = nil
-    var load: ((UnsafeMutableRawPointer?, FontMatch) -> Int32)! = nil
-    var supports: (@convention(c) (UnsafeMutableRawPointer?, UInt16, UInt32, UInt8) -> Bool)! = nil
-}
-
 nonisolated public struct DiagnosticRecord {
     var key: UnsafePointer<CChar>! = nil
     var detail: UnsafePointer<CChar>! = nil
@@ -627,11 +585,6 @@ nonisolated public struct DiagnosticRecord {
 nonisolated public struct LaunchArg {
     var bytes: UnsafePointer<UInt8>! = nil
     var count: Int = 0
-}
-
-nonisolated public struct TextRange {
-    var location: UInt = 0
-    var length: UInt = 0
 }
 
 nonisolated public struct FrameScrollJournal {
@@ -685,16 +638,15 @@ nonisolated public struct LaunchCommand {
     var count: Int = 0
 }
 
-nonisolated public struct LaunchVariable {
-    var key: LaunchArg = .init()
-    var value: LaunchArg = .init()
+nonisolated struct LaunchVariable: Equatable {
+    let key, value: [UInt8]
 }
 
 nonisolated public struct SessionGridDefaults {
     var foreground: ConfigColor = .init()
     var background: ConfigColor = .init()
     var cursor: ConfigColor = .init()
-    var palette: UnsafePointer<ConfigColor>! = nil
+    var palette: [UInt32]?
     var image_budget: Int = 0
     var scrollback_bytes: Int = 0
     var scrollback_lines: Int = 0
@@ -763,11 +715,4 @@ nonisolated public struct AtlasGlyph {
     var region: AtlasRegion = .init()
     var offset_x: Int32 = 0
     var offset_y: Int32 = 0
-}
-
-nonisolated public struct LoadedFace {
-    var owner: UnsafeMutableRawPointer! = nil
-    var font: UnsafeMutableRawPointer! = nil
-    var colors: UnsafeMutableRawPointer! = nil
-    var bold_width: Double = 0
 }

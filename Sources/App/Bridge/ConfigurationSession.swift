@@ -36,27 +36,9 @@ nonisolated struct SessionSelectionPolicy {
 
 nonisolated enum SelectionAccess: UInt8 { case deny, allow, ask }
 
-/// The session copies its launch operands when it starts. Until then these
-/// contiguous arrays belong to the same immutable generation as their strings.
-nonisolated final class ConfigurationSessionBuffers {
-    var selection = SessionSelectionPolicy()
-    var palette: UnsafeMutablePointer<ConfigColor>?
-    var environment: UnsafeMutablePointer<LaunchVariable>?
-    var inputs: UnsafeMutablePointer<ConfigInput>?
-
-    struct AllocationFailure: Error {}
-    static func allocate<T>(_ type: T.Type, count: Int) throws -> UnsafeMutablePointer<T>? {
-        guard count > 0 else { return nil }
-        guard let memory = calloc(count, MemoryLayout<T>.stride) else { throw AllocationFailure() }
-        return memory.bindMemory(to: type, capacity: count)
-    }
-
-    deinit { free(inputs); free(environment); free(palette) }
-}
-
 nonisolated extension ConfigurationDisplay {
     func slot<T>(_ name: StaticString, as type: T.Type) -> T {
-        (config + field(name).input.offset).load(as: type)
+        (config.bytes + field(name).input.offset).load(as: type)
     }
 
     private func argument(_ name: StaticString) -> LaunchArg {
@@ -65,11 +47,10 @@ nonisolated extension ConfigurationDisplay {
     }
 
     func metadata(layout: OptionLayout, catalog: OptionCatalog) -> ConfigMetadata {
-        let diagnostics = (config + layout.diagnostics).load(as: ConfigDiagnostics.self)
-        let dependent = (config + layout.theme_dependent).load(as: Bool.self)
+        let diagnostics = (config.bytes + layout.diagnostics).load(as: ConfigDiagnostics.self)
         return .init(diagnostics: diagnostics.entries, count: diagnostics.count,
-                     sources: (config + layout.sources).load(as: UnsafeMutableRawPointer?.self),
-                     theme: dependent ? (config + layout.appearance).load(as: Int8.self) : -1,
+                     sources: config.sources,
+                     theme: config.themeDependent ? (config.dark ? 1 : 0) : -1,
                      fields: catalog.fields, field_count: catalog.count)
     }
 
@@ -99,10 +80,10 @@ nonisolated extension ConfigurationDisplay {
     }
 
     func palette(layout: OptionLayout, catalog: OptionCatalog,
-                 grid: SessionGridDefaults) -> [ConfigColor]? {
+                 grid: SessionGridDefaults) -> [UInt32]? {
         let count = 256
-        let colors = (config + layout.palette_value).assumingMemoryBound(to: UInt32.self)
-        let mask = (config + layout.palette_mask).assumingMemoryBound(to: UInt64.self)
+        let colors = (config.bytes + layout.palette_value).assumingMemoryBound(to: UInt32.self)
+        let mask = (config.bytes + layout.palette_mask).assumingMemoryBound(to: UInt64.self)
         let generate = bits("palette-generate") != 0 && (0..<4).contains { mask[$0] != 0 }
         if !generate && memcmp(colors, catalog.default_palette, count * MemoryLayout<UInt32>.stride) == 0 { return nil }
         var values = Array(UnsafeBufferPointer(start: colors, count: count))
@@ -114,7 +95,7 @@ nonisolated extension ConfigurationDisplay {
             }
         }
         guard !values.elementsEqual(UnsafeBufferPointer(start: catalog.default_palette, count: count)) else { return nil }
-        return values.map { .init(r: UInt8(truncatingIfNeeded: $0), g: UInt8(truncatingIfNeeded: $0 >> 8), b: UInt8(truncatingIfNeeded: $0 >> 16)) }
+        return values
     }
 
     private func clipboardAccess(_ key: StaticString) -> UInt8 {
@@ -126,7 +107,7 @@ nonisolated extension ConfigurationDisplay {
     }
 
     func session(layout: OptionLayout, catalog: OptionCatalog,
-                 buffers: ConfigurationSessionBuffers) throws -> SessionDefaults {
+                 selection: inout SessionSelectionPolicy) -> SessionDefaults {
         var result = SessionDefaults()
         result.grid = gridDefaults()
         func choice(_ key: StaticString) -> String {
@@ -135,7 +116,7 @@ nonisolated extension ConfigurationDisplay {
             return String(bytes: UnsafeBufferPointer(start: data, count: Int(value.bits)), encoding: .utf8) ?? ""
         }
         let multiplier = slot("mouse-scroll-multiplier", as: ScrollMultiplier.self)
-        buffers.selection.input = .init(capture: .init(rawValue: choice("mouse-shift-capture")) ?? .disabled,
+        selection.input = .init(capture: .init(rawValue: choice("mouse-shift-capture")) ?? .disabled,
             preview: .init(rawValue: choice("link-previews")) ?? .all,
             right: .init(rawValue: choice("right-click-action")) ?? .menu,
             middle: .init(rawValue: choice("middle-click-action")) ?? .primary,
@@ -146,21 +127,20 @@ nonisolated extension ConfigurationDisplay {
             followTyping: bits("scroll-to-bottom") & 1 != 0,
             desktopNotifications: bits("desktop-notifications") != 0,
             hasTitle: slot("title", as: UnsafePointer<CChar>?.self) != nil,
-            wordCharacters: Array(slot("selection-word-chars", as: ConfigBoundaries.self).values))
+            wordCharacters: config.boundaries.values)
         let destination = atom("copy-on-select")
         let name = String(bytes: UnsafeBufferPointer(start: destination.data, count: Int(destination.bits)), encoding: .utf8) ?? ""
-        buffers.selection.destination = SessionSelectionPolicy.Destination(rawValue: name) ?? .none
-        buffers.selection.promptClick = bits("cursor-click-to-move") != 0
-        buffers.selection.repeatInterval = bits("click-repeat-interval") * 1_000_000
-        buffers.selection.clearAfterCopy = bits("selection-clear-on-copy") != 0
-        buffers.selection.rules.trim = bits("clipboard-trim-trailing-spaces") != 0
-        if let owner = slot("clipboard-codepoint-map", as: ConfigMappings.self).owner {
-            for row in CodepointMapping.Store.borrow(owner).rows {
-                buffers.selection.rules.ranges.append(contentsOf: [row.first, row.last])
-                buffers.selection.rules.replacements.append(.init(scalar: row.scalar, text: row.text))
-            }
+        selection.destination = SessionSelectionPolicy.Destination(rawValue: name) ?? .none
+        selection.promptClick = bits("cursor-click-to-move") != 0
+        selection.repeatInterval = bits("click-repeat-interval") * 1_000_000
+        selection.clearAfterCopy = bits("selection-clear-on-copy") != 0
+        selection.rules.trim = bits("clipboard-trim-trailing-spaces") != 0
+        for row in config.clipboardMappings {
+            selection.rules.ranges.append(contentsOf: [row.first, row.last])
+            selection.rules.replacements.append(.init(scalar: row.scalar, text: row.text))
         }
-        result.enquiry = argument("enquiry-response")
+        let enquiry = argument("enquiry-response")
+        result.enquiry = Array(UnsafeBufferPointer(start: enquiry.bytes, count: enquiry.count))
         result.clipboard_write_limit = Int(bitPattern: UInt(bits("clipboard-write-limit-bytes")))
         result.scroll_on_output = bits("scroll-to-bottom") & 2 != 0
         let format = argument("osc-color-report-format")
@@ -174,23 +154,9 @@ nonisolated extension ConfigurationDisplay {
                               protect_paste: slot("clipboard-paste-protection", as: Bool.self),
                               trust_bracketed_paste: slot("clipboard-paste-bracketed-safe", as: Bool.self),
                               clipboard_read: clipboardAccess("clipboard-read"), clipboard_write: clipboardAccess("clipboard-write"))
-        if let colors = palette(layout: layout, catalog: catalog, grid: result.grid) {
-            buffers.palette = try ConfigurationSessionBuffers.allocate(ConfigColor.self, count: colors.count)
-            colors.withUnsafeBufferPointer { buffers.palette!.initialize(from: $0.baseAddress!, count: $0.count) }
-            result.grid.palette = UnsafePointer(buffers.palette)
-        }
-        if let owner = slot("env", as: UnsafeMutableRawPointer?.self) {
-            result.environment_count = ConfigurationEnvironment.borrow(owner).entries.count
-            buffers.environment = try ConfigurationSessionBuffers.allocate(LaunchVariable.self, count: result.environment_count)
-            for index in 0..<result.environment_count { getConfigurationEnvironment(owner, index, buffers.environment! + index) }
-            result.environment = UnsafePointer(buffers.environment)
-        }
-        if let owner = slot("input", as: ConfigSourcesField.self).owner {
-            result.input_count = ConfigurationInitialInputs.borrow(owner).rows.count
-            buffers.inputs = try ConfigurationSessionBuffers.allocate(ConfigInput.self, count: result.input_count)
-            for index in 0..<result.input_count { getInitialInput(owner, index, buffers.inputs! + index) }
-            result.inputs = UnsafePointer(buffers.inputs)
-        }
+        result.grid.palette = palette(layout: layout, catalog: catalog, grid: result.grid)
+        result.environment = config.environment.entries
+        result.inputs = config.inputs.rows.map(\.input)
         let horizontal = bits("window-padding-x"), vertical = bits("window-padding-y")
         result.layout.padding = .init(top: UInt32(truncatingIfNeeded: vertical), bottom: UInt32(vertical >> 32),
                                       right: UInt32(horizontal >> 32), left: UInt32(truncatingIfNeeded: horizontal))

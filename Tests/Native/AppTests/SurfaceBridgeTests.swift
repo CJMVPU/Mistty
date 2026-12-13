@@ -287,7 +287,7 @@ import Testing
         let setup = ["?7;6h", "?7;6s", "?7;6l", "?7$p", "?6$p", "?7;6r", "?7$p", "?6$p"].map { csi + $0 }.joined()
         let values = ["?7;2$y", "?6;2$y", "?7;1$y", "?6;1$y"].map { csi + $0 }.joined()
         // This read produces more replies than the control mailbox has slots.
-        let repeats = SessionMailbox.capacity * 3
+        let repeats = MailboxLimits.capacity * 3
         let requests = String(repeating: csi + "?117$p" + csi + "5n", count: repeats)
         let replies = String(repeating: csi + "?117;4$y" + csi + "0n", count: repeats)
         try await assertTerminalReplies(setup + requests, expected: Data((values + replies).utf8))
@@ -323,7 +323,7 @@ import Testing
         let request = esc + "P+q436f;FFFF;;616d;6b6273;637570" + end + esc + "P$qm" + end
         let fields = ["436F=323536", "616D", "6B6273=7F", "637570=5C455B256925703125643B257032256448"]
         let response = fields.map { esc + "P1+r" + $0 + end }.joined() + esc + "P1$r0;1;" + colors + "m" + end
-        let count = SessionMailbox.capacity / 4 + 1
+        let count = MailboxLimits.capacity / 4 + 1
         let payload = setup + String(repeating: request, count: count) + esc + "[>q"
         let expected = String(repeating: response, count: count) + esc + "P>|mistty " + NativeBuild.version + end
         try await assertTerminalReplies(payload, expected: Data(expected.utf8))
@@ -1167,17 +1167,17 @@ import Testing
             let code = try #require(key.keyCode)
             #expect(TerminalRuntime.Input.Key(keyCode: code) == key)
             let event = TerminalRuntime.Input.KeyEvent(keyCode: UInt32(code), action: .press)
-            event.withCValue { value in
+            event.withInputKey { value in
                 #expect(value.physical_key == (key.terminalBindingKey?.cKey ?? PhysicalKeyCode.unidentified))
             }
         }
         // JIS Yen can produce layout text but has no legacy physical binding.
-        TerminalRuntime.Input.KeyEvent(keyCode: 0x5d, action: .press, text: "¥").withCValue {
+        TerminalRuntime.Input.KeyEvent(keyCode: 0x5d, action: .press, text: "¥").withInputKey {
             #expect($0.physical_key == PhysicalKeyCode.unidentified)
             #expect(String(cString: $0.text) == "¥")
         }
         // A code that cannot fit a macOS virtual key must never alias key A.
-        TerminalRuntime.Input.KeyEvent(keyCode: 0x10000, action: .press).withCValue {
+        TerminalRuntime.Input.KeyEvent(keyCode: 0x10000, action: .press).withInputKey {
             #expect($0.physical_key == PhysicalKeyCode.unidentified)
         }
     }
@@ -1186,7 +1186,7 @@ import Testing
         let event = TerminalRuntime.Input.KeyEvent(
             keyCode: 65535, action: .repeat, text: "中文🙂", composing: true,
             mods: [.alt, .shiftRight], consumedMods: [.alt], unshiftedCodepoint: 0x4E2D)
-        event.withCValue { value in
+        event.withInputKey { value in
             #expect(event.keyCode == 65535)
             #expect(value.physical_key == PhysicalKeyCode.unidentified)
             #expect(value.action == InputAction.repeat)
@@ -1196,7 +1196,7 @@ import Testing
             #expect(value.consumed_mods == event.consumedMods.cMods)
             #expect(value.unshifted_codepoint == 0x4E2D)
         }
-        TerminalRuntime.Input.KeyEvent(keyCode: 0, action: .press, text: "提交").withCValue {
+        TerminalRuntime.Input.KeyEvent(keyCode: 0, action: .press, text: "提交").withInputKey {
             #expect($0.physical_key == PhysicalKeyCode.a)
             #expect(!$0.composing)
             #expect(String(cString: $0.text) == "提交")
@@ -2396,9 +2396,7 @@ import Testing
         let view = TerminalRuntime.SurfaceView(app, baseConfig: config)
         let other = TerminalRuntime.SurfaceView(app, baseConfig: config)
         let core = try #require(view.surfaceModel)
-        let target = ApplicationActionTarget(tag: TargetTag.surface,
-                                     target: .init(surface: core.unsafeCValue),
-                                     surface_userdata: Unmanaged.passUnretained(core.callbackContext).toOpaque())
+        let target = ApplicationActionTarget(core.callbackContext)
         func deliver(_ tag: ActionKind, _ value: ActionPayload) {
             #expect(TerminalRuntime.App.action(app, target: target, action: .init(tag: tag, action: value)))
         }

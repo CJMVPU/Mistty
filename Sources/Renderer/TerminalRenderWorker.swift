@@ -7,7 +7,7 @@ import Synchronization
 /// steps run serially; the window compositor still draws on its own thread.
 nonisolated final class TerminalRenderWorker: @unchecked Sendable {
     enum Event: UInt8 { case start, mailbox, timer, compress, finish }
-    typealias Handler = @convention(c) (UnsafeMutableRawPointer, UInt8, UInt8) -> UInt16
+    typealias Handler = @Sendable (Event, UInt8) -> UInt16
     typealias Spawn = (inout pthread_t?, UnsafeMutableRawPointer) -> Int32
 
     private struct Events: OptionSet, Sendable {
@@ -45,7 +45,7 @@ nonisolated final class TerminalRenderWorker: @unchecked Sendable {
     private var phase = Phase.ready
     private let signal: Signal
     let scheduler: TerminalFrameScheduler
-    private var receiver: (UnsafeMutableRawPointer, Handler)?
+    private var receiver: Handler?
 
     init(slowBlink: Bool = false) {
         let signal = Signal()
@@ -53,10 +53,10 @@ nonisolated final class TerminalRenderWorker: @unchecked Sendable {
         scheduler = TerminalFrameScheduler(blinkInterval: slowBlink ? 3_000 : 600) { signal.post(.timer) }
     }
 
-    func start(context: UnsafeMutableRawPointer, handler: @escaping Handler, spawn: Spawn = spawnThread) -> Int32 {
+    func start(handler: @escaping Handler, spawn: Spawn = spawnThread) -> Int32 {
         lifecycle.withLock {
             guard case .ready = phase else { return EALREADY }
-            receiver = (context, handler)
+            receiver = handler
             var thread: pthread_t?
             let result = spawn(&thread, Unmanaged.passUnretained(self).toOpaque())
             guard result == 0 else { receiver = nil; return result }
@@ -116,30 +116,30 @@ nonisolated final class TerminalRenderWorker: @unchecked Sendable {
     }
 
     private func run() {
-        let (context, handler) = receiver!
-        _ = handler(context, Event.start.rawValue, 0)
+        let handler = receiver!
+        _ = handler(.start, 0)
         var deadline: DispatchTime?
         while true {
             let events = signal.wait(until: deadline)
             if events.contains(.stop) { break }
             autoreleasepool {
                 if events.contains(.mailbox) {
-                    let delay = handler(context, Event.mailbox.rawValue, deadline == nil ? 0 : 1)
+                    let delay = handler(.mailbox, deadline == nil ? 0 : 1)
                     if delay > 0 { deadline = .now() + .milliseconds(Int(delay)) }
                 }
                 if events.contains(.timer) {
                     let (ready, visible) = scheduler.take()
-                    _ = handler(context, Event.timer.rawValue, ready.rawValue | (visible ? 4 : 0))
+                    _ = handler(.timer, ready.rawValue | (visible ? 4 : 0))
                 }
                 // Check after every bounded mailbox batch so a steady stream
                 // of redraws cannot starve a due compression step.
                 if let due = deadline, due <= .now() {
-                    let delay = handler(context, Event.compress.rawValue, 0)
+                    let delay = handler(.compress, 0)
                     deadline = delay == 0 ? nil : .now() + .milliseconds(Int(delay))
                 }
             }
         }
-        _ = handler(context, Event.finish.rawValue, 0)
+        _ = handler(.finish, 0)
     }
 
     static func setPriority(visible: Bool, focused: Bool) -> Int32 {

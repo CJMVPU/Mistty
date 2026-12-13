@@ -7,16 +7,15 @@ nonisolated struct ScreenGesture: GestureProvider {
     var screens: TerminalScreens { grid.screens.pointee }
     var dimensions: Int { view.pages.reader.pointee.dimensions }
 
-    func track(_ pin: UnsafePointer<PagePosition>) -> UnsafeMutablePointer<PagePosition>? {
-        guard let slot = TrackedPins.create(&view.grid.pointee.tracked_pins, grid.activeStorage.page_allocator) else { return nil }
-        slot.pointee.setPosition(pin.pointee)
-        return UnsafeMutableRawPointer(slot).assumingMemoryBound(to: PagePosition.self)
+    func track(_ pin: UnsafePointer<PagePosition>) -> PinSlot? {
+        guard let slot = TrackedPins.create(&view.grid.pointee.tracked_pins) else { return nil }
+        slot.pointee.coordinates = pin.pointee
+        return slot
     }
 
-    func untrack(_ screen: UnsafeMutableRawPointer, _ pin: UnsafeMutablePointer<PagePosition>) {
+    func untrack(_ screen: UnsafeMutablePointer<ScreenRecord>, _ pin: PinSlot) {
         let resources = grid.lifetime.storage(of: screen)
-        TrackedPins.release(&resources.grid.grid.pointee.tracked_pins,
-                            UnsafeMutableRawPointer(pin).assumingMemoryBound(to: TrackedPinSlot.self))
+        TrackedPins.release(&resources.grid.grid.pointee.tracked_pins, pin)
     }
 
     var hit: PagePosition? {
@@ -57,7 +56,7 @@ nonisolated struct ScreenGesture: GestureProvider {
         guard mode != 0, grid.cursorAtPrompt, view.selection.start == nil, let position = hit else { return nil }
         let cursor = screen.scroll.cursor!
         var scan = ScreenPrompts(reader: view.pages.reader)
-        var start: PagePosition? = cursor.pointee.page_pin.pointee
+        var start: PagePosition? = cursor.pointee.page_pin.pointee.coordinates
         guard let prompt = scan.next(from: &start, forward: false), !position.precedes(prompt) else { return nil }
         if mode <= 2 {
             let row = mode == 1 ? Int(view.mouse_y) : max(0, Int(view.mouse_y) - Int(prompt.y))

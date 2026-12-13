@@ -6,7 +6,7 @@ nonisolated struct ActiveScreenCursor {
     let cursor: Cursor
     let access: UnsafePointer<ActiveCursorAccess>
 
-    var pin: PagePosition { cursor.pointee.page_pin.pointee }
+    var pin: PagePosition { cursor.pointee.page_pin.pointee.coordinates }
     var dimensions: Int { access.pointee.dimensions }
 
     var background: UInt64 { PageStyleKeys().color(UnsafeRawPointer(cursor.pointer(to: \.style)!), at: .background) }
@@ -44,12 +44,12 @@ nonisolated struct ActiveScreenCursor {
     static func step(_ cursor: Cursor, by delta: Int32) {
         cursor.pointee.page_cell += Int(delta)
         let amount = UInt16(truncatingIfNeeded: delta)
-        cursor.pointee.page_pin.pointee.x &+= amount
+        cursor.pointee.page_pin.pointee.coordinates.x &+= amount
         cursor.pointee.x &+= amount
     }
 
     func horizontal(_ x: UInt16) {
-        cursor.pointee.page_pin.pointee.x = x
+        cursor.pointee.page_pin.pointee.coordinates.x = x
         cursor.pointee.page_cell = location(pin).cell
         cursor.pointee.x = x
     }
@@ -133,7 +133,7 @@ nonisolated struct ActiveScreenCursor {
             // Style growth can reload this cursor on a new page before link binding.
             cursor.pointee.hyperlink = nil
         }
-        cursor.pointee.page_pin.pointee = target
+        cursor.pointee.page_pin.pointee.coordinates = target
         cursor.pointee.page_row = destination.row
         cursor.pointee.page_cell = destination.cell
         if managed {
@@ -154,7 +154,7 @@ nonisolated struct ActiveScreenCursor {
         }
         if target.node == origin.node {
             cursor.pointee.page_row.pointee |= 1 << 40
-            cursor.pointee.page_pin.pointee = target
+            cursor.pointee.page_pin.pointee.coordinates = target
             refresh()
         } else {
             change(to: target)

@@ -6,7 +6,7 @@ import Testing
 struct PaneUpdateCycleTests {
     @Test nonisolated func renderCommandsKeepTheSuffixAfterRejectionAndDeferNewArrivals() {
         let queue = PaneMailbox()
-        for i in 0..<SessionMailbox.capacity { #expect(queue.push(.focus(i.isMultiple(of: 3)), wait: false)) }
+        for i in 0..<MailboxLimits.capacity { #expect(queue.push(.focus(i.isMultiple(of: 3)), wait: false)) }
         #expect(!queue.push(.blink, wait: false))
         var seen = [Bool]()
         func accept(_ command: PaneCommand) -> Bool {
@@ -15,18 +15,18 @@ struct PaneUpdateCycleTests {
             return true
         }
         let more = queue.drain(accept)
-        #expect(more && seen.count == SessionMailbox.batchSize)
+        #expect(more && seen.count == MailboxLimits.batchSize)
         let retry = queue.drain { command in
             _ = accept(command)
             return false
         }
-        #expect(retry && seen.count == SessionMailbox.batchSize + 1)
+        #expect(retry && seen.count == MailboxLimits.batchSize + 1)
         let added = queue.drain { command in
-            if seen.count == SessionMailbox.batchSize + 1 { #expect(queue.push(.blink)) }
+            if seen.count == MailboxLimits.batchSize + 1 { #expect(queue.push(.blink)) }
             return accept(command)
         }
         #expect(added && queue.pending == 1)
-        #expect(seen == (0..<SessionMailbox.capacity).map { $0.isMultiple(of: 3) })
+        #expect(seen == (0..<MailboxLimits.capacity).map { $0.isMultiple(of: 3) })
         var blink = false
         let finished = queue.drain { command in
             if case .blink = command { blink = true }
@@ -54,24 +54,29 @@ struct PaneUpdateCycleTests {
         #expect(clear.matches.isEmpty && clear.selected.isEmpty)
     }
 
-    @Test @MainActor func queuedFontTransfersReleaseExactlyTheSupersededGridsOnShutdown() throws {
+    @Test @MainActor func queuedFontTransfersReleaseExactlyTheSupersededGridsOnShutdown() async throws {
         let app = TerminalRuntime.App(configPath: "/dev/null")
         var config = TerminalRuntime.SurfaceConfiguration()
         config.command = "/bin/cat"
         let pane = TerminalRuntime.SurfaceView(app, baseConfig: config)
-        let surface = try #require(pane.surfaceModel)
-        let context = surface.callbackContext
-        let queue = try #require(context.sessionGrid?.mailbox)
-        context.workers?.renderer.stopAndJoin()
-        let original = app.fontRegistry.count
-        #expect(surface.changeFontSize(by: 2))
-        #expect(surface.changeFontSize(by: 2))
-        #expect(queue.pending >= 2)
-        #expect(app.fontRegistry.count == original + 2)
-        queue.discard()
-        #expect(queue.pending == 0)
-        #expect(app.fontRegistry.count == original)
-        pane.releaseSession()
+        do {
+            let surface = try #require(pane.surfaceModel)
+            let context = surface.callbackContext
+            let queue = try #require(context.sessionGrid?.mailbox)
+            context.workers?.renderer.stopAndJoin()
+            let original = app.fontRegistry.count
+            #expect(surface.changeFontSize(by: 2))
+            #expect(surface.changeFontSize(by: 2))
+            #expect(queue.pending >= 2)
+            #expect(app.fontRegistry.count == original + 2)
+            queue.discard()
+            #expect(queue.pending == 0)
+            // The stopped scene and the host still need their own grids.
+            #expect(app.fontRegistry.count == original + 1)
+            pane.releaseSession()
+        }
+        await Task.yield()
+        #expect(app.fontRegistry.count == 0)
     }
 
     @Test nonisolated func failedRowPreservesPublishedPixelsAndRetriesOnlyTheDirtyRow() throws {
@@ -126,10 +131,13 @@ struct PaneUpdateCycleTests {
             diagnostics: { NativeTestWait.surfaceState(surface) }, {
                 channel.read { channel.window.pointee.screen.width == 640 && channel.window.pointee.screen.height == 320 }
             })
-        #expect(surface.sendKeyEvent(.init(keyCode: 0, action: .press, text: "frame-中文🙂")))
+        // A PTY read can end between the search term and the trailing emoji.
+        // Capture the baseline only after the complete echo has reached the grid.
+        let text = "frame-中文🙂"
+        #expect(surface.sendKeyEvent(.init(keyCode: 0, action: .press, text: text)))
         try await NativeTestWait.until("offscreen terminal ready", timeout: .seconds(5), polling: .milliseconds(5),
             diagnostics: { NativeTestWait.surfaceState(surface) }, {
-                surface.readContents(viewport: false).contains("frame-中文") &&
+                surface.readContents(viewport: false).contains(text) &&
                 surface.callbackContext.presentation.current.width == 640 && drawing.updates.channel.mailbox.pending == 0
             })
         func capture() throws -> Data {
@@ -151,6 +159,7 @@ struct PaneUpdateCycleTests {
         let highlighted = try capture()
         #expect(initial != highlighted)
         #expect(surface.endSearch())
+        #expect(surface.readContents(viewport: false).contains(text))
         let cleared = try capture()
         #expect(initial == cleared)
         surface.setPreedit("拼音")

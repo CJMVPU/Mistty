@@ -17,18 +17,9 @@ nonisolated extension TrackedSelection {
             TrackedPins.release(store, first)
             return false
         }
-        first.pointee.setPosition(start)
-        last.pointee.setPosition(end)
+        first.pointee.coordinates = start
+        last.pointee.coordinates = end
         replace(with: Self(start: first, end: last, rectangle: rectangle), in: store)
         return true
-    }
-}
-
-nonisolated extension TrackedPinSlot {
-    mutating func setPosition(_ position: PagePosition) {
-        node = position.node.map(UnsafeMutableRawPointer.init)
-        y = position.y
-        x = position.x
-        garbage = position.garbage
     }
 }

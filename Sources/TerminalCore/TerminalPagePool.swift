@@ -1,7 +1,7 @@
 // Every checkout reserves a free-list slot before publishing the item.
 // Page mappings keep their VM tag. Bookkeeping and ordinary nodes use Swift's
 // heap path, and the pool retains no pointers into the enclosing screen.
-private nonisolated struct TerminalPagePool {
+nonisolated struct TerminalPagePool {
     typealias Item = UnsafeMutableRawPointer
     let vmTag: UInt8
     var slots: UnsafeMutablePointer<Item>?
@@ -64,7 +64,7 @@ nonisolated extension HistoryPoolBinding {
     fileprivate func memory(item: Bool) -> ScreenMemory { .init() }
 
     private var pool: UnsafeMutablePointer<TerminalPagePool> {
-        owner.pointee!.assumingMemoryBound(to: TerminalPagePool.self)
+        owner.pointee!
     }
 
     func allocateItem(bytes: Int, vmTag: UInt8) -> UnsafeMutableRawPointer? {
@@ -86,7 +86,7 @@ nonisolated extension HistoryPoolBinding {
               let storage = memory(item: false).allocate(MemoryLayout<Pool>.stride) else { return false }
         let state = storage.bindMemory(to: Pool.self, capacity: 1)
         state.initialize(to: Pool(vmTag: vmTag))
-        owner.pointee = storage
+        owner.pointee = state
         guard state.pointee.reserve(count, pool: self) else { close(); return false }
         for _ in 0..<count {
             guard let item = state.pointee.allocateItem(self) else { close(); return false }

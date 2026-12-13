@@ -47,14 +47,13 @@ nonisolated extension TerminalGrid {
         let options = PageTextOptions(columns: 0, rows: 0, rectangle: bounds.rectangle, unwrap: true, trim: rules.trim)
         let success = withUnsafeMutablePointer(to: &output) { destination in
             rules.ranges.withUnsafeBufferPointer { ranges in
-                sink.context = UnsafeMutableRawPointer(destination)
                 sink.ranges = ranges.baseAddress
                 sink.rangeCount = ranges.count / 2
-                sink.write = { context, bytes, _, count in
-                    context!.assumingMemoryBound(to: TerminalExportOutput.self).pointee.append(bytes!, count: count)
+                sink.write = { bytes, _, count in
+                    destination.pointee.append(bytes!, count: count)
                 }
-                sink.replacement = { context, index, value, count in
-                    let item = context!.assumingMemoryBound(to: TerminalExportOutput.self).pointee.replacements[index]
+                sink.replacement = { index, value, count in
+                    let item = destination.pointee.replacements[index]
                     if item.scalar >= 0 {
                         value!.pointee = UInt32(item.scalar)
                         return nil
@@ -95,7 +94,7 @@ nonisolated extension TerminalGrid {
         let store = view.grid.pointer(to: \.tracked_pins)!
         let screen = activeStorage
         guard screen.selection.pointee.track(from: span.start, to: span.end, in: store, rectangle: span.rectangle, create: {
-            TrackedPins.create(store, screen.page_allocator)
+            TrackedPins.create(store)
         }) else { return .failed }
         screen.dirty.pointee |= 1
         return .changed

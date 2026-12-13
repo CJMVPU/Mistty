@@ -1,5 +1,3 @@
-public typealias TerminalKeySink = @convention(c) (UnsafeMutableRawPointer, UnsafePointer<UInt8>, Int) -> Bool
-
 /// Append a complete terminal reply or a chunk of a longer report to caller-owned storage.
 nonisolated struct TerminalReportWriter {
     let bytes: UnsafeMutableBufferPointer<UInt8>

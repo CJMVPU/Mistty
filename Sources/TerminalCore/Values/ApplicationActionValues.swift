@@ -248,16 +248,6 @@ nonisolated public struct AppEventKind: RawRepresentable, Hashable, Sendable {
     static let color = Self(9)
 }
 
-nonisolated public struct ActionDestination {
-    var surface: UnsafeMutableRawPointer! = nil
-}
-
-nonisolated public struct ApplicationActionTarget {
-    var tag: TargetTag = .init()
-    var target: ActionDestination = .init()
-    var surface_userdata: UnsafeMutableRawPointer! = nil
-}
-
 nonisolated public struct ActionResizeSplit {
     var amount: UInt16 = 0
     var direction: ActionResizeSplitDirection = .init()
@@ -454,46 +444,4 @@ nonisolated public struct ActionPayload {
 nonisolated public struct ApplicationAction {
     var tag: ActionKind = .init()
     var action: ActionPayload = .init()
-}
-
-nonisolated public struct AppEventDetail {
-    private enum Value {
-        case empty
-        case shape(ActionMouseShape)
-        case progress(ActionProgressReport)
-        case notice(UnsafeMutableRawPointer?)
-        case color(ActionColorChange)
-    }
-    private var value: Value = .empty
-    init() {}
-
-    init(shape: ActionMouseShape) { value = .shape(shape) }
-    var shape: ActionMouseShape {
-        get { if case let .shape(item) = value { return item }; return .init() }
-        set { value = .shape(newValue) }
-    }
-
-    init(progress: ActionProgressReport) { value = .progress(progress) }
-    var progress: ActionProgressReport {
-        get { if case let .progress(item) = value { return item }; return .init() }
-        set { value = .progress(newValue) }
-    }
-
-    init(notice: UnsafeMutableRawPointer?) { value = .notice(notice) }
-    var notice: UnsafeMutableRawPointer! {
-        get { if case let .notice(item) = value { return item }; return nil }
-        set { value = .notice(newValue) }
-    }
-
-    init(color: ActionColorChange) { value = .color(color) }
-    var color: ActionColorChange {
-        get { if case let .color(item) = value { return item }; return .init() }
-        set { value = .color(newValue) }
-    }
-}
-
-nonisolated public struct AppEvent {
-    var session_id: UInt64 = 0
-    var kind: AppEventKind = .init()
-    var detail: AppEventDetail = .init()
 }

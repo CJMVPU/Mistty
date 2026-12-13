@@ -40,10 +40,6 @@ nonisolated extension ActiveScreenCursor {
 // xterm saves before attempting to allocate the alternate screen. Commands
 // completed before a failed selection remain observable on the old screen.
 nonisolated extension ScreenSwitchState {
-    func apply(_ mode: TerminalMode, enabled: Bool) -> Int8 {
-        apply(mode, enabled: enabled) { clear_screen(context) }
-    }
-
     func apply(_ mode: TerminalMode, enabled: Bool, clear: () -> Void) -> Int8 {
         revision.pointee &+= 1
         let alternate = screens.pointee.active_key != 0

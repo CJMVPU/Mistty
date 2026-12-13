@@ -16,8 +16,8 @@ nonisolated extension ScreenGridLifetime {
         defer { if !committed { destroy() } }
         guard ScreenAllocationProbe.grid(1), blank(capacity), ScreenAllocationProbe.grid(2) else { return false }
         func pin() -> PinSlot? {
-            guard let slot = TrackedPins.create(&grid.pointee.tracked_pins, UnsafeMutableRawPointer(mutating: allocator)) else { return nil }
-            slot.pointee.setPosition(.init(node: grid.pointee.pages.first!, y: 0, x: 0, garbage: false))
+            guard let slot = TrackedPins.create(&grid.pointee.tracked_pins) else { return nil }
+            slot.pointee.coordinates = .init(node: grid.pointee.pages.first!)
             return slot
         }
         guard let top = pin() else { return false }
@@ -34,7 +34,7 @@ nonisolated extension ScreenGridLifetime {
     }
 
     func destroy() {
-        TrackedPins.destroy(&grid.pointee.tracked_pins, UnsafeMutableRawPointer(mutating: allocator))
+        TrackedPins.destroy(&grid.pointee.tracked_pins)
         pages.release(&grid.pointee.pages)
         HistoryPageLifetime(pools: storage.pools).close()
     }
@@ -52,7 +52,7 @@ nonisolated extension ScreenGridLifetime {
         let rebuilt = blank(capacity)
         precondition(rebuilt, "A live grid must retain enough pages for its viewport")
         grid.pointee.total_rows = Int(grid.pointee.rows)
-        TrackedPins.reset(&grid.pointee.tracked_pins, UnsafeMutableRawPointer(grid.pointee.pages.first!), grid.pointee.viewport_pin!)
+        TrackedPins.reset(&grid.pointee.tracked_pins, grid.pointee.pages.first!, grid.pointee.viewport_pin!)
         grid.pointee.viewport = 0
     }
 }
@@ -67,9 +67,9 @@ nonisolated extension ScreenGridLifetime {
         grid.pointee.limits = options.source.pointee.limits
         let buffers = cloneHistoryPageCount(top.node!, bottom?.node)
         guard HistoryPageLifetime(pools: storage.pools).initialize(nodes: 1, buffers: buffers),
-              let viewport = TrackedPins.create(&grid.pointee.tracked_pins, UnsafeMutableRawPointer(mutating: allocator)) else { return 9 }
+              let viewport = TrackedPins.create(&grid.pointee.tracked_pins) else { return 9 }
         grid.pointee.viewport_pin = viewport
-        let clone = HistoryGridClone(grid: grid, source: options, allocator: UnsafeMutableRawPointer(mutating: allocator))
+        let clone = HistoryGridClone(grid: grid, source: options)
         let capacity = HistoryPageChain.standardCapacity(width: grid.pointee.cols)
         return HistoryPageChain(context: storage).clone(clone, from: top, through: bottom,
                                                              standard: capacity)

@@ -148,7 +148,7 @@ nonisolated struct KittyDeletion {
     private func matchesGeometry(_ match: Match, image id: UInt32, placement: KittyPlacementRecord) -> Bool {
         if case .position(_, _, let z?) = match, placement.z != z { return false }
         guard let tracked = placement.trackedPin?.pointee, !tracked.garbage else { return false }
-        let pin = PagePosition(node: tracked.node?.assumingMemoryBound(to: ScreenPageLinks.self), y: tracked.y, x: tracked.x, garbage: false)
+        let pin = PagePosition(node: tracked.node, y: tracked.y, x: tracked.x, garbage: false)
         if case .visible(let top) = match, top.rowDistance(to: pin, dimensions: access.dimensions) >= 0 { return true }
         let images = store.table.pointee
         let slot = images.index(of: id)

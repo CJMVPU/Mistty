@@ -42,7 +42,7 @@ nonisolated extension KittyPlacements {
         for slot in 0..<table.capacity where table.slots[slot] >= 0x80 {
             guard let pin = table.values[slot].trackedPin else { continue }
             let value = pin.pointee
-            body(slot, pin, .init(node: value.node!.assumingMemoryBound(to: ScreenPageLinks.self),
+            body(slot, pin, .init(node: value.node,
                                   y: value.y, x: value.x, garbage: value.garbage))
         }
     }
@@ -111,7 +111,7 @@ nonisolated extension TerminalScrollImages {
         }
         let bounds = KittyScrollRegion(delta: Int64(delta), cell: cell, top: region.top, bottom: region.bottom,
                                       left: region.left, right: region.right, columns: grid.columns)
-        var saved = KittyScrollRestores(active: active)
+        var saved = KittyScrollRestores()
         KittyPlacements(access: placements).scroll(region: bounds, origin: origin(grid.rows), dimensions: dimensions, inPlace: !history) { pin, row in
             saved.append(pin, row: row)
         }
@@ -134,12 +134,12 @@ private nonisolated struct KittyScrollRestores {
         let x: UInt16
     }
 
-    private let memory: ScreenMemory
+    private let memory = ScreenMemory()
     private var items: UnsafeMutablePointer<Entry>?
     private(set) var count = 0
     private var capacity = 0
 
-    init(active: ActiveScreenCursor) { memory = ScreenMemory(cursor: active.cursor) }
+    init() {}
 
     mutating func append(_ pin: UnsafeMutablePointer<TrackedPinSlot>, row: UInt32) {
         if count == capacity {
@@ -168,7 +168,7 @@ private nonisolated struct KittyScrollRestores {
             guard restore.x < columns, point.moveRows(UInt(restore.y), dimensions: dimensions, forward: true) == 0,
                   restore.x < PageDimensions(point.node!, offset: dimensions).columns else { continue }
             point.x = restore.x
-            restore.pin.pointee.setPosition(point)
+            restore.pin.pointee.coordinates = point
         }
     }
 }
