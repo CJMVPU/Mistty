@@ -320,7 +320,7 @@ nonisolated final class WindowCompositorWorker: NSObject, CAMetalDisplayLinkDele
         // Metal forbids texture views of framebuffer-only drawables.
         layer.framebufferOnly = false
         #if MISTTY_CLOCK_EXPERIMENT
-        let count = Int((ProcessInfo.processInfo.environment["MISTTY_CLOCK_DRAWABLES"] ?? ProcessInfo.processInfo.environment["CGHOSTTY_CLOCK_DRAWABLES"]) ?? "3") ?? 3
+        let count = Int((ProcessInfo.processInfo.environment["MISTTY_CLOCK_DRAWABLES"] ?? ProcessInfo.processInfo.environment["MISTTY_CLOCK_DRAWABLES"]) ?? "3") ?? 3
         layer.maximumDrawableCount = min(3, max(2, count))
         #endif
         layer.presentsWithTransaction = false
@@ -421,7 +421,7 @@ nonisolated final class WindowCompositorWorker: NSObject, CAMetalDisplayLinkDele
                 traceOwner()?.traceCompositor(stage: 15, sequence: windowID, time: CACurrentMediaTime())
                 #if MISTTY_CLOCK_EXPERIMENT
                 let rate = lock.withLock { requestedRate }
-                if (ProcessInfo.processInfo.environment["MISTTY_CLOCK_RATE"] ?? ProcessInfo.processInfo.environment["CGHOSTTY_CLOCK_RATE"]) != "system" {
+                if (ProcessInfo.processInfo.environment["MISTTY_CLOCK_RATE"] ?? ProcessInfo.processInfo.environment["MISTTY_CLOCK_RATE"]) != "system" {
                     link?.preferredFrameRateRange = CAFrameRateRange(minimum: rate, maximum: rate, preferred: rate)
                 }
                 #endif

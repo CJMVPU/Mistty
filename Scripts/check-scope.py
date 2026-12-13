@@ -129,11 +129,28 @@ if args.app:
     check(info['CFBundleIdentifier'] == 'com.cjmvpu.mistty', 'Release app bundle ID mismatch')
     check(info['CFBundleExecutable'] == 'mistty', 'Executable name mismatch')
     check(info['CFBundleName'] == info['CFBundleDisplayName'] == 'Mistty', 'Product name mismatch')
-    alias = app / 'Contents/MacOS/cghostty'
-    check(alias.is_symlink() and os.readlink(alias) == 'mistty', 'Missing relative CLI alias')
-    for resource in ('Mistty.icns', 'fish/vendor_completions.d/mistty.fish',
+    for path in app.rglob('*'):
+        check('ghostty' not in path.name.lower(), f'Retired product name in bundle: {path.name}')
+    for resource in ('Mistty.icns', 'Mistty.sdef', 'mistty/licenses/Mistty.txt',
+                     'mistty/licenses/MisttyRegex.txt', 'mistty/licenses/MisttyImage.txt',
+                     'mistty/themes/Mistty Default Dark', 'mistty/shell-integration/bash/mistty.bash',
+                     'mistty/shell-integration/zsh/mistty-integration',
+                     'mistty/shell-integration/nushell/vendor/autoload/mistty.nu',
+                     'mistty/shell-integration/fish/vendor_conf.d/mistty-shell-integration.fish',
+                     'mistty/shell-integration/elvish/lib/mistty-integration.elv',
+                     'fish/vendor_completions.d/mistty.fish',
                      'bash-completion/completions/mistty.bash', 'zsh/site-functions/_mistty'):
         check((app / 'Contents/Resources' / resource).is_file(), f'Missing {resource}')
+    resources = app / 'Contents/Resources'
+    dictionary = (resources / 'Mistty.sdef').read_text()
+    check('name="Mistty Suite" code="Msty"' in dictionary and 'Ghst' not in dictionary, 'AppleScript identity mismatch')
+    for folder in ('mistty/shell-integration', 'vim', 'nvim', 'bat', 'zsh', 'fish', 'bash-completion'):
+        for path in (resources / folder).rglob('*'):
+            if path.is_file():
+                check(not re.search(rb'ghostty|claude', path.read_bytes(), re.I), f'Legacy shell/editor code in {path.name}')
+    for name in ('settings-catalog.json', 'command-reference.json'):
+        check(not re.search(rb'ghostty|claude', (resources / 'mistty' / name).read_bytes(), re.I),
+              f'Old product identity in {name}')
     check(info['LSMinimumSystemVersion'] == '27.0', 'App must require macOS 27')
     check('SUFeedURL' not in info and 'SUPublicEDKey' not in info, 'Upstream updater metadata remains')
     executables = [app / 'Contents/MacOS/mistty']
@@ -160,12 +177,13 @@ if args.app:
     localized = {path.parent.name for path in (app / 'Contents/Resources').glob('*.lproj/CommandPalette.strings')}
     check(localized == {'en.lproj', 'zh-Hans.lproj', 'zh-Hant.lproj', 'ja.lproj'},
           f'Unexpected command palette localizations: {localized}')
-    check((app / 'Contents/Resources/terminfo/78/xterm-ghostty').exists() or
-          (app / 'Contents/Resources/terminfo/x/xterm-ghostty').exists(), 'Terminal description missing')
+    check((app / 'Contents/Resources/terminfo/78/xterm-mistty').exists() or
+          (app / 'Contents/Resources/terminfo/x/xterm-mistty').exists(), 'Terminal description missing')
     version = subprocess.check_output([str(executables[0]), '+version'], text=True)
     check(version.startswith('Mistty '), 'CLI identifies as another application')
-    check(subprocess.check_output([str(alias), '+version'], text=True) == version, 'CLI alias mismatch')
     defaults = subprocess.check_output([str(executables[0]), '+show-config', '--default'], text=True)
+    check('term = xterm-mistty' in defaults.splitlines() and 'claude-compatibility' not in defaults,
+          'Terminal identity or default settings mismatch')
     keys = {line.split('=', 1)[0].strip() for line in defaults.splitlines() if '=' in line}
     check(not any(key.startswith(('gtk-', 'linux-cgroup', 'auto-update')) for key in keys),
           'Removed platform/updater configuration is still exposed')

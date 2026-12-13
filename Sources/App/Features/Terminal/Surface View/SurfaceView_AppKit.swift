@@ -849,7 +849,6 @@ extension TerminalRuntime {
             guard let object = notification.object as? NSWindow, window == object else { return }
             // We also just trigger a backing property change. Just in case the screen has
             // a different scaling factor, this ensures that we update our content scale.
-            // Issue: https://github.com/ghostty-org/mistty/issues/2731
             DispatchQueue.main.async { [weak self] in
                 self?.viewDidChangeBackingProperties()
             }

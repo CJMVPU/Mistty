@@ -1,0 +1,24 @@
+" Vim syntax file
+" Language: Mistty config file
+"
+
+if exists('b:current_syntax')
+  finish
+endif
+
+let b:current_syntax = 'mistty'
+
+let s:cpo_save = &cpo
+set cpo&vim
+
+syn iskeyword @,48-57,-
+syn keyword misttyConfigKeyword
+@@VIM_KEYWORDS@@
+
+syn match misttyConfigComment /^\s*#.*/ contains=@Spell
+
+hi def link misttyConfigComment Comment
+hi def link misttyConfigKeyword Keyword
+
+let &cpo = s:cpo_save
+unlet s:cpo_save

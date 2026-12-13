@@ -14,7 +14,7 @@ errors = []
 for path in sorted(paths):
     for number, line in enumerate(path.read_text().splitlines(), 1):
         code = line.split("//", 1)[0]
-        if re.search(r"\bimport PlatformSupport\b|\bghostty_[a-z_]+\b|\bunsafeCValue\b|\bwithCValue\b", code):
+        if re.search(r"\bimport (?:MisttyGPU|MisttyRegex|PlatformSupport)\b|\bghostty_[a-z_]+\b|\bunsafeCValue\b|\bwithCValue\b", code):
             errors.append(f"{path.relative_to(ROOT)}:{number}: platform handles belong in the owning adapter")
         if re.search(r'perform\(action:\s*"', code):
             errors.append(f"{path.relative_to(ROOT)}:{number}: fixed actions need a typed bridge command")
@@ -31,7 +31,7 @@ for path in SOURCES.rglob("*.swift"):
     if re.search(r"\bghostty_\w+_(?:s|u|e|t|fn)\b", path.read_text()):
         errors.append(f"{path.relative_to(ROOT)}: use native Swift types")
 for path in (ROOT / "include").glob("*.h"):
-    if path.name not in {"ShaderTypes.h", "PlatformSupport.h"}:
+    if path.name not in {"MisttyGPU.h", "MisttyRegex.h", "PlatformSupport.h"}:
         errors.append(f"{path.name}: keep business data in Swift")
 
 # Swift also uses this order for terminal protocol lookups outside the AppKit adapter.

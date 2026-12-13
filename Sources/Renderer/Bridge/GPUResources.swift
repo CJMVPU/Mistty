@@ -8,7 +8,7 @@ extension TerminalRuntime {
             if let pointer { Unmanaged<AnyObject>.fromOpaque(pointer).release() }
         },
         texture: { @Sendable raw, kind, width, height, pixels, length, result in
-            guard let device: any MTLDevice = metalObject(raw), let result, let kind = TerminalGPUResources.TextureKind(kind),
+            guard let device: any MTLDevice = gpuObject(raw), let result, let kind = TerminalGPUResources.TextureKind(kind),
                   length >= 0, pixels != nil || length == 0,
                   let texture = TerminalGPUResources.makeTexture(device: device, kind: kind, width: width, height: height,
                                                                  pixels: .init(start: pixels, count: length)) else { return false }
@@ -19,17 +19,17 @@ extension TerminalRuntime {
     )
 }
 
-nonisolated func metalObject<T>(_ pointer: UnsafeMutableRawPointer?) -> T? {
+nonisolated func gpuObject<T>(_ pointer: UnsafeMutableRawPointer?) -> T? {
     guard let pointer else { return nil }
     return Unmanaged<AnyObject>.fromOpaque(pointer).takeUnretainedValue() as? T
 }
 
 private extension TerminalGPUResources.TextureKind {
-    nonisolated init?(_ kind: MetalTextureKind) {
+    nonisolated init?(_ kind: MisttyGPUTextureKind) {
         switch kind {
-        case MetalTextureKind.glyphMask: self = .glyphMask
-        case MetalTextureKind.colorGlyph: self = .colorGlyph
-        case MetalTextureKind.image: self = .image
+        case MisttyGPUTextureKind.glyphMask: self = .glyphMask
+        case MisttyGPUTextureKind.colorGlyph: self = .colorGlyph
+        case MisttyGPUTextureKind.image: self = .image
         default: return nil
         }
     }

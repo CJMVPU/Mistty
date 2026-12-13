@@ -516,7 +516,7 @@ The 91 macOS default shortcut declarations use the regular binding syntax in
 `Resources/Config/default-keybindings.conf`. They are decoded at compile time.
 Declaration order determines menu shortcuts when actions have multiple bindings.
 
-The standard entry in `Resources/Terminfo/ghostty.terminfo` supplies system tic,
+The standard entry in `Resources/Terminfo/mistty.terminfo` supplies system tic,
 SSH installation and the terminal capability replies. SSH sends the source
 bytes and uses their hash for its installation cache.
 
@@ -865,9 +865,10 @@ solely to distinguish upstream history from locally maintained code.
 
 Native restoration stores value-only layouts and terminal snapshots; creating a
 restored session requires an explicit owning app. The app and standalone tests share Swift declarations in
-`Sources/TerminalCore/Values`. PlatformSupport exposes PCRE2, shared memory and
-Metal shader layouts. Xcode links only
-the upstream C objects from PCRE2 and Wuffs in libpcre2-wuffs.a. It embeds
+`Sources/TerminalCore/Values`. `PlatformSupport` exposes shared memory, and
+`MisttyGPU` shares Metal shader layouts between Swift and the GPU.
+`MisttyRegex` exposes PCRE2 and `MisttyImage` exposes Wuffs. Xcode links
+their C objects from `libMisttyNative.a`. It embeds
 the two pinned font files and a read-only section containing Unicode properties,
 grapheme transitions, emoji ranges and case folds. The Swift generator produces
 this section from the pinned Unicode database for both app and tests.
@@ -955,13 +956,12 @@ builds the UI, checks session and renderer integration, exercises replay
 tools and audits the signed app. Neither job requires a separate core compiler.
 Tagged releases require both jobs to pass.
 
-**Product identity.** Mistty.app contains one executable, `mistty`. The
-relative `cghostty` link points to that executable. The Mistty module reads only the application’s own
-profile and preferences. Production and debug use `com.cjmvpu.mistty` and
-`com.cjmvpu.mistty.debug`. The independent `Scripts/MigrateProfile.swift`
-tool converts both profiles before upgrading and verifies the converted data
-before retiring the source. Apple event codes and `xterm-ghostty` are stable. Session publishes both generations of resource
-and binary directory variables. The shell inherits `TERM_PROGRAM=mistty`.
+**Product identity.** Mistty.app ships one executable, `mistty`. Production and debug
+use `com.cjmvpu.mistty` and `com.cjmvpu.mistty.debug`. The standalone
+`Scripts/MigrateProfile.swift` tool handles the initial bundle ID transition.
+Version 0.7 reads both generations of settings through a common upgrade map.
+Shell integration uses `MISTTY_*`, `TERM_PROGRAM=mistty` and `TERM=xterm-mistty`.
+The AppleScript suite is Mistty (`Msty`). Compiled scripts require recompilation.
 
 | Owner | Swift production responsibility | Remaining shared inputs and independent checks |
 | --- | --- | --- |

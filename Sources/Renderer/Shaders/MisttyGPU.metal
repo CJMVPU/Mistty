@@ -9,8 +9,8 @@ enum Padding : uint8_t {
   EXTEND_DOWN = 8u,
 };
 
-#include "../../../include/ShaderTypes.h"
-using Uniforms = ShaderMetalUniforms;
+#include "../../../include/MisttyGPU.h"
+using Uniforms = MisttyGPUUniforms;
 
 //-------------------------------------------------------------------
 // Color Functions

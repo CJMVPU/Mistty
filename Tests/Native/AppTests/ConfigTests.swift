@@ -184,7 +184,7 @@ struct ConfigTests {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         let settings = directory.appendingPathComponent("settings.json")
-        let legacy = directory.appendingPathComponent("config.ghostty")
+        let legacy = directory.appendingPathComponent("config.mistty")
         try Data("title = Legacy".utf8).write(to: legacy)
         func read() throws -> (ConfigurationFile.UserSource, String) {
             var events: [(ConfigurationFile.UserSource, String)] = []

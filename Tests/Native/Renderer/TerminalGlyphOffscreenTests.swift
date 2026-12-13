@@ -4,7 +4,7 @@ import simd
 import Testing
 @testable import Mistty
 
-@Suite(.enabled(if: try MetalTestSupport.metal4Available(), "Requires a Metal 4 GPU"))
+@Suite(.enabled(if: try MisttyGPUTestSupport.metal4Available(), "Requires a Metal 4 GPU"))
 struct TerminalGlyphOffscreenTests {
     // The cell-text MSL reads this prefix; padding, cursor and blending options are zero.
     private struct UniformPrefix {

@@ -55,7 +55,7 @@ nonisolated private struct ShellIntegration {
 
     private func setupXDG() throws -> Bool {
         guard let path = try resource("/shell-integration", directory: true) else { return false }
-        environment.set("GHOSTTY_SHELL_INTEGRATION_XDG_DIR", path)
+        environment.set("MISTTY_SHELL_INTEGRATION_XDG_DIR", path)
         let existing = environment.get("XDG_DATA_DIRS") ?? Bytes("/usr/local/share:/usr/share".utf8)
         environment.set("XDG_DATA_DIRS", existing.isEmpty ? path : path + [UInt8(ascii: ":")] + existing)
         return true
@@ -64,7 +64,7 @@ nonisolated private struct ShellIntegration {
     func setup(_ shell: SessionShell, arguments: [Bytes]) throws -> Command? {
         switch shell {
         case .zsh:
-            if let previous = environment.get("ZDOTDIR") { environment.set("GHOSTTY_ZSH_ZDOTDIR", previous) }
+            if let previous = environment.get("ZDOTDIR") { environment.set("MISTTY_ZSH_ZDOTDIR", previous) }
             guard let path = try resource("/shell-integration/zsh", directory: true) else { return nil }
             environment.set("ZDOTDIR", path)
             return .unchanged
@@ -114,19 +114,19 @@ nonisolated private struct ShellIntegration {
     }
 
     private func setupBash(_ inject: Bytes, rcfile: Bytes?) throws -> Bool {
-        if let previous = environment.get("ENV") { environment.set("GHOSTTY_BASH_ENV", previous) }
+        if let previous = environment.get("ENV") { environment.set("MISTTY_BASH_ENV", previous) }
         guard let path = try resource("/shell-integration/bash/mistty.bash", directory: false) else {
-            environment.remove("GHOSTTY_BASH_ENV", ordered: false)
+            environment.remove("MISTTY_BASH_ENV", ordered: false)
             return false
         }
         environment.set("ENV", path)
-        environment.set("GHOSTTY_BASH_INJECT", inject)
-        if let rcfile { environment.set("GHOSTTY_BASH_RCFILE", rcfile) }
+        environment.set("MISTTY_BASH_INJECT", inject)
+        if let rcfile { environment.set("MISTTY_BASH_RCFILE", rcfile) }
         if environment.get("HISTFILE") == nil {
             let path = try home() + "/.bash_history".utf8
             guard path.count <= PATH_MAX else { throw Failure.pathLength }
             environment.set("HISTFILE", path)
-            environment.set("GHOSTTY_BASH_UNEXPORT_HISTFILE", [49])
+            environment.set("MISTTY_BASH_UNEXPORT_HISTFILE", [49])
         }
         return true
     }

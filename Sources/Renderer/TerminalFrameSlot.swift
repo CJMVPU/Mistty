@@ -67,7 +67,7 @@ nonisolated final class TerminalFrameSlot: @unchecked Sendable {
         let options = MTL4CommitOptions()
         options.addFeedbackHandler { [self] feedback in
             let healthy = feedback.error == nil
-            if let error = feedback.error { Self.logger.error("Metal 4 submission failed: \(error)") }
+            if let error = feedback.error { Self.logger.error("MisttyGPU submission failed: \(error)") }
             retireResources()
             completed(bytes, healthy, feedback.gpuEndTime - feedback.gpuStartTime)
             if snapshot {

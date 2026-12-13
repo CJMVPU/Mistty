@@ -1,8 +1,8 @@
 #!/bin/bash
 # Package a previously built Mistty.app; publishing is handled separately.
 set -euo pipefail
-MISTTY_SIGN_IDENTITY="${MISTTY_SIGN_IDENTITY-${CGHOSTTY_SIGN_IDENTITY:-}}"
-MISTTY_NOTARY_PROFILE="${MISTTY_NOTARY_PROFILE-${CGHOSTTY_NOTARY_PROFILE:-}}"
+MISTTY_SIGN_IDENTITY="${MISTTY_SIGN_IDENTITY:-}"
+MISTTY_NOTARY_PROFILE="${MISTTY_NOTARY_PROFILE:-}"
 repo_dir="$(cd "$(dirname "$0")/.." && pwd)"
 app="${1:-$repo_dir/macos/build/ReleaseLocal/Mistty.app}"
 output_dir="${2:-$repo_dir/artifacts}"

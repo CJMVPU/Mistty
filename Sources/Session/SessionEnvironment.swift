@@ -58,13 +58,11 @@ nonisolated final class SessionEnvironment {
                                              "DYLD_INSERT_LIBRARIES", "DYLD_LIBRARY_PATH", "LD_LIBRARY_PATH", "SECURITYSESSIONID", "XPC_SERVICE_NAME"]
             for key in xcodeKeys { remove(key) }
         }
-        if launchd || (get("MISTTY_MAC_LAUNCH_SOURCE") ?? get("CGHOSTTY_MAC_LAUNCH_SOURCE")) == Array("app".utf8) { remove("LANGUAGE") }
+        if launchd || get("MISTTY_MAC_LAUNCH_SOURCE") == Array("app".utf8) { remove("LANGUAGE") }
         remove("MISTTY_MAC_LAUNCH_SOURCE")
-        remove("CGHOSTTY_MAC_LAUNCH_SOURCE")
         remove("MISTTY_LOG")
-        remove("CGHOSTTY_LOG")
         let digits = String(surfaceID, radix: 16)
-        set("GHOSTTY_SURFACE_ID", Array(("0x" + String(repeating: "0", count: 16 - digits.count) + digits).utf8))
+        set("MISTTY_SURFACE_ID", Array(("0x" + String(repeating: "0", count: 16 - digits.count) + digits).utf8))
     }
 
     private func set(_ key: Storage, _ value: Storage) {
@@ -106,14 +104,12 @@ nonisolated final class SessionEnvironment {
         if let binary = request.binary.value {
             let path = get("PATH") ?? []
             set("MISTTY_BIN_DIR", binary)
-            set("CGHOSTTY_BIN_DIR", binary)
             if !path.split(separator: colon).contains(binary[...]) {
                 set("PATH", path.isEmpty ? binary : path + [colon] + binary)
             }
         }
         guard let resources else { return }
         set("MISTTY_RESOURCES_DIR", resources)
-        set("CGHOSTTY_RESOURCES_DIR", resources)
         let slash = UInt8(ascii: "/")
         var end = resources.count
         while end > 1 && resources[end - 1] == slash { end -= 1 }
@@ -134,7 +130,7 @@ nonisolated final class SessionEnvironment {
         let features = [(0, blink ? "cursor:blink" : "cursor:steady"), (5, "path"), (3, "ssh-env"),
                         (4, "ssh-terminfo"), (1, "sudo"), (2, "title")]
         let enabled = features.compactMap { flags & (1 << $0.0) != 0 ? $0.1 : nil }.joined(separator: ",")
-        if !enabled.isEmpty { set("GHOSTTY_SHELL_FEATURES", Field(enabled.utf8)) }
+        if !enabled.isEmpty { set("MISTTY_SHELL_FEATURES", Field(enabled.utf8)) }
     }
 
     func prepare(_ request: SessionCommandConfig) throws -> PreparedCommand {
@@ -149,13 +145,6 @@ nonisolated final class SessionEnvironment {
         for item in request.overrides { set(Storage(item.key), Storage(item.value)) }
         for (key, value) in request.surfaceEnvironment {
             set(.owned(Array(key.utf8.prefix { $0 != 0 })), .owned(Array(value.utf8.prefix { $0 != 0 })))
-        }
-        if request.compatibility {
-            set("MISTTY_CLAUDE_COMPATIBILITY", [49])
-            set("CGHOSTTY_CLAUDE_COMPATIBILITY", [49])
-        } else {
-            remove("MISTTY_CLAUDE_COMPATIBILITY")
-            remove("CGHOSTTY_CLAUDE_COMPATIBILITY")
         }
         if let cwd = request.cwd.value { set("PWD", cwd) }
         return try pack(request, arguments: arguments, integration: result)

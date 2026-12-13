@@ -1,7 +1,7 @@
 import Foundation
 
 /// Exercise the production raw-block codec with an independent LZ4 walker.
-/// GHOSTTY_LZ4_SLOW extends the input sweep and mutation budget.
+/// MISTTY_LZ4_SLOW extends the input sweep and mutation budget.
 final class HistoryCodecRegression {
     private let workspace = UnsafeMutableRawPointer.allocate(byteCount: historyLZ4WorkspaceSize(), alignment: 16)
     private var random = CorpusRandom(seed: 0x4c5a3403)
@@ -178,7 +178,7 @@ final class HistoryCodecRegression {
 
     func run() throws {
         try compatibility()
-        let slow = getenv("GHOSTTY_LZ4_SLOW") != nil
+        let slow = getenv("MISTTY_LZ4_SLOW") != nil
         for shape in Shape.allCases {
             for length in Self.boundaries + Array(0...(slow ? 2048 : 96)) { try verify(input(shape, length)) }
             try verify(input(shape, 400 * 1024))

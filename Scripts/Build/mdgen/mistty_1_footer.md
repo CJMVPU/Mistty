@@ -16,11 +16,11 @@ unchanged; subsequent launches use the application-managed settings.
 
 **TERM**
 
-: Defaults to `xterm-ghostty`. Can be configured with the `term` configuration option.
+: Defaults to `xterm-mistty`. Can be configured with the `term` configuration option.
 
 **MISTTY_RESOURCES_DIR**
 
-: Directory containing Mistty resources. Also accepts the legacy `CGHOSTTY_RESOURCES_DIR`.
+: Directory containing Mistty resources.
 
 **XDG_STATE_HOME**
 

@@ -27,7 +27,7 @@ struct QuickTerminalRestorableState: @MainActor TerminalRestorable {
 
     var baseConfig: TerminalRuntime.SurfaceConfiguration? {
         var config = TerminalRuntime.SurfaceConfiguration()
-        config.environmentVariables["GHOSTTY_QUICK_TERMINAL"] = "1"
+        config.environmentVariables["MISTTY_QUICK_TERMINAL"] = "1"
         return config
     }
 }

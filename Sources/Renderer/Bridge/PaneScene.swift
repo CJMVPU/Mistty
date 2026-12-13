@@ -1,5 +1,5 @@
 import Foundation
-import PlatformSupport
+import MisttyGPU
 import Metal
 import Synchronization
 
@@ -10,7 +10,7 @@ nonisolated final class TerminalPaneScene: @unchecked Sendable {
     let gpu: PaneGPU
     weak var presentation: TerminalPresentation?
     let trace: TerminalFrameTrace?
-    let uniforms = UnsafeMutablePointer<ShaderMetalUniforms>.allocate(capacity: 1)
+    let uniforms = UnsafeMutablePointer<MisttyGPUUniforms>.allocate(capacity: 1)
     let rows = TerminalCellRows()
     let cursor = TerminalCursorMotion()
     let failed = Atomic(false)
@@ -24,7 +24,7 @@ nonisolated final class TerminalPaneScene: @unchecked Sendable {
     var sequence: UInt64 = 0
     var submissions: UInt64 = 0
     var rebuilt = true
-    var status = MetalSceneStatus()
+    var status = MisttyGPUSceneStatus()
     var revision: UInt64 = 0
     var invalidate = Set<Int>()
     var displayed: TerminalViewportFrame?

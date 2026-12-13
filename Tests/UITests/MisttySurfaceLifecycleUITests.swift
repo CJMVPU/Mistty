@@ -25,14 +25,14 @@ final class MisttySurfaceLifecycleUITests: MisttyCustomConfigCase {
         XCTAssertTrue(app.windows.firstMatch.wait(for: \.title, toEqual: "Anchor session", timeout: 5))
         app.typeKey("t", modifierFlags: .command)
         XCTAssertTrue(app.wait(for: \.tabs.count, toEqual: 2, timeout: 5))
-        paste("CGHOSTTY_SESSION_TOKEN=StillAlive; printf '\\033]0;Session to restore\\007'", into: app)
+        paste("MISTTY_SESSION_TOKEN=StillAlive; printf '\\033]0;Session to restore\\007'", into: app)
         XCTAssertTrue(app.windows.firstMatch.wait(for: \.title, toEqual: "Session to restore", timeout: 5))
         app.typeKey("w", modifierFlags: .command)
         XCTAssertTrue(app.windows.firstMatch.wait(for: \.title, toEqual: "Anchor session", timeout: 5))
         app.typeKey("z", modifierFlags: .command)
         XCTAssertTrue(app.wait(for: \.tabs.count, toEqual: 2, timeout: 5))
         XCTAssertTrue(app.windows.firstMatch.wait(for: \.title, toEqual: "Session to restore", timeout: 5))
-        paste("printf '\\033]0;Restored %s\\007' \"$CGHOSTTY_SESSION_TOKEN\"", into: app)
+        paste("printf '\\033]0;Restored %s\\007' \"$MISTTY_SESSION_TOKEN\"", into: app)
         XCTAssertTrue(app.windows.firstMatch.wait(for: \.title, toEqual: "Restored StillAlive", timeout: 5))
     }
 
@@ -46,13 +46,13 @@ final class MisttySurfaceLifecycleUITests: MisttyCustomConfigCase {
         pane.click()
         app.typeKey("d", modifierFlags: .command)
         XCTAssertTrue(app.wait(for: \.textViews.count, toEqual: 2, timeout: 5))
-        paste("CGHOSTTY_SESSION_TOKEN=SplitAlive; printf '\\033]0;Split to restore\\007'", into: app)
+        paste("MISTTY_SESSION_TOKEN=SplitAlive; printf '\\033]0;Split to restore\\007'", into: app)
         XCTAssertTrue(app.windows.firstMatch.wait(for: \.title, toEqual: "Split to restore", timeout: 5))
         app.typeKey("w", modifierFlags: .command)
         XCTAssertTrue(app.wait(for: \.textViews.count, toEqual: 1, timeout: 5))
         app.typeKey("z", modifierFlags: .command)
         XCTAssertTrue(app.wait(for: \.textViews.count, toEqual: 2, timeout: 5))
-        paste("printf '\\033]0;Restored %s\\007' \"$CGHOSTTY_SESSION_TOKEN\"", into: app)
+        paste("printf '\\033]0;Restored %s\\007' \"$MISTTY_SESSION_TOKEN\"", into: app)
         XCTAssertTrue(app.windows.firstMatch.wait(for: \.title, toEqual: "Restored SplitAlive", timeout: 5))
     }
 

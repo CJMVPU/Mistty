@@ -7,7 +7,7 @@ import tempfile
 import unittest
 import uuid
 
-BINARY = os.environ.get('MISTTY_TEST_BINARY') or os.environ.get('CGHOSTTY_TEST_BINARY')
+BINARY = os.environ.get('MISTTY_TEST_BINARY')
 
 
 @unittest.skipUnless(BINARY, 'set MISTTY_TEST_BINARY to the built Mistty CLI')
@@ -19,17 +19,15 @@ class ProfileCliTests(unittest.TestCase):
         self.env = dict(HOME=str(self.home), CFFIXED_USER_HOME=str(self.home), XDG_STATE_HOME=str(self.home),
                         PATH='/usr/bin:/bin:/usr/sbin:/sbin')
 
-    def cli(self, *args, alias=False):
+    def cli(self, *args):
         binary = Path(BINARY).resolve()
-        if alias:
-            binary = binary.with_name('cghostty')
         return subprocess.check_output([binary, *args], env=self.env, cwd=self.home, timeout=10, text=True)
 
     def test_fresh_and_repeat_upgrade(self):
         base = self.home / 'Library/Application Support'
         original = base / 'example.retired'
         current = base / 'com.cjmvpu.mistty'
-        self.assertEqual(self.cli('+version'), self.cli('+version', alias=True))
+        self.assertFalse(os.path.lexists(Path(BINARY).with_name('cghostty')))
         self.assertNotIn('font-size = 27', self.cli('+show-config'))
         original.mkdir(parents=True, exist_ok=True)
         source = original / 'config.ghostty'
@@ -45,24 +43,39 @@ class ProfileCliTests(unittest.TestCase):
             settings.write_text(json.dumps({'schema': 1, 'revision': str(uuid.uuid4()),
                                             'current': {'layers': [], 'values': values}}))
             before = {p: p.read_bytes() for p in base.rglob('*') if p.is_file()}
-            for alias in (True, False):
-                result = self.cli('+show-config', alias=alias)
+            for _ in range(2):
+                result = self.cli('+show-config')
                 self.assertIn(f'font-size = {size if profile == current else 27}', result)
                 if profile == current:
                     self.assertIn('Menlo', result)
             for path, data in before.items():
                 self.assertEqual(path.read_bytes(), data)
 
-    def test_old_cache_is_reused_and_new_cache_wins(self):
+    def test_old_cache_is_never_reused(self):
         old = self.home / 'cghostty/ssh_cache'
         new = self.home / 'mistty/ssh_cache'
         old.parent.mkdir()
         old.touch()
-        self.cli('+ssh-cache', '--add=old.invalid')
-        legacy = old.read_bytes()
-        self.assertIn(b'old.invalid', legacy)
-        new.parent.mkdir()
-        new.touch()
-        self.cli('+ssh-cache', '--add=new.invalid', alias=True)
+        self.cli('+ssh-cache', '--add=new.invalid')
         self.assertIn(b'new.invalid', new.read_bytes())
-        self.assertEqual(old.read_bytes(), legacy)
+        self.assertEqual(old.read_bytes(), b'')
+
+    def test_upgrade_does_not_discard_other_values_or_edit_the_file(self):
+        root = self.home / 'Library/Application Support/com.cjmvpu.mistty'
+        settings = root / 'Settings/settings.json'
+        settings.parent.mkdir(parents=True)
+        for values in (True, False):
+            original = {'claude-compatibility': 'true', 'window-theme': 'ghostty',
+                        'font-size': '27', 'theme': 'Ghostty Default Style Dark', 'term': 'xterm-ghostty'}
+            text = ''.join(f'{k} = {v}\n' for k, v in original.items())
+            layers = [] if values else [{'source': str(root / 'config.mistty'), 'text': text}]
+            source = json.dumps({'schema': 1, 'revision': str(uuid.uuid4()),
+                                 'current': {'layers': layers, 'values': original if values else {}}})
+            settings.write_text(source)
+            result = self.cli('+show-config')
+            self.assertIn('font-size = 27', result)
+            self.assertIn('window-theme = mistty', result)
+            self.assertIn('theme = Mistty Default Dark', result)
+            self.assertNotIn('claude-compatibility', result)
+            self.assertNotIn('ghostty', result.lower())
+            self.assertEqual(settings.read_text(), source)

@@ -228,12 +228,12 @@ def main():
             transitional.update(unexpected)
     if args.archive and args.binary:
         # A renamed combined archive must not conceal a first-party runtime.
-        if args.archive.name == "libpcre2-wuffs.a":
+        if args.archive.name == "libMisttyNative.a":
             members = subprocess.check_output(["ar", "-t", str(args.archive)], text=True).splitlines()
             objects = [name for name in members if not name.startswith("__.SYMDEF")]
-            foreign = [name for name in objects if not re.fullmatch(r"pcre2_\w+\.o|wuffs-v0\.4\.o", name)]
-            print(f"Third-party objects in PCRE2 and Wuffs archive: {len(objects) - len(foreign)}")
-            if foreign or "wuffs-v0.4.o" not in objects or "pcre2_compile.o" not in objects:
+            foreign = [name for name in objects if not re.fullmatch(r"MisttyRegex_\w+\.o|MisttyImage\.o", name)]
+            print(f"Third-party objects in MisttyNative archive: {len(objects) - len(foreign)}")
+            if foreign or "MisttyImage.o" not in objects or "MisttyRegex_compile.o" not in objects:
                 print("Unexpected archive membership", *foreign)
                 return 1
         # Archive members can import definitions supplied by another member.

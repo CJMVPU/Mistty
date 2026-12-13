@@ -65,7 +65,7 @@ nonisolated enum AppResources {
     }
 
     private static func environment() -> Resolution? {
-        guard let value = getenv("MISTTY_RESOURCES_DIR") ?? getenv("CGHOSTTY_RESOURCES_DIR"), value.pointee != 0 else { return nil }
+        guard let value = getenv("MISTTY_RESOURCES_DIR"), value.pointee != 0 else { return nil }
         return .copying(value)
     }
 
@@ -103,7 +103,7 @@ nonisolated enum AppResources {
     }
 
     private static func candidate(_ path: UnsafeMutablePointer<CChar>, parent: Int, subdirectory: StaticString) -> Resolution? {
-        let sentinel: StaticString = "/terminfo/78/xterm-ghostty"
+        let sentinel: StaticString = "/terminfo/78/xterm-mistty"
         let end = parent + subdirectory.utf8CodeUnitCount
         guard end + sentinel.utf8CodeUnitCount <= Int(PATH_MAX) else { return .failure(ENOSPC) }
         memcpy(path + parent, subdirectory.utf8Start, subdirectory.utf8CodeUnitCount)
@@ -121,6 +121,6 @@ nonisolated enum AppResources {
 extension ProcessInfo {
     nonisolated func misttyVariable(_ key: String) -> String? {
         let values = environment
-        return values["MISTTY_" + key] ?? values["CGHOSTTY_" + key]
+        return values["MISTTY_" + key]
     }
 }

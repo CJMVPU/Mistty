@@ -47,7 +47,7 @@ python3 Scripts/check-scope.py --app macos/build/ReleaseLocal/Mistty.app
 
 `--action test` 默认将应用、测试 runner 和 DerivedData 放到 `$TMPDIR/mistty-tests-<checkout-hash>`，避免运行时读取文稿目录中的构建资源。`--build-dir /absolute/path` 可覆盖产物目录；测试配置及工作目录也使用非受保护路径。源码仍可留在文稿目录。Xcode 直接运行使用用户主目录作为工作目录；日常使用请运行安装到“应用程序”的发行版。终端命令主动读取文稿中的项目仍受 macOS 权限管理，若不希望授权，请将项目放在 `~/Developer` 等非受保护目录。
 
-应用的构建、原生测试和打包只需要 Xcode、Metal 工具链和 Python 3。首次构建会下载六份依赖，并按 `Dependencies/native-dependencies.json` 校验 SHA-256。下载归档保存在 `.native-cache/`。Apple Clang 编译 PCRE2 和 Wuffs。Xcode 链接 `native-out/lib/libpcre2-wuffs.a` 中的 32 个第三方对象，使用 `include/module.modulemap` 中的私有布局，并将两份字体和 Unicode 表写入只读段。
+应用的构建、原生测试和打包只需要 Xcode、Metal 工具链和 Python 3。首次构建会下载六份依赖，并按 `Dependencies/native-dependencies.json` 校验 SHA-256。下载归档保存在 `.native-cache/`。Apple Clang 编译 PCRE2 和 Wuffs。Xcode 链接 `native-out/lib/libMisttyNative.a` 中的 32 个第三方对象，使用 `include/module.modulemap` 中的私有布局，并将两份字体和 Unicode 表写入只读段。
 
 Swift 生成器读取 `Resources/Config/options.json`、`Resources/Input/actions.json` 和 `Resources/CLI/commands.json`，生成设置目录、帮助、命令定义和编辑器补全。构建时会核对配置项和快捷键动作与 Swift 定义一致。`--docs` 额外生成 HTML 和 man 手册，需要安装 Pandoc。
 
@@ -66,7 +66,7 @@ python3 Scripts/build.py test-native --sanitize
 python3 Scripts/build.py test-native --suite osc --suite tmux
 python3 Scripts/build.py test-native --suite editing --suite effects --suite clipboard --suite export
 python3 Scripts/build.py test-native --suite search --suite links --suite accessibility
-GHOSTTY_LZ4_SLOW=1 python3 Scripts/build.py test-native --suite lz4
+MISTTY_LZ4_SLOW=1 python3 Scripts/build.py test-native --suite lz4
 ```
 
 新增用例放在 [终端回归目录](Tests/Fixtures/Terminal/tests/README.md)。涉及剪贴板授权、窗口、PTY 或 GPU 的行为还需运行应用测试。
@@ -136,9 +136,9 @@ Xcode 工程、scheme 和 Swift 模块均为 `Mistty`。应用业务类型由 Sw
 
 ## 手动运行验证
 
-使用应用的绝对路径启动，避免命中另外安装的 Ghostty。验证终端可执行命令、UTF-8 输出、分屏、标签页，以及修改配置后重启应用生效。AppleScript 必须继续受 `macos-applescript` 设置保护。
+使用应用的绝对路径启动，避免命中其他版本的 Mistty。验证终端可执行命令、UTF-8 输出、分屏、标签页，以及修改配置后重启应用生效。AppleScript 必须继续受 `macos-applescript` 设置保护。
 
-独立测试配置在 Debug 下可通过 `MISTTY_CONFIG_PATH` 指定；该文件仅作为首次迁移种子，内部设置隔离在其同级 `.settings-state-<文件名>` 目录。重启测试需要通过设置 UI 保存，不能继续修改已迁移的旧文件。ReleaseLocal 使用 `--config-default-files=false --config-file=/absolute/path/test.ghostty` 启动可执行文件。Release 不读取这个 Debug 专用环境变量，不要把个人 shell 的标题更新误判为隔离故障。
+独立测试配置在 Debug 下可通过 `MISTTY_CONFIG_PATH` 指定；该文件仅作为首次迁移种子，内部设置隔离在其同级 `.settings-state-<文件名>` 目录。重启测试需要通过设置 UI 保存，不能继续修改已迁移的旧文件。ReleaseLocal 使用 `--config-default-files=false --config-file=/absolute/path/test.mistty` 启动可执行文件。Release 不读取这个 Debug 专用环境变量，不要把个人 shell 的标题更新误判为隔离故障。
 
 ## 构建服务
 
@@ -279,7 +279,7 @@ Metal GPU 执行时间、帧间隔、复制字节、尾部段数和动画定时�
 诊断开销也在结果中，单次 GPU/CPU 波动不能用于承诺耗电或全面提速。
 配置 `render-trace = true` 启用记录，默认 `false`。
 `render-trace-directory` 指定绝对输出目录（默认 `/tmp/mistty-render-trace`，自动创建）。
-只设置目录不会开启记录；旧的 `CGHOSTTY_RENDER_TRACE` 环境变量不再启用记录。
+只设置目录不会开启记录。
 修改后重启 Mistty 生效。
 关闭时不创建日志线程或缓冲区，也不采集新增时间戳。开启时，每个 surface
 使用有界的 256 条内存缓冲和一个 utility 优先级写入线程，累计 64 条后批量写盘；
@@ -315,7 +315,7 @@ python3 Scripts/summarize-render-trace.py /private/tmp/mistty-render-trace
 Metal 4 每个在途帧独占可复用的命令缓冲区、分配器、参数表与 residency set，GPU 完成后才允许重用。
 开启 `MTL_DEBUG_LAYER=1` 运行应用可检查 Metal API；交互验收需覆盖单步、快速输入、连续导航、斜向移动、中文宽字符、选区、失焦和缩放。
 CI 使用 GitHub `xcode-27` arm64 预览镜像，并在运行测试前验证系统为 macOS 27+。
-`Scripts/metal-capabilities.swift` 单独报告运行时设备的 Metal 4 能力与编译器创建结果。
+`Scripts/mistty-gpu-capabilities.swift` 单独报告运行时设备的 Metal 4 能力与编译器创建结果。
 两项真实 GPU 帧/图片测试在没有支持 Metal 4 的设备时明确跳过；设备声明支持而初始化失败时仍失败。
 其余原生测试照常执行。CI 摘要列出失败断言和跳过项；跳过 GPU 测试不代表渲染验证通过，
 发布前应在具备 Metal 4 的 Apple Silicon Mac 上完成原生回归。

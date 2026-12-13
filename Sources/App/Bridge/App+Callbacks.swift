@@ -212,7 +212,6 @@ extension TerminalRuntime.App {
         // If the URL doesn't have a valid scheme we assume its a file path. The URL
         // initializer will gladly take invalid URLs (e.g. plain file paths) and turn
         // them into schema-less URLs, but these won't open properly in text editors.
-        // See: https://github.com/ghostty-org/mistty/issues/8763
         let url: URL
         if let candidate = URL(string: value), candidate.scheme != nil {
             url = candidate

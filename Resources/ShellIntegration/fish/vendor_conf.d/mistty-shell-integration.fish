@@ -1,16 +1,10 @@
-if not set -q MISTTY_CLAUDE_COMPATIBILITY; and set -q CGHOSTTY_CLAUDE_COMPATIBILITY
-    set -gx MISTTY_CLAUDE_COMPATIBILITY "$CGHOSTTY_CLAUDE_COMPATIBILITY"
-end
-if not set -q MISTTY_BIN_DIR; and set -q CGHOSTTY_BIN_DIR
-    set -gx MISTTY_BIN_DIR "$CGHOSTTY_BIN_DIR"
-end
 # This shell script aims to be written in a way where it can't really fail
 # or all failure scenarios are handled, so that we never leave the shell in
 # a weird state. If you find a way to break this, please report a bug!
 
-function ghostty_restore_xdg_data_dir -d "restore the original XDG_DATA_DIR value"
+function mistty_restore_xdg_data_dir -d "restore the original XDG_DATA_DIR value"
     # If we don't have our own data dir then we don't need to do anything.
-    if not set -q GHOSTTY_SHELL_INTEGRATION_XDG_DIR
+    if not set -q MISTTY_SHELL_INTEGRATION_XDG_DIR
         return
     end
 
@@ -23,7 +17,7 @@ function ghostty_restore_xdg_data_dir -d "restore the original XDG_DATA_DIR valu
     set --function --path xdg_data_dirs "$XDG_DATA_DIRS"
 
     # If our data dir is in the list then remove it.
-    if set --function index (contains --index "$GHOSTTY_SHELL_INTEGRATION_XDG_DIR" $xdg_data_dirs)
+    if set --function index (contains --index "$MISTTY_SHELL_INTEGRATION_XDG_DIR" $xdg_data_dirs)
         set --erase --function xdg_data_dirs[$index]
     end
 
@@ -34,28 +28,28 @@ function ghostty_restore_xdg_data_dir -d "restore the original XDG_DATA_DIR valu
         set --erase --global XDG_DATA_DIRS
     end
 
-    set --erase GHOSTTY_SHELL_INTEGRATION_XDG_DIR
+    set --erase MISTTY_SHELL_INTEGRATION_XDG_DIR
 end
 
-function ghostty_exit -d "exit the shell integration setup"
-    functions -e ghostty_restore_xdg_data_dir
-    functions -e ghostty_exit
+function mistty_exit -d "exit the shell integration setup"
+    functions -e mistty_restore_xdg_data_dir
+    functions -e mistty_exit
     exit 0
 end
 
 # We always try to restore the XDG data dir
-ghostty_restore_xdg_data_dir
+mistty_restore_xdg_data_dir
 
 # If we aren't interactive or we've already run, don't run.
-status --is-interactive || ghostty_exit
+status --is-interactive || mistty_exit
 
 # We do the full setup on the first prompt render. We do this so that other
 # shell integrations that setup the prompt and modify things are able to run
 # first. We want to run _last_.
-function __ghostty_setup --on-event fish_prompt -d "Setup ghostty integration"
-    functions -e __ghostty_setup
+function __mistty_setup --on-event fish_prompt -d "Setup mistty integration"
+    functions -e __mistty_setup
 
-    set --local features (string split , $GHOSTTY_SHELL_FEATURES)
+    set --local features (string split , $MISTTY_SHELL_FEATURES)
 
     # Parse the fish version for feature detection.
     # Default to 0.0 if version is unavailable or malformed.
@@ -73,9 +67,9 @@ function __ghostty_setup --on-event fish_prompt -d "Setup ghostty integration"
 
     # Our OSC133A (prompt start) sequence. If we're using Fish >= 4.1
     # then it supports click_events so we enable that.
-    set -g __ghostty_prompt_start_mark "\e]133;A\a"
+    set -g __mistty_prompt_start_mark "\e]133;A\a"
     if test "$fish_major" -gt 4; or test "$fish_major" -eq 4 -a "$fish_minor" -ge 1
-        set -g __ghostty_prompt_start_mark "\e]133;A;click_events=1\a"
+        set -g __mistty_prompt_start_mark "\e]133;A;click_events=1\a"
     end
 
     if string match -q 'cursor*' -- $features
@@ -83,19 +77,19 @@ function __ghostty_setup --on-event fish_prompt -d "Setup ghostty integration"
         contains cursor:steady $features && set cursor 6  # steady bar
 
         # Change the cursor to a beam on prompt.
-        function __ghostty_set_cursor_beam --on-event fish_prompt -V cursor -d "Set cursor shape"
+        function __mistty_set_cursor_beam --on-event fish_prompt -V cursor -d "Set cursor shape"
             if not functions -q fish_vi_cursor_handle
                 echo -en "\e[$cursor q"
             end
         end
-        function __ghostty_reset_cursor --on-event fish_preexec -d "Reset cursor shape"
+        function __mistty_reset_cursor --on-event fish_preexec -d "Reset cursor shape"
             if not functions -q fish_vi_cursor_handle
                 echo -en "\e[0 q"
             end
         end
     end
 
-    # Add Ghostty binary to PATH if the path feature is enabled
+    # Add Mistty binary to PATH if the path feature is enabled
     if contains path $features; and test -n "$MISTTY_BIN_DIR"
         fish_add_path --global --path --append "$MISTTY_BIN_DIR"
     end
@@ -103,7 +97,7 @@ function __ghostty_setup --on-event fish_prompt -d "Setup ghostty integration"
     # When using sudo shell integration feature, ensure $TERMINFO is set
     # and `sudo` is not already a function or alias
     if contains sudo $features; and test -n "$TERMINFO"; and test file = (type -t sudo 2> /dev/null; or echo "x")
-        # Wrap `sudo` command to ensure Ghostty terminfo is preserved
+        # Wrap `sudo` command to ensure Mistty terminfo is preserved
         function sudo -d "Wrap sudo to preserve terminfo"
             set --function sudo_has_sudoedit_flags no
             for arg in $argv
@@ -125,21 +119,14 @@ function __ghostty_setup --on-event fish_prompt -d "Setup ghostty integration"
         end
     end
 
-    # Claude compatibility is opt-in and preserves existing functions/aliases.
-    if test "$MISTTY_CLAUDE_COMPATIBILITY" = 1; and not functions -q claude
-        function claude --wraps=claude --description "Claude terminal compatibility"
-            command env TERM_PROGRAM=ghostty TERM_PROGRAM_VERSION=1.2.0 claude $argv
-        end
-    end
-
     # SSH Integration
     #
     # Wrap `ssh` with `mistty +ssh` and translate the shell-integration
     # feature flags into command options.
-    set -l features (string split ',' -- "$GHOSTTY_SHELL_FEATURES")
+    set -l features (string split ',' -- "$MISTTY_SHELL_FEATURES")
     if contains ssh-env $features; or contains ssh-terminfo $features
-        function ssh --wraps=ssh --description "SSH wrapper with Ghostty integration"
-            set -l features (string split ',' -- "$GHOSTTY_SHELL_FEATURES")
+        function ssh --wraps=ssh --description "SSH wrapper with Mistty integration"
+            set -l features (string split ',' -- "$MISTTY_SHELL_FEATURES")
             set -l flags
             contains ssh-env $features; or set -a flags --forward-env=false
             contains ssh-terminfo $features; or set -a flags --terminfo=false
@@ -148,23 +135,23 @@ function __ghostty_setup --on-event fish_prompt -d "Setup ghostty integration"
     end
 
     # Setup prompt marking
-    function __ghostty_mark_prompt_start --on-event fish_prompt --on-event fish_posterror
+    function __mistty_mark_prompt_start --on-event fish_prompt --on-event fish_posterror
         # If we never got the output end event, then we need to send it now.
-        if test "$__ghostty_prompt_state" != prompt-start
+        if test "$__mistty_prompt_state" != prompt-start
             echo -en "\e]133;D\a"
         end
 
-        set --global __ghostty_prompt_state prompt-start
-        echo -en $__ghostty_prompt_start_mark
+        set --global __mistty_prompt_state prompt-start
+        echo -en $__mistty_prompt_start_mark
     end
 
-    function __ghostty_mark_output_start --on-event fish_preexec
-        set --global __ghostty_prompt_state pre-exec
+    function __mistty_mark_output_start --on-event fish_preexec
+        set --global __mistty_prompt_state pre-exec
         echo -en "\e]133;C\a"
     end
 
-    function __ghostty_mark_output_end --on-event fish_postexec
-        set --global __ghostty_prompt_state post-exec
+    function __mistty_mark_output_end --on-event fish_postexec
+        set --global __mistty_prompt_state post-exec
         echo -en "\e]133;D;$status\a"
     end
 
@@ -177,15 +164,15 @@ function __ghostty_setup --on-event fish_prompt -d "Setup ghostty integration"
         printf \e\]7\;file://%s%s\a $hostname (string escape --style=url $PWD)
     end
 
-    # Enable fish to handle reflow because Ghostty clears the prompt on resize.
+    # Enable fish to handle reflow because Mistty clears the prompt on resize.
     set --global fish_handle_reflow 1
 
     # Initial calls for first prompt
     if string match -q 'cursor*' -- $features
-        __ghostty_set_cursor_beam
+        __mistty_set_cursor_beam
     end
-    __ghostty_mark_prompt_start
+    __mistty_mark_prompt_start
     __update_cwd_osc
 end
 
-ghostty_exit
+mistty_exit

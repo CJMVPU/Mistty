@@ -1,9 +1,9 @@
-import PlatformSupport
+import MisttyGPU
 import Metal
 import Testing
 @testable import Mistty
 
-@Suite(.enabled(if: try MetalTestSupport.metal4Available(), "Requires a Metal 4 GPU"))
+@Suite(.enabled(if: try MisttyGPUTestSupport.metal4Available(), "Requires a Metal 4 GPU"))
 struct TerminalScrollSceneTests {
     @Test func interruptedScrollShowsPixelsFromTheLastComposedScene() throws {
         let targets = try #require(TerminalSnapshotRenderer().prepare(width: 8, height: 8, format: .bgra8Unorm, limit: 0))
@@ -17,13 +17,13 @@ struct TerminalScrollSceneTests {
         u.scroll_mode = 2
         u.use_display_p3 = true
         var event = ScrollEvent(rect: .init(left: 0, top: 0, right: 4, bottom: 4), rows: -1)
-        var packet = MetalFramePlan()
+        var packet = MisttyGPUFramePlan()
         packet.target = Unmanaged.passUnretained(targets.target as AnyObject).toOpaque()
         packet.clear_target = true
         let rows = [CellRowSource](repeating: .init(), count: 4)
         let versions = [UInt64](repeating: 1, count: 4)
         let transparent = [UInt32](repeating: 0, count: 16)
-        var status = MetalSceneStatus()
+        var status = MisttyGPUSceneStatus()
         func frame(_ rgb: SIMD3<UInt8>, serial: UInt64, time: Double) throws -> [UInt32] {
             u.bg_color = .init(x: rgb.x, y: rgb.y, z: rgb.z, w: 255)
             packet.presentation = time

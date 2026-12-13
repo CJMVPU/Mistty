@@ -25,7 +25,7 @@ import Testing
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
-        try body(root.appendingPathComponent("config.ghostty"))
+        try body(root.appendingPathComponent("config.mistty"))
     }
 
     @Test func codepointMappingsSurviveMigrationOverridesAndValidationFailure() throws {
@@ -87,7 +87,7 @@ import Testing
                 var record = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
                 switch fault {
                 case "schema": record["schema"] = 2
-                case "source": record["source"] = "/another/config.ghostty"
+                case "source": record["source"] = "/another/config.mistty"
                 default: record["digest"] = "invalid"
                 }
                 try JSONSerialization.data(withJSONObject: record).write(to: url)

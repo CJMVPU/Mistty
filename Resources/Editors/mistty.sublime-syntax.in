@@ -4,15 +4,14 @@
 name: Mistty Config
 file_extensions:
   - mistty
-  - ghostty
-scope: source.ghostty
+scope: source.mistty
 
 contexts:
   main:
     # Comments
     - match: '^\s*#.*$'
-      scope: comment.line.number-sign.ghostty
+      scope: comment.line.number-sign.mistty
 
     # Keywords
     - match: '\b(@@REGEX_KEYWORDS@@)\b'
-      scope: keyword.other.ghostty
+      scope: keyword.other.mistty

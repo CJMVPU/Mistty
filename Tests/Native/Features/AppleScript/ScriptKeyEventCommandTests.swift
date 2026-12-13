@@ -43,10 +43,10 @@ struct ScriptKeyEventCommandTests {
 
     @Test func parsesActionCodes() throws {
         try #expect(
-            parse("enter", action: "GIpr".fourCharCode).action == .press
+            parse("enter", action: "MIpr".fourCharCode).action == .press
         )
         try #expect(
-            parse("enter", action: "GIrl".fourCharCode).action == .release
+            parse("enter", action: "MIrl".fourCharCode).action == .release
         )
     }
 
@@ -161,7 +161,7 @@ struct ScriptKeyEventCommandTests {
         let event = try parse(
             "a",
             modifiers: "shift",
-            action: "GIrl".fourCharCode
+            action: "MIrl".fourCharCode
         )
         let unshifted = try #require(KeyboardLayout.character(for: keyCodeA, modifiers: []))
         #expect(event.text == nil)

@@ -1,6 +1,6 @@
 //
 //  AppKitExtensions.swift
-//  Ghostty
+//  Mistty
 //
 //  Created by luca on 27.10.2025.
 //

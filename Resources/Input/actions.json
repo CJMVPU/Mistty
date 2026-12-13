@@ -1,7 +1,7 @@
 [
   {
     "name": "ignore",
-    "help": "Ignore this key combination.\n\nGhostty will not process this combination nor forward it to the child\nprocess within the terminal, but it may still be processed by the OS or\nother applications."
+    "help": "Ignore this key combination.\n\nMistty will not process this combination nor forward it to the child\nprocess within the terminal, but it may still be processed by the OS or\nother applications."
   },
   {
     "name": "unbind",
@@ -281,7 +281,7 @@
   },
   {
     "name": "toggle_visibility",
-    "help": "Show or hide all windows. If all windows become shown, we also ensure\nGhostty becomes focused. When hiding all windows, focus is yielded\nto the next application as determined by the OS.\n\nNote: When the focused surface is fullscreen, this method does nothing.\n\nOnly implemented on macOS."
+    "help": "Show or hide all windows. If all windows become shown, we also ensure\nMistty becomes focused. When hiding all windows, focus is yielded\nto the next application as determined by the OS.\n\nNote: When the focused surface is fullscreen, this method does nothing.\n\nOnly implemented on macOS."
   },
   {
     "name": "toggle_background_opacity",

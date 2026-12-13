@@ -77,8 +77,8 @@ import Testing
         let app = TerminalRuntime.App(configPath: "/dev/null")
         let state = try legacyLayout()
         var config = TerminalRuntime.SurfaceConfiguration()
-        config.command = "/usr/bin/printenv GHOSTTY_QUICK_TERMINAL"
-        config.environmentVariables["GHOSTTY_QUICK_TERMINAL"] = "restored-quick-terminal"
+        config.command = "/usr/bin/printenv MISTTY_QUICK_TERMINAL"
+        config.environmentVariables["MISTTY_QUICK_TERMINAL"] = "restored-quick-terminal"
         let view = state.leaves[0].makeView(in: app, baseConfig: config)
         let surface = try #require(view.surfaceModel)
         let deadline = ContinuousClock.now + .seconds(5)
@@ -110,7 +110,7 @@ import Testing
             ofClass: CodableBridge<QuickTerminalRestorableState>.self, from: quickArchive)).value
         #expect(quickAgain.focusedSurface == firstID.uuidString)
         #expect(quickAgain.surfaceTree.leaves.map(\.id) == [firstID, secondID])
-        #expect(quickAgain.baseConfig?.environmentVariables["GHOSTTY_QUICK_TERMINAL"] == "1")
+        #expect(quickAgain.baseConfig?.environmentVariables["MISTTY_QUICK_TERMINAL"] == "1")
     }
 
     @Test func unsupportedLayoutVersionFailsBeforeMaterialization() {

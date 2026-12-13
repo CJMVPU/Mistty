@@ -1,9 +1,9 @@
-import PlatformSupport
+import MisttyGPU
 import Metal
 import Testing
 @testable import Mistty
 
-@Suite(.enabled(if: try MetalTestSupport.metal4Available(), "Requires a Metal 4 GPU"))
+@Suite(.enabled(if: try MisttyGPUTestSupport.metal4Available(), "Requires a Metal 4 GPU"))
 struct TerminalFrameParameterTests {
     @Test func placementAllocationFailureCanRetryWithoutPublishingIncompleteLayers() throws {
         var stream = RenderPlacements(), capture = RenderPlacements()
@@ -202,7 +202,7 @@ struct TerminalFrameParameterTests {
         style.background = .init(x: 10, y: 20, z: 30, w: 64)
         style.min_contrast = 1.5
         style.linear_correction = true
-        var uniforms = ShaderMetalUniforms(style: style)
+        var uniforms = MisttyGPUUniforms(style: style)
         #expect(uniforms.cursor_pos.x == .max && uniforms.cursor_pos.y == .max)
         #expect(uniforms.bg_color.w == 64 && uniforms.min_contrast == 1.5 && uniforms.use_linear_correction)
         var geometry = PaneGeometry(screen: .init(width: 901, height: 611), cell: .init(width: 10, height: 20),
@@ -287,7 +287,7 @@ struct TerminalFrameParameterTests {
         #expect(drained.wait(timeout: .now() + 3) == .success)
     }
 
-    @Test func eachMetalSlotUploadsItsDirtyRegionsAndCanReplaceAGrowingOrShrinkingAtlas() throws {
+    @Test func eachGPUSlotUploadsItsDirtyRegionsAndCanReplaceAGrowingOrShrinkingAtlas() throws {
         let device = try #require(MTLCreateSystemDefaultDevice())
         let pool = try #require(TerminalFramePool(device: device))
         for depth in [1, 4] {

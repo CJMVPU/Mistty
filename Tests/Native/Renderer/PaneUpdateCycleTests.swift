@@ -1,5 +1,5 @@
 import AppKit
-import PlatformSupport
+import MisttyGPU
 import Testing
 @testable import Mistty
 
@@ -77,7 +77,7 @@ struct PaneUpdateCycleTests {
     @Test nonisolated func failedRowPreservesPublishedPixelsAndRetriesOnlyTheDirtyRow() throws {
         let rows = TerminalCellRows()
         var dirty = [true, true]
-        var uniforms = ShaderMetalUniforms()
+        var uniforms = MisttyGPUUniforms()
         try dirty.withUnsafeMutableBufferPointer { flags in
             try withUnsafeMutablePointer(to: &uniforms) { storage in
                 var batch = CellBatch()
@@ -109,7 +109,7 @@ struct PaneUpdateCycleTests {
         }
     }
 
-    @Test(.enabled(if: try MetalTestSupport.metal4Available(), "Requires a Metal 4 GPU"))
+    @Test(.enabled(if: try MisttyGPUTestSupport.metal4Available(), "Requires a Metal 4 GPU"))
     @MainActor func offscreenPaneRendersPTYTextPreeditAndFontReplacement() async throws {
         let config = try TemporaryConfig("cursor-effect = false\ncursor-style-blink = false\nshell-integration = none")
         let app = TerminalRuntime.App(configPath: config.temporaryFile.path)

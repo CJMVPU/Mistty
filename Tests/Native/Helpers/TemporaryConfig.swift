@@ -17,7 +17,7 @@ class TemporaryConfig: TerminalRuntime.Config {
     init(_ configText: String, finalize: Bool = true) throws {
         let temporaryFile = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString)
-            .appendingPathExtension("ghostty")
+            .appendingPathExtension("mistty")
         try configText.write(to: temporaryFile, atomically: true, encoding: .utf8)
         self.temporaryFile = temporaryFile
         super.init(handle: TerminalRuntime.ConfigHandle.load(at: temporaryFile.path(), finalize: finalize))

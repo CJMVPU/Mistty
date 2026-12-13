@@ -232,16 +232,16 @@ import Testing
             diagnostics: { NativeTestWait.surfaceState(surface) }, { !cursorPassword() && !view.passwordInput })
     }
 
-    @Test(arguments: [false, true])
-    func claudeCompatibilityConfigReachesPTY(enabled: Bool) async throws {
-        let config = try TemporaryConfig("claude-compatibility = \(enabled)")
+    @Test(arguments: ["xterm-mistty", "xterm-256color"])
+    func terminalIdentityReachesPTY(term: String) async throws {
+        let config = try TemporaryConfig("term = \(term)")
         let app = TerminalRuntime.App(configPath: config.temporaryFile.path)
         var base = TerminalRuntime.SurfaceConfiguration()
         base.workingDirectory = FileManager.default.temporaryDirectory.path
-        base.command = #"/bin/sh -c 'printf "compat=%s;terminal=%s" "${CGHOSTTY_CLAUDE_COMPATIBILITY:-off}" "$TERM_PROGRAM"; exec /bin/cat'"#
+        base.command = #"/bin/sh -c 'printf "%s:%s" "$TERM_PROGRAM" "$TERM"; exec /bin/cat'"#
         let view = TerminalRuntime.SurfaceView(app, baseConfig: base)
         let surface = try #require(view.surfaceModel)
-        try await waitForText("compat=\(enabled ? "1" : "off");terminal=mistty", in: surface)
+        try await waitForText("mistty:\(term)", in: surface)
     }
 
     @Test func inputBurstSurvivesMailboxWrapAndOversizePasteWithoutReordering() async throws {
@@ -1068,7 +1068,7 @@ import Testing
         print("IMAGE_RESOURCE_JSON " + json)
     }
 
-    @Test(.enabled(if: try MetalTestSupport.metal4Available(), "Requires a Metal 4 GPU"))
+    @Test(.enabled(if: try MisttyGPUTestSupport.metal4Available(), "Requires a Metal 4 GPU"))
     func atlasSnapshotsSeparateSharedCPUFromOwnedFrameTextures() async throws {
         let config = try TemporaryConfig("cursor-effect = false\ncursor-style-blink = false\nshell-integration = none")
         let app = TerminalRuntime.App(configPath: config.temporaryFile.path)
@@ -1277,7 +1277,7 @@ import Testing
         #expect(view.selectedRange() == snapshot.selectedRanges.first)
     }
 
-    @Test(.enabled(if: try MetalTestSupport.metal4Available(), "Requires a Metal 4 GPU"))
+    @Test(.enabled(if: try MisttyGPUTestSupport.metal4Available(), "Requires a Metal 4 GPU"))
     func selectionOnlyUpdateRepaintsNativeHighlight() async throws {
         let config = try TemporaryConfig("""
         background = #000000
@@ -1389,7 +1389,7 @@ import Testing
         #expect(value.substring(in: value.selectedRanges[0]) == value.text)
     }
 
-    @Test(.enabled(if: try MetalTestSupport.metal4Available(), "Requires a Metal 4 GPU"))
+    @Test(.enabled(if: try MisttyGPUTestSupport.metal4Available(), "Requires a Metal 4 GPU"))
     func completedFramesAdvanceThumbnailRevisionAndMetadataSkipsImages() async throws {
         let config = try TemporaryConfig("cursor-effect = false\ncursor-style-blink = false\nshell-integration = none")
         let view = makeView(configPath: config.temporaryFile.path)
@@ -1411,7 +1411,7 @@ import Testing
         #expect(surface.renderRevision > revision)
     }
 
-    @Test(.enabled(if: try MetalTestSupport.metal4Available(), "Requires a Metal 4 GPU"))
+    @Test(.enabled(if: try MisttyGPUTestSupport.metal4Available(), "Requires a Metal 4 GPU"))
     func focusVisibilityChangesAndAppKitInvalidationKeepRendering() async throws {
         let view = makeView()
         let surface = try #require(view.surfaceModel)
@@ -1437,7 +1437,7 @@ import Testing
         }
     }
 
-    @Test(.enabled(if: try MetalTestSupport.metal4Available(), "Requires a Metal 4 GPU"))
+    @Test(.enabled(if: try MisttyGPUTestSupport.metal4Available(), "Requires a Metal 4 GPU"))
     func kittyPlacementsAndSynchronizedFramesReachNativeRenderer() async throws {
         // Blue cell backgrounds hide the lowest red image. The other two
         // layers share its texture and draw distinct instance-buffer offsets.
@@ -1571,7 +1571,7 @@ import Testing
         #expect(surface.endSearch())
     }
 
-    @Test(.enabled(if: try MetalTestSupport.metal4Available(), "Requires a Metal 4 GPU"))
+    @Test(.enabled(if: try MisttyGPUTestSupport.metal4Available(), "Requires a Metal 4 GPU"))
     func croppedAndUnicodeKittyPlacementsReachTheOffscreenFrame() async throws {
         let config = try TemporaryConfig("background = #000000\nforeground = #ffffff\ncursor-effect = false\nshell-integration = none")
         let output = "\u{1b}[?25l\u{1b}[2J\u{1b}[H" +
@@ -1629,7 +1629,7 @@ import Testing
         withExtendedLifetime(view) {}
     }
 
-    @Test(.enabled(if: try MetalTestSupport.metal4Available(), "Requires a Metal 4 GPU"))
+    @Test(.enabled(if: try MisttyGPUTestSupport.metal4Available(), "Requires a Metal 4 GPU"))
     func offscreenCursorMotionTracksPTYMovementAndWideCells() async throws {
         let config = try TemporaryConfig("""
         background = #000000
@@ -1738,7 +1738,7 @@ import Testing
         }
     }
 
-    @Test(.enabled(if: try MetalTestSupport.metal4Available(), "Requires a Metal 4 GPU"))
+    @Test(.enabled(if: try MisttyGPUTestSupport.metal4Available(), "Requires a Metal 4 GPU"))
     func replacingMarkedTextUpdatesAndClearsRenderedGlyphs() async throws {
         let config = try TemporaryConfig("background = #000000\nforeground = #ffffff\ncursor-effect = false\nshell-integration = none")
         let view = makeView(command: #"/bin/sh -c 'printf "\033[?25lready\r\n"; exec /bin/cat'"#, configPath: config.temporaryFile.path)

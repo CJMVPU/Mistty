@@ -1,7 +1,7 @@
 import Foundation
 import Metal
 import OSLog
-internal import Wuffs
+internal import MisttyImage
 
 /// Only a successful decode replaces the active image. A failed upload keeps
 /// both the new pixels and the last good texture for a subsequent frame.

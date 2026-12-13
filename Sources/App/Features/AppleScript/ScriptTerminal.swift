@@ -211,10 +211,10 @@ enum ScriptSplitDirection {
 
     init?(code: UInt32) {
         switch code {
-        case "GSrt".fourCharCode: self = .right
-        case "GSlf".fourCharCode: self = .left
-        case "GSdn".fourCharCode: self = .down
-        case "GSup".fourCharCode: self = .up
+        case "MSrt".fourCharCode: self = .right
+        case "MSlf".fourCharCode: self = .left
+        case "MSdn".fourCharCode: self = .down
+        case "MSup".fourCharCode: self = .up
         default: return nil
         }
     }

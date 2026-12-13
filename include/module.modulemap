@@ -1,4 +1,12 @@
 module PlatformSupport {
-    umbrella header "PlatformSupport.h"
+    header "PlatformSupport.h"
+    export *
+}
+module MisttyGPU {
+    header "MisttyGPU.h"
+    export *
+}
+module MisttyRegex {
+    header "MisttyRegex.h"
     export *
 }

@@ -1,6 +1,6 @@
 //
 //  MisttyThemeTests.swift
-//  Ghostty
+//  Mistty
 //
 //  Created by luca on 27.10.2025.
 //
@@ -44,7 +44,7 @@ final class MisttyThemeTests: MisttyCustomConfigCase {
         }
     }
 
-    /// https://github.com/ghostty-org/mistty/issues/8282
+    /// https://github.com/ghostty-org/ghostty/issues/8282
     @MainActor
     func testIssue8282() async throws {
         try updateConfig("title=\(windowTitle) \n theme=light:3024 Day,dark:3024 Night")

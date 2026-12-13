@@ -38,7 +38,6 @@ struct TerminalSplitTreeView: View {
             // This is necessary because we can't rely on SwiftUI's implicit
             // structural identity to detect changes to this view. Due to
             // the tree structure of splits it could result in bad behaviors.
-            // See: https://github.com/ghostty-org/mistty/issues/7546
             .id(node.structuralIdentity)
         }
     }

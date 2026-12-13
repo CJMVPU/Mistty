@@ -51,7 +51,7 @@ jobs:
           python3 Scripts/record-build-environment.py > macos/build/ci-logs/environment.md
           cat macos/build/ci-logs/environment.md >> "$GITHUB_STEP_SUMMARY"
       - name: Record runtime Metal capability
-        run: xcrun swift Scripts/metal-capabilities.swift | tee macos/build/ci-logs/metal-capabilities.json
+        run: xcrun swift Scripts/mistty-gpu-capabilities.swift | tee macos/build/ci-logs/mistty-gpu-capabilities.json
       - uses: actions/cache@v6.1.0
         with:
           path: .native-cache/*.tar.gz
@@ -83,7 +83,7 @@ jobs:
             xcrun xcresulttool get test-results tests --path macos/build/TestResults.xcresult --format json \
               > macos/build/ci-logs/native-tests.json
             python3 Scripts/summarize-native-tests.py macos/build/ci-logs/native-summary.json \
-              macos/build/ci-logs/native-tests.json --gpu macos/build/ci-logs/metal-capabilities.json \
+              macos/build/ci-logs/native-tests.json --gpu macos/build/ci-logs/mistty-gpu-capabilities.json \
               | tee macos/build/ci-logs/native-summary.md >> "$GITHUB_STEP_SUMMARY"
           else
             echo "Native test result bundle was not produced; inspect native-tests.log in mistty-ci-diagnostics." \
@@ -108,7 +108,7 @@ jobs:
           python3 -m unittest discover -s Scripts/tests -p 'test_*_cli.py'
           python3 Scripts/audit-native-migration.py --gate 2 --check-cutover \
             --binary macos/build/ReleaseLocal/Mistty.app/Contents/MacOS/mistty \
-            --archive native-out/lib/libpcre2-wuffs.a
+            --archive native-out/lib/libMisttyNative.a
           bash macos/package.sh
       - name: Preserve build logs and test results
         if: always()
@@ -144,7 +144,7 @@ jobs:
           python3 Scripts/build.py test-native --sanitize 2>&1 | tee macos/build/ci-logs/terminal-asan.log
       - name: Replay captured terminal states and exhaustive history codec tests
         env:
-          GHOSTTY_LZ4_SLOW: '1'
+          MISTTY_LZ4_SLOW: '1'
         run: python3 Scripts/build.py test-native 2>&1 | tee macos/build/ci-logs/terminal-optimized.log
       - uses: actions/upload-artifact@v7.0.1
         if: always()

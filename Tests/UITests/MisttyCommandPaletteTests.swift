@@ -1,6 +1,6 @@
 //
 //  MisttyCommandPaletteTests.swift
-//  Ghostty
+//  Mistty
 //
 //  Created by Lukas on 19.03.2026.
 //

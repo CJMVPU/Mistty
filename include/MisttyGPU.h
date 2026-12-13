@@ -54,5 +54,5 @@ typedef struct {
   ShaderFloat2 scroll_offsets[4];
   ShaderUint scroll_count;
   ShaderUint scroll_mode;
-} ShaderMetalUniforms;
+} MisttyGPUUniforms;
 #endif

@@ -74,7 +74,7 @@ attach the doc comment to.
 You can also see and read all available configuration options in the source
 Config structure. The available keys are the keys verbatim, and their possible
 values are typically documented in the comments. You also can search for
-public Ghostty configuration files for compatible examples and inspiration.
+public Mistty configuration files for compatible examples and inspiration.
 
 ## Configuration Errors
 

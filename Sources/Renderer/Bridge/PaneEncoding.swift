@@ -75,7 +75,7 @@ nonisolated extension TerminalPaneScene {
     }
 
     private func encodePlan(slot: TerminalFrameSlot, index: Int, output: Output, motion: Bool,
-                            stats: UnsafeMutablePointer<MetalOverlayStats>?) -> Bool {
+                            stats: UnsafeMutablePointer<MisttyGPUOverlayStats>?) -> Bool {
         let region = output.region, texture = output.texture, scaled = output.scaled
         let snapshot = output.snapshot, time = output.time
         guard let pipelines = gpu.pipelines, let images = gpu.channel?.images,
@@ -95,7 +95,7 @@ nonisolated extension TerminalPaneScene {
                 alternate: displayed?.identity.alternate ?? false, enabled: motion && style.compiled.smooth_scroll,
                 animate: journal.viewport_animate, precision: journal.viewport_precision)
             return withUnsafeMutablePointer(to: &status) { scene in
-                let packet = MetalFramePlan(target: target, readback: readback, uniforms: uniforms, region: region,
+                let packet = MisttyGPUFramePlan(target: target, readback: readback, uniforms: uniforms, region: region,
                     cells: cells, stats: stats, scroll: scroll, presentation: region == nil ? now : time,
                     scene_status: scene, clear_target: snapshot && region == nil)
                 return TerminalRuntime.encodeTerminalFrame(in: slot, pipelines: pipelines, packet: packet, snapshot: snapshot,
@@ -139,7 +139,7 @@ nonisolated extension TerminalPaneScene {
         uniforms.pointee.scroll_mode = 2
         uniforms.pointee.target_origin = .init(x: Float(region?.pointee.x ?? 0), y: Float(region?.pointee.y ?? 0))
         guard sync(slot) else { return failure }
-        var stats = MetalOverlayStats()
+        var stats = MisttyGPUOverlayStats()
         let encoded = withUnsafeMutablePointer(to: &stats) { stats in
             let output = Output(region: region, texture: texture, scaled: scaled, snapshot: snapshot, time: time)
             return encodePlan(slot: slot, index: index, output: output, motion: motion, stats: trace == nil ? nil : stats)

@@ -23,8 +23,8 @@ TEMPLATES = {
     'mistty.fish': 'fish/vendor_completions.d/mistty.fish',
     '_mistty': 'zsh/site-functions/_mistty',
     'mistty.bash': 'bash-completion/completions/mistty.bash',
-    'ghostty.sublime-syntax': 'bat/syntaxes/ghostty.sublime-syntax',
-    'ghostty.vim': 'vim/vimfiles/syntax/ghostty.vim',
+    'mistty.sublime-syntax': 'bat/syntaxes/mistty.sublime-syntax',
+    'mistty.vim': 'vim/vimfiles/syntax/mistty.vim',
 }
 PCRE = """chartables auto_possess chkdint compile compile_cgroup compile_class config context
 convert dfa_match error extuni find_bracket jit_compile maketables match match_data match_next
@@ -39,10 +39,10 @@ LICENSES = {
     'wenkai/OFL.txt': 'LXGW-WenKai-OFL.txt',
     'symbols/LICENSE': 'SymbolsNerdFont.txt',
     'unicode/licenses/LICENSE_unicode': 'Unicode.txt',
-    'pcre2/COPYING': 'PCRE2.txt',
-    'wuffs/LICENSE': 'Wuffs.txt',
-    'wuffs/LICENSE-MIT': 'Wuffs-MIT.txt',
-    'wuffs/LICENSE-APACHE': 'Wuffs-Apache.txt',
+    'pcre2/COPYING': 'MisttyRegex.txt',
+    'wuffs/LICENSE': 'MisttyImage.txt',
+    'wuffs/LICENSE-MIT': 'MisttyImage-MIT.txt',
+    'wuffs/LICENSE-APACHE': 'MisttyImage-Apache.txt',
 }
 FONTS = ['wenkai/LXGWWenKaiMono-Medium.ttf', 'symbols/SymbolsNerdFont-Regular.ttf']
 
@@ -69,10 +69,10 @@ def fingerprint(base, paths):
 
 
 def recipe(args, swift):
-    paths = [Path(__file__).resolve(), PINS, OPTIONS, BINDINGS]
+    paths = [Path(__file__).resolve(), PINS, OPTIONS, BINDINGS, ROOT / 'LICENSE']
     for glob in ('Scripts/Build/Generate*.swift', 'Scripts/Build/Wyhash.swift', 'Scripts/Build/mdgen/*.md', 'Resources/Config/options.json',
                  'Resources/Input/actions.json', 'Resources/CLI/commands.json', 'Resources/Editors/**/*',
-                 'Resources/ShellIntegration/**/*', 'Resources/Terminfo/ghostty.terminfo'):
+                 'Resources/ShellIntegration/**/*', 'Resources/Terminfo/mistty.terminfo'):
         paths.extend(ROOT.glob(glob))
     sdk = subprocess.check_output(['xcrun', '--sdk', 'macosx', '--show-sdk-build-version'], text=True)
     return dict(version=args.version, optimize=args.optimize, docs=args.docs, swift=swift,
@@ -131,17 +131,18 @@ def libraries(work, stage, optimize):
     src = work / 'pcre2/src'
     for path in ('pcre2.h.generic', 'config.h.generic', 'pcre2_chartables.c.dist'):
         shutil.copyfile(src / path, (src / path).with_suffix(''))
-    module = stage / 'native/Wuffs'
+    module = stage / 'native/MisttyImage'
     module.mkdir(parents=True)
-    shutil.copyfile(work / 'wuffs' / WUFFS, module / 'wuffs.h')
-    (module / 'module.modulemap').write_text('module Wuffs [system] { header "wuffs.h" export * }\n')
+    shutil.copyfile(work / 'wuffs' / WUFFS, module / 'MisttyImage.h')
+    (module / 'module.modulemap').write_text('module MisttyImage [system] { header "MisttyImage.h" export * }\n')
     wuffs = ['WUFFS_IMPLEMENTATION', 'WUFFS_CONFIG__MODULES']
     wuffs.extend('WUFFS_CONFIG__MODULE__' + name for name in WUFFS_MODULES)
     sources = [(src / f'pcre2_{name}.c', PCRE_FLAGS) for name in PCRE] + [(work / 'wuffs' / WUFFS, wuffs)]
 
     def compile_source(pair):
         source, defines = pair
-        output = work / (source.stem + '.o')
+        name = 'MisttyImage' if source.name == Path(WUFFS).name else source.stem.replace('pcre2_', 'MisttyRegex_')
+        output = work / (name + '.o')
         subprocess.run(['xcrun', '--sdk', 'macosx', 'clang', '-target', 'arm64-apple-macos27.0',
                         '-O0' if optimize == 'Debug' else '-O3', '-I', src,
                         *['-D' + flag for flag in defines], '-c', source, '-o', output], check=True)
@@ -149,7 +150,7 @@ def libraries(work, stage, optimize):
 
     (stage / 'lib').mkdir()
     with ThreadPoolExecutor(max_workers=min(8, os.cpu_count() or 2)) as pool:
-        subprocess.run(['xcrun', 'libtool', '-static', '-D', '-o', stage / 'lib/libpcre2-wuffs.a',
+        subprocess.run(['xcrun', 'libtool', '-static', '-D', '-o', stage / 'lib/libMisttyNative.a',
                         *pool.map(compile_source, sources)], check=True)
 
 
@@ -172,11 +173,13 @@ def resources(work, stage, args, compiler):
         directory.mkdir(parents=True)
     for source in FONTS:
         shutil.copyfile(work / source, native / 'Fonts' / Path(source).name)
+    shutil.copyfile(ROOT / 'LICENSE', app / 'licenses/Mistty.txt')
     for source, dest in LICENSES.items():
         shutil.copyfile(work / source, app / 'licenses' / dest)
+    (work / 'themes/Ghostty Default Style Dark').rename(work / 'themes/Mistty Default Dark')
     (work / 'themes').rename(app / 'themes')
     shutil.copytree(ROOT / 'Resources/ShellIntegration', app / 'shell-integration', ignore=shutil.ignore_patterns('*.md'))
-    terminfo = 'Resources/Terminfo/ghostty.terminfo'
+    terminfo = 'Resources/Terminfo/mistty.terminfo'
     subprocess.run(['tic', '-x', '-o', share / 'terminfo', terminfo], cwd=ROOT, check=True)
     subprocess.run(['xcrun', 'swiftc', '-swift-version', '6', '-O', '-warnings-as-errors',
                     'Scripts/Build/GenerateTerminalUnicode.swift', '-o', work / 'generate'], cwd=ROOT, check=True)

@@ -40,13 +40,13 @@ render-trace-directory = {trace}
 nvim = shutil.which('nvim')
 if nvim is None:
     raise SystemExit('nvim is required for real editor workloads')
-values = dict(CGHOSTTY_CONFIG_PATH=str(config), CGHOSTTY_CLOCK_OUTPUT=str(root / 'result.json'),
-              CGHOSTTY_CLOCK_WORKLOAD=str(root / 'workload.py'),
-              CGHOSTTY_CLOCK_NVIM=nvim, CGHOSTTY_CLOCK_SAMPLES=str(a.samples),
-              CGHOSTTY_CLOCK_DRAWABLES=str(a.drawables), CGHOSTTY_CLOCK_RATE=a.rate,
+values = dict(MISTTY_CONFIG_PATH=str(config), MISTTY_CLOCK_OUTPUT=str(root / 'result.json'),
+              MISTTY_CLOCK_WORKLOAD=str(root / 'workload.py'),
+              MISTTY_CLOCK_NVIM=nvim, MISTTY_CLOCK_SAMPLES=str(a.samples),
+              MISTTY_CLOCK_DRAWABLES=str(a.drawables), MISTTY_CLOCK_RATE=a.rate,
               MISTTY_USER_DEFAULTS_SUITE='clock-experiment-' + uuid.uuid4().hex)
 if a.phases:
-    values['CGHOSTTY_CLOCK_PHASES'] = a.phases
+    values['MISTTY_CLOCK_PHASES'] = a.phases
 command = ['open', '-n', '-W']
 for k, v in values.items():
     command += ['--env', f'{k}={v}']

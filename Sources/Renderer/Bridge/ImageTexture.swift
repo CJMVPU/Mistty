@@ -9,7 +9,7 @@ extension RenderImageResources {
     nonisolated func makeImage(_ device: UnsafeMutableRawPointer, _ pixels: RenderImagePixels) -> RenderImageTexture? {
         var result = RenderImageTexture()
         let width = Int(pixels.width), height = Int(pixels.height)
-        guard texture(device, MetalTextureKind.image, width, height, pixels.data, width * height * 4, &result) else { return nil }
+        guard texture(device, MisttyGPUTextureKind.image, width, height, pixels.data, width * height * 4, &result) else { return nil }
         return result
     }
 }

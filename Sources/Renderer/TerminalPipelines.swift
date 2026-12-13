@@ -74,7 +74,7 @@ nonisolated final class TerminalPipelines {
                         _ = try TerminalPipelines(device: device, format: format)
                     } catch {
                         Logger(subsystem: Bundle.main.bundleIdentifier ?? "Mistty", category: "renderer")
-                            .error("Metal warmup failed: \(error)")
+                            .error("MisttyGPU warmup failed: \(error)")
                     }
                 }
             }

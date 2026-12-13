@@ -134,12 +134,12 @@ final class TerminalChromeView: NSView {
         context.setLineWidth(rim)
         context.replacePathWithStrokedPath()
         context.clip()
-        drawTerminalMetal(base: NSColor(calibratedWhite: 0.22, alpha: 1), bounds: bodyFrame)
+        drawTerminalFinish(base: NSColor(calibratedWhite: 0.22, alpha: 1), bounds: bodyFrame)
     }
 }
 
 /// Static subtle grain, with no texture files or animation on the rendering path.
-private func drawTerminalMetal(base: NSColor, bounds: NSRect) {
+private func drawTerminalFinish(base: NSColor, bounds: NSRect) {
     NSGraphicsContext.saveGraphicsState()
     defer { NSGraphicsContext.restoreGraphicsState() }
     base.setFill()

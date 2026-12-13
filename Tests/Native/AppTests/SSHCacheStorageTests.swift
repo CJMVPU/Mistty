@@ -15,7 +15,9 @@ struct SSHCacheStorageTests {
         try withStore { store, file in
             let legacy = "host|+1_0\nuser@host|9|v1\nuser@host|11|v2\nuser@host|11|ignored\nbroken|invalid\n"
             try Data(legacy.utf8).write(to: file)
-            #expect(try store.contains("host", version: Data("xterm-ghostty".utf8)))
+            #expect(try store.contains("host", version: Data("unknown".utf8)))
+            #expect(try !store.contains("host", version: Data("xterm-mistty".utf8)))
+            #expect(try !store.contains("host", version: Data("v2".utf8)))
             #expect(try store.contains("user@host", version: Data("v2".utf8)))
             try store.add("user@host", version: Data("new".utf8), timestamp: 12)
             let entries = try store.list()

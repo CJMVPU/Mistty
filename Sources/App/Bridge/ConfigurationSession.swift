@@ -203,7 +203,6 @@ nonisolated extension ConfigurationDisplay {
         result.shell_integration = slot("shell-integration", as: Int32.self)
         result.shell_features = UInt8(bits("shell-integration-features"))
         result.cursor_blink = result.grid.cursor_blink != 0
-        result.claude_compatibility = bits("claude-compatibility") != 0
         result.command = slot("command", as: LaunchCommand.self)
         result.initial_command = slot("initial-command", as: LaunchCommand.self)
         let directory = slot("working-directory", as: ConfigDirectory.self).path

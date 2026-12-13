@@ -50,7 +50,7 @@ GPU 测量不包含系统最终合成/显示延迟，帧历史记录的是提交
 ## 复现与记录
 
 执行入口及导出方法见 `HACKING.md` 的“渲染性能对比”。
-场景代码：`Tests/UITests/GhosttyRendererPerformanceUITests.swift`。
+场景代码：`Tests/UITests/MisttyRendererPerformanceUITests.swift`。
 汇总工具：`Scripts/summarize-render-trace.py`。
 
 本机结果：

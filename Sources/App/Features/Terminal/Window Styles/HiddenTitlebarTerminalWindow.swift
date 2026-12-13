@@ -81,7 +81,6 @@ class HiddenTitlebarTerminalWindow: TerminalWindow {
         // It seems AppKit moves `NSScrollPocket` to the title bar on macOS 27.
         // We should hide it to prevent it covering terminal contents.
         //
-        // Linked issue: https://github.com/ghostty-org/mistty/issues/13390
         // Reference: https://developer.apple.com/forums/thread/798392?answerId=856013022#856013022
         // Note: hiding `NSTitlebarBackgroundView` won't work here, because it later uses the pocket view from the `SurfaceScrollView`.
         if let themeFrame = contentView?.superview,

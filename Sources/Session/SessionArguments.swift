@@ -22,7 +22,6 @@ nonisolated struct SessionCommandConfig {
     var shell: Int32 = 0
     var features: UInt8 = 0
     var blink = false
-    var compatibility = false
 }
 
 // argv and envp own independent blocks. The directory and display borrow from argv.

@@ -5,7 +5,7 @@ import Testing
 import Synchronization
 @testable import Mistty
 
-@Suite(.serialized, .enabled(if: try MetalTestSupport.metal4Available(), "Requires a Metal 4 GPU"))
+@Suite(.serialized, .enabled(if: try MisttyGPUTestSupport.metal4Available(), "Requires a Metal 4 GPU"))
 @MainActor struct WindowCompositorTests {
     @Test func geometryHandoffRetainsCompleteFrameUntilPaneSizeCatchesUp() async throws {
         let config = try TemporaryConfig("cursor-style-blink = false\ncursor-effect = false\nshell-integration = none")

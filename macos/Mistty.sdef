@@ -2,14 +2,14 @@
 <!DOCTYPE dictionary SYSTEM "file://localhost/System/Library/DTDs/sdef.dtd">
 
 <dictionary title="Mistty Scripting Dictionary">
-  <suite name="Mistty Suite" code="Ghst" description="Mistty scripting support.">
+  <suite name="Mistty Suite" code="Msty" description="Mistty scripting support.">
     <class name="application" code="capp" description="The Mistty application.">
       <cocoa class="NSApplication"/>
       <property name="name" code="pnam" type="text" access="r" description="The name of the application."/>
       <property name="frontmost" code="pisf" type="boolean" access="r" description="Is this the active application?">
         <cocoa key="isActive"/>
       </property>
-      <property name="front window" code="GFWn" type="window" access="r" description="The frontmost Mistty window.">
+      <property name="front window" code="MFWn" type="window" access="r" description="The frontmost Mistty window.">
         <cocoa key="frontWindow"/>
       </property>
       <property name="version" code="vers" type="text" access="r" description="The version number of the application."/>
@@ -38,13 +38,13 @@
       </element>
     </class>
 
-    <class name="window" code="Gwnd" plural="windows" description="A Mistty window containing one or more tabs.">
+    <class name="window" code="Mwnd" plural="windows" description="A Mistty window containing one or more tabs.">
       <cocoa class="MisttyScriptWindow"/>
       <property name="id" code="ID  " type="text" access="r" description="Stable ID for this window."/>
       <property name="name" code="pnam" type="text" access="r" description="The title of the window.">
         <cocoa key="title"/>
       </property>
-      <property name="selected tab" code="GWsT" type="tab" access="r" description="The selected tab in this window.">
+      <property name="selected tab" code="MWsT" type="tab" access="r" description="The selected tab in this window.">
         <cocoa key="selectedTab"/>
       </property>
       <responds-to command="activate window">
@@ -61,15 +61,15 @@
       </element>
     </class>
 
-    <class name="tab" code="Gtab" plural="tabs" description="A tab within a Mistty window.">
+    <class name="tab" code="Mtab" plural="tabs" description="A tab within a Mistty window.">
       <cocoa class="MisttyScriptTab"/>
       <property name="id" code="ID  " type="text" access="r" description="Stable ID for this tab."/>
       <property name="name" code="pnam" type="text" access="r" description="The title of the tab.">
         <cocoa key="title"/>
       </property>
       <property name="index" code="pidx" type="integer" access="r" description="1-based index of this tab in its window."/>
-      <property name="selected" code="GTsl" type="boolean" access="r" description="Whether this tab is selected in its window."/>
-      <property name="focused terminal" code="GTfT" type="terminal" access="r" description="The currently focused terminal surface in this tab.">
+      <property name="selected" code="MTsl" type="boolean" access="r" description="Whether this tab is selected in its window."/>
+      <property name="focused terminal" code="MTfT" type="terminal" access="r" description="The currently focused terminal surface in this tab.">
         <cocoa key="focusedTerminal"/>
       </property>
       <responds-to command="select tab">
@@ -83,15 +83,15 @@
       </element>
     </class>
 
-    <class name="terminal" code="Gtrm" plural="terminals" description="An individual terminal surface.">
+    <class name="terminal" code="Mtrm" plural="terminals" description="An individual terminal surface.">
       <cocoa class="MisttyScriptTerminal"/>
       <property name="id" code="ID  " type="text" access="r" description="Stable ID for this terminal surface."/>
       <property name="name" code="pnam" type="text" access="r" description="Current terminal title.">
         <cocoa key="title"/>
       </property>
-      <property name="working directory" code="Gwdr" type="text" access="r" description="Current working directory for the terminal process."/>
-      <property name="pid" code="Gpid" type="integer" access="r" description="PID of the foreground process in this terminal."/>
-      <property name="tty" code="Gtty" type="text" access="r" description="TTY device path for this terminal (e.g. /dev/ttys016)."/>
+      <property name="working directory" code="Mwdr" type="text" access="r" description="Current working directory for the terminal process."/>
+      <property name="pid" code="Mpid" type="integer" access="r" description="PID of the foreground process in this terminal."/>
+      <property name="tty" code="Mtty" type="text" access="r" description="TTY device path for this terminal (e.g. /dev/ttys016)."/>
       <responds-to command="split">
         <cocoa method="handleSplitCommand:"/>
       </responds-to>
@@ -103,47 +103,47 @@
       </responds-to>
     </class>
 
-    <record-type name="surface configuration" code="GScf" description="Reusable settings applied when creating a terminal surface.">
-      <property name="font size" code="GScF" type="real" description="Font size in points.">
+    <record-type name="surface configuration" code="MScf" description="Reusable settings applied when creating a terminal surface.">
+      <property name="font size" code="MScF" type="real" description="Font size in points.">
         <cocoa key="fontSize"/>
       </property>
-      <property name="initial working directory" code="GScD" type="text" description="Initial working directory for the terminal process.">
+      <property name="initial working directory" code="MScD" type="text" description="Initial working directory for the terminal process.">
         <cocoa key="workingDirectory"/>
       </property>
-      <property name="command" code="GScC" type="text" description="Command to execute instead of the configured shell.">
+      <property name="command" code="MScC" type="text" description="Command to execute instead of the configured shell.">
         <cocoa key="command"/>
       </property>
-      <property name="initial input" code="GScI" type="text" description="Input sent to the terminal after launch.">
+      <property name="initial input" code="MScI" type="text" description="Input sent to the terminal after launch.">
         <cocoa key="initialInput"/>
       </property>
-      <property name="wait after command" code="GScW" type="boolean" description="Keep the terminal open after command exit.">
+      <property name="wait after command" code="MScW" type="boolean" description="Keep the terminal open after command exit.">
         <cocoa key="waitAfterCommand"/>
       </property>
-      <property name="environment variables" code="GScE" description="Environment variables in KEY=VALUE format.">
+      <property name="environment variables" code="MScE" description="Environment variables in KEY=VALUE format.">
         <type type="text" list="yes"/>
         <cocoa key="environmentVariables"/>
       </property>
     </record-type>
 
-    <enumeration name="split direction" code="GSpD" description="Direction for a new split.">
-      <enumerator name="right" code="GSrt" description="Split to the right."/>
-      <enumerator name="left" code="GSlf" description="Split to the left."/>
-      <enumerator name="down" code="GSdn" description="Split downward."/>
-      <enumerator name="up" code="GSup" description="Split upward."/>
+    <enumeration name="split direction" code="MSpD" description="Direction for a new split.">
+      <enumerator name="right" code="MSrt" description="Split to the right."/>
+      <enumerator name="left" code="MSlf" description="Split to the left."/>
+      <enumerator name="down" code="MSdn" description="Split downward."/>
+      <enumerator name="up" code="MSup" description="Split upward."/>
     </enumeration>
 
-    <enumeration name="input action" code="GIAc" description="Whether an input is pressed or released.">
-      <enumerator name="press" code="GIpr" description="Press."/>
-      <enumerator name="release" code="GIrl" description="Release."/>
+    <enumeration name="input action" code="MIAc" description="Whether an input is pressed or released.">
+      <enumerator name="press" code="MIpr" description="Press."/>
+      <enumerator name="release" code="MIrl" description="Release."/>
     </enumeration>
 
-    <enumeration name="mouse button" code="GMBt" description="A mouse button.">
-      <enumerator name="left button" code="GMlf" description="Left mouse button."/>
-      <enumerator name="right button" code="GMrt" description="Right mouse button."/>
-      <enumerator name="middle button" code="GMmd" description="Middle mouse button."/>
+    <enumeration name="mouse button" code="MMBt" description="A mouse button.">
+      <enumerator name="left button" code="MMlf" description="Left mouse button."/>
+      <enumerator name="right button" code="MMrt" description="Right mouse button."/>
+      <enumerator name="middle button" code="MMmd" description="Middle mouse button."/>
     </enumeration>
 
-    <enumeration name="scroll momentum" code="GSMo" description="Momentum phase for inertial scrolling.">
+    <enumeration name="scroll momentum" code="MSMo" description="Momentum phase for inertial scrolling.">
       <enumerator name="none" code="SMno" description="No momentum."/>
       <enumerator name="began" code="SMbg" description="Momentum began."/>
       <enumerator name="changed" code="SMch" description="Momentum changed."/>
@@ -153,138 +153,138 @@
       <enumerator name="stationary" code="SMst" description="Stationary."/>
     </enumeration>
 
-    <command name="perform action" code="GhstPfAc" description="Perform a Mistty action string on a terminal.">
+    <command name="perform action" code="MstyPfAc" description="Perform a Mistty action string on a terminal.">
       <direct-parameter type="text" description="The Mistty action string."/>
-      <parameter name="on" code="GonT" type="terminal" description="Target terminal."/>
+      <parameter name="on" code="MonT" type="terminal" description="Target terminal."/>
       <result type="boolean" description="True when the action was performed."/>
     </command>
 
-    <command name="new surface configuration" code="GhstNSCf" description="Create a reusable surface configuration object.">
-      <parameter name="from" code="GScS" type="surface configuration" optional="yes" description="Surface configuration to copy.">
+    <command name="new surface configuration" code="MstyNSCf" description="Create a reusable surface configuration object.">
+      <parameter name="from" code="MScS" type="surface configuration" optional="yes" description="Surface configuration to copy.">
         <cocoa key="configuration"/>
       </parameter>
       <result type="surface configuration" description="The newly created surface configuration."/>
     </command>
 
-    <command name="new window" code="GhstNWin" description="Create a new Mistty window.">
-      <parameter name="with configuration" code="GNwS" type="surface configuration" optional="yes" description="Base surface configuration for the initial terminal.">
+    <command name="new window" code="MstyNWin" description="Create a new Mistty window.">
+      <parameter name="with configuration" code="MNwS" type="surface configuration" optional="yes" description="Base surface configuration for the initial terminal.">
         <cocoa key="configuration"/>
       </parameter>
       <result type="window" description="The newly created window."/>
     </command>
 
-    <command name="new tab" code="GhstNTab" description="Create a new Mistty tab.">
-      <parameter name="in" code="GNtW" type="window" optional="yes" description="Target window for the new tab.">
+    <command name="new tab" code="MstyNTab" description="Create a new Mistty tab.">
+      <parameter name="in" code="MNtW" type="window" optional="yes" description="Target window for the new tab.">
         <cocoa key="window"/>
       </parameter>
-      <parameter name="with configuration" code="GNtS" type="surface configuration" optional="yes" description="Base surface configuration for the initial terminal.">
+      <parameter name="with configuration" code="MNtS" type="surface configuration" optional="yes" description="Base surface configuration for the initial terminal.">
         <cocoa key="configuration"/>
       </parameter>
       <result type="tab" description="The newly created tab."/>
     </command>
 
-    <command name="split" code="GhstSplt" description="Split a terminal in the given direction.">
+    <command name="split" code="MstySplt" description="Split a terminal in the given direction.">
       <direct-parameter type="specifier" description="The terminal to split."/>
-      <parameter name="direction" code="GSpd" type="split direction" description="The direction to split.">
+      <parameter name="direction" code="MSpd" type="split direction" description="The direction to split.">
         <cocoa key="direction"/>
       </parameter>
-      <parameter name="with configuration" code="GSpS" type="surface configuration" optional="yes" description="Base surface configuration for the new split terminal.">
+      <parameter name="with configuration" code="MSpS" type="surface configuration" optional="yes" description="Base surface configuration for the new split terminal.">
         <cocoa key="configuration"/>
       </parameter>
       <result type="terminal" description="The newly created terminal."/>
     </command>
 
-    <command name="focus" code="GhstFcus" description="Focus a terminal, bringing its window to the front.">
+    <command name="focus" code="MstyFcus" description="Focus a terminal, bringing its window to the front.">
       <direct-parameter type="specifier" description="The terminal to focus."/>
     </command>
 
-    <command name="close" code="GhstClos" description="Close a terminal.">
+    <command name="close" code="MstyClos" description="Close a terminal.">
       <direct-parameter type="specifier" description="The terminal to close."/>
     </command>
 
-    <command name="activate window" code="GhstAcWn" description="Activate a Mistty window, bringing it to the front.">
+    <command name="activate window" code="MstyAcWn" description="Activate a Mistty window, bringing it to the front.">
       <direct-parameter type="specifier" description="The window to activate."/>
     </command>
 
-    <command name="select tab" code="GhstSlTb" description="Select a tab in its window.">
+    <command name="select tab" code="MstySlTb" description="Select a tab in its window.">
       <direct-parameter type="specifier" description="The tab to select."/>
     </command>
 
-    <command name="close tab" code="GhstClTb" description="Close a tab.">
+    <command name="close tab" code="MstyClTb" description="Close a tab.">
       <direct-parameter type="specifier" description="The tab to close."/>
     </command>
 
-    <command name="close window" code="GhstClWn" description="Close a window.">
+    <command name="close window" code="MstyClWn" description="Close a window.">
       <direct-parameter type="specifier" description="The window to close."/>
     </command>
 
-    <command name="input text" code="GhstInTx" description="Input text to a terminal as if it was pasted.">
+    <command name="input text" code="MstyInTx" description="Input text to a terminal as if it was pasted.">
       <cocoa class="MisttyScriptInputTextCommand"/>
       <direct-parameter type="text" description="The text to input."/>
-      <parameter name="to" code="GItT" type="terminal" description="The terminal to input text to.">
+      <parameter name="to" code="MItT" type="terminal" description="The terminal to input text to.">
         <cocoa key="terminal"/>
       </parameter>
     </command>
 
-    <command name="send key" code="GhstSKey" description="Send a keyboard event to a terminal. Keys are translated once through the current keyboard layout. Dead keys do not compose with subsequent keys.">
+    <command name="send key" code="MstySKey" description="Send a keyboard event to a terminal. Keys are translated once through the current keyboard layout. Dead keys do not compose with subsequent keys.">
       <cocoa class="MisttyScriptKeyEventCommand"/>
       <direct-parameter type="text" description="The key name (e.g. &quot;enter&quot;, &quot;a&quot;, &quot;space&quot;)."/>
-      <parameter name="action" code="GKeA" type="input action" optional="yes" description="Press or release (default: press).">
+      <parameter name="action" code="MKeA" type="input action" optional="yes" description="Press or release (default: press).">
         <cocoa key="action"/>
       </parameter>
-      <parameter name="modifiers" code="GKeM" type="text" optional="yes" description="Comma-separated modifier keys: shift, control, option, command.">
+      <parameter name="modifiers" code="MKeM" type="text" optional="yes" description="Comma-separated modifier keys: shift, control, option, command.">
         <cocoa key="modifiers"/>
       </parameter>
-      <parameter name="to" code="GKeT" type="terminal" description="The terminal to send the key event to.">
+      <parameter name="to" code="MKeT" type="terminal" description="The terminal to send the key event to.">
         <cocoa key="terminal"/>
       </parameter>
     </command>
 
-    <command name="send mouse button" code="GhstSMBt" description="Send a mouse button event to a terminal.">
+    <command name="send mouse button" code="MstySMBt" description="Send a mouse button event to a terminal.">
       <cocoa class="MisttyScriptMouseButtonCommand"/>
       <direct-parameter type="mouse button" description="The mouse button."/>
-      <parameter name="action" code="GMbA" type="input action" optional="yes" description="Press or release (default: press).">
+      <parameter name="action" code="MMbA" type="input action" optional="yes" description="Press or release (default: press).">
         <cocoa key="action"/>
       </parameter>
-      <parameter name="modifiers" code="GMbM" type="text" optional="yes" description="Comma-separated modifier keys: shift, control, option, command.">
+      <parameter name="modifiers" code="MMbM" type="text" optional="yes" description="Comma-separated modifier keys: shift, control, option, command.">
         <cocoa key="modifiers"/>
       </parameter>
-      <parameter name="to" code="GMbT" type="terminal" description="The terminal to send the event to.">
+      <parameter name="to" code="MMbT" type="terminal" description="The terminal to send the event to.">
         <cocoa key="terminal"/>
       </parameter>
     </command>
 
-    <command name="send mouse position" code="GhstSMPs" description="Send a mouse position event to a terminal.">
+    <command name="send mouse position" code="MstySMPs" description="Send a mouse position event to a terminal.">
       <cocoa class="MisttyScriptMousePosCommand"/>
-      <parameter name="x" code="GMpX" type="real" description="Horizontal position in pixels.">
+      <parameter name="x" code="MMpX" type="real" description="Horizontal position in pixels.">
         <cocoa key="x"/>
       </parameter>
-      <parameter name="y" code="GMpY" type="real" description="Vertical position in pixels.">
+      <parameter name="y" code="MMpY" type="real" description="Vertical position in pixels.">
         <cocoa key="y"/>
       </parameter>
-      <parameter name="modifiers" code="GMpM" type="text" optional="yes" description="Comma-separated modifier keys: shift, control, option, command.">
+      <parameter name="modifiers" code="MMpM" type="text" optional="yes" description="Comma-separated modifier keys: shift, control, option, command.">
         <cocoa key="modifiers"/>
       </parameter>
-      <parameter name="to" code="GMpT" type="terminal" description="The terminal to send the event to.">
+      <parameter name="to" code="MMpT" type="terminal" description="The terminal to send the event to.">
         <cocoa key="terminal"/>
       </parameter>
     </command>
 
-    <command name="send mouse scroll" code="GhstSMSc" description="Send a mouse scroll event to a terminal.">
+    <command name="send mouse scroll" code="MstySMSc" description="Send a mouse scroll event to a terminal.">
       <cocoa class="MisttyScriptMouseScrollCommand"/>
-      <parameter name="x" code="GMsX" type="real" description="Horizontal scroll delta.">
+      <parameter name="x" code="MMsX" type="real" description="Horizontal scroll delta.">
         <cocoa key="x"/>
       </parameter>
-      <parameter name="y" code="GMsY" type="real" description="Vertical scroll delta.">
+      <parameter name="y" code="MMsY" type="real" description="Vertical scroll delta.">
         <cocoa key="y"/>
       </parameter>
-      <parameter name="precision" code="GMsP" type="boolean" optional="yes" description="High-precision scroll (e.g. trackpad). Default: false.">
+      <parameter name="precision" code="MMsP" type="boolean" optional="yes" description="High-precision scroll (e.g. trackpad). Default: false.">
         <cocoa key="precision"/>
       </parameter>
-      <parameter name="momentum" code="GMsM" type="scroll momentum" optional="yes" description="Momentum phase for inertial scrolling. Default: none.">
+      <parameter name="momentum" code="MMsM" type="scroll momentum" optional="yes" description="Momentum phase for inertial scrolling. Default: none.">
         <cocoa key="momentum"/>
       </parameter>
-      <parameter name="to" code="GMsT" type="terminal" description="The terminal to send the event to.">
+      <parameter name="to" code="MMsT" type="terminal" description="The terminal to send the event to.">
         <cocoa key="terminal"/>
       </parameter>
     </command>

@@ -15,7 +15,7 @@ A file for [guiding coding agents](https://agents.md/).
 
 - Only macOS 27+ on Apple Silicon arm64 is supported.
 - App, Session, TerminalCore and Renderer live in `Sources/`. Test corpora and build inputs live in `Tests/`, `Resources/` and `Scripts/`.
-- Swift owns terminal values. `PlatformSupport` exposes Metal layouts, PCRE2 and shared memory access. The static archive contains PCRE2 and Wuffs. There is no standalone library SDK.
+- Swift owns terminal values. `PlatformSupport` handles shared memory. MisttyGPU exposes shader layouts. MisttyRegex and MisttyImage use PCRE2 and Wuffs via `libMisttyNative.a`. There is no standalone library SDK.
 - App build: `nu macos/build.nu`; tests: `nu macos/build.nu --action test`.
 - Scope checks: `python3 Scripts/check-scope.py`.
 - See `SCOPE.md`, `HACKING.md`, and `PACKAGING.md`.

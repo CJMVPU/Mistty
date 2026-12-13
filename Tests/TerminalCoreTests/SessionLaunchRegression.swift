@@ -15,7 +15,7 @@ enum SessionLaunchRegression {
         try Array(root.path.utf8).withUnsafeBufferPointer { path in
             var config = SessionCommandConfig()
             config.resources = .init(bytes: path.baseAddress, count: path.count)
-            config.terminal = field("xterm-ghostty")
+            config.terminal = field("xterm-mistty")
             config.version = field("1.0")
             try shells(config, directory: integration.path)
             try launch(config)
@@ -45,15 +45,15 @@ enum SessionLaunchRegression {
         bash.set("HISTFILE", Array("/history".utf8))
         let result = try setup(#"bash --norc --noprofile --rcfile "/path with spaces" -l"#, bash)
         try check(result == (1, "bash --posix -l"), "bash rewrite")
-        try check(bash.get("GHOSTTY_BASH_INJECT") == Array("1 --norc --noprofile".utf8), "bash flags")
-        try check(bash.get("GHOSTTY_BASH_RCFILE") == Array("/path with spaces".utf8), "bash rcfile")
-        try check(bash.get("GHOSTTY_BASH_ENV") == Array("/old".utf8), "old ENV")
+        try check(bash.get("MISTTY_BASH_INJECT") == Array("1 --norc --noprofile".utf8), "bash flags")
+        try check(bash.get("MISTTY_BASH_RCFILE") == Array("/path with spaces".utf8), "bash rcfile")
+        try check(bash.get("MISTTY_BASH_ENV") == Array("/old".utf8), "old ENV")
         try check(bash.get("HISTFILE") == Array("/history".utf8), "preserve history")
         try check(bash.get("ENV") == Array("\(directory)/bash/mistty.bash".utf8), "bash ENV")
         let fresh = SessionEnvironment()
         let positional = try setup("bash -- -c", fresh)
         try check(positional == (1, "bash --posix -- -c"), "positional bash arguments")
-        try check(fresh.get("GHOSTTY_BASH_UNEXPORT_HISTFILE") == [49], "default history")
+        try check(fresh.get("MISTTY_BASH_UNEXPORT_HISTFILE") == [49], "default history")
         for existing in ["", "/existing"] {
             let fish = SessionEnvironment()
             fish.set("XDG_DATA_DIRS", Array(existing.utf8))
@@ -66,7 +66,7 @@ enum SessionLaunchRegression {
         for flag in ["--command", "--lsp", "-c"] {
             let env = SessionEnvironment()
             let skipped = try setup("nu \(flag)", env)
-            try check(skipped == (0, nil) && env.get("GHOSTTY_SHELL_INTEGRATION_XDG_DIR") != nil, "nu \(flag)")
+            try check(skipped == (0, nil) && env.get("MISTTY_SHELL_INTEGRATION_XDG_DIR") != nil, "nu \(flag)")
         }
         var forced = config
         forced.shell = SessionShell.zsh.rawValue
@@ -74,7 +74,7 @@ enum SessionLaunchRegression {
         zsh.set("ZDOTDIR", Array("/user".utf8))
         let unchanged = try setup("custom", zsh, forced)
         try check(unchanged == (5, nil), "force zsh")
-        try check(zsh.get("ZDOTDIR") == Array("\(directory)/zsh".utf8) && zsh.get("GHOSTTY_ZSH_ZDOTDIR") == Array("/user".utf8), "ZDOTDIR")
+        try check(zsh.get("ZDOTDIR") == Array("\(directory)/zsh".utf8) && zsh.get("MISTTY_ZSH_ZDOTDIR") == Array("/user".utf8), "ZDOTDIR")
         var missing = config
         missing.resources = field("/dev/null")
         for name in ["bash", "zsh", "fish", "nu"] {
@@ -91,9 +91,8 @@ enum SessionLaunchRegression {
         request.binary = field("/test/bin")
         request.arguments = [field("/bin/sh"), field("-c"), field("echo hello"), field("")]
         request.overrides = [(field("TERM"), field("override")), (field("CUSTOM"), field("initial"))]
-        request.surfaceEnvironment = ["CUSTOM": "surface", "PWD": "old", "CGHOSTTY_CLAUDE_COMPATIBILITY": "old"]
-        for enabled in [true, false] {
-            request.compatibility = enabled
+        request.surfaceEnvironment = ["CUSTOM": "surface", "PWD": "old"]
+        do {
             let environment = SessionEnvironment()
             let result = try environment.prepare(request)
             defer { free(UnsafeMutableRawPointer(mutating: result.argv)) }
@@ -102,8 +101,8 @@ enum SessionLaunchRegression {
             try check(environment.get("PATH") == Array("/test/bin".utf8), "binary directory")
             try check(environment.get("CUSTOM") == Array("surface".utf8), "surface override")
             try check(environment.get("PWD") == Array("/tmp".utf8), "configured directory")
-            try check(environment.get("CGHOSTTY_CLAUDE_COMPATIBILITY") == (enabled ? [49] : nil), "compatibility")
-            try check(environment.get("GHOSTTY_SHELL_FEATURES") == Array("cursor:blink,path,ssh-env,ssh-terminfo,sudo,title".utf8), "shell features")
+            try check(environment.get("TERM_PROGRAM") == Array("mistty".utf8), "program identity")
+            try check(environment.get("MISTTY_SHELL_FEATURES") == Array("cursor:blink,path,ssh-env,ssh-terminfo,sudo,title".utf8), "shell features")
             try check(result.cwd.value == Array("/tmp".utf8), "directory lifetime")
             try check(result.display.value == Array("/bin/sh -c echo hello ".utf8), "display lifetime")
             guard let argv = result.argv else { throw ReplayError("missing argv") }

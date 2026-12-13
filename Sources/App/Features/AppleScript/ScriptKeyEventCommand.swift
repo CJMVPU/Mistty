@@ -78,8 +78,8 @@ extension ScriptKeyEventCommand {
         let action: TerminalRuntime.Input.Action
         if let actionCode = evaluatedArguments?["action"] as? UInt32 {
             switch actionCode {
-            case "GIpr".fourCharCode: action = .press
-            case "GIrl".fourCharCode: action = .release
+            case "MIpr".fourCharCode: action = .press
+            case "MIrl".fourCharCode: action = .release
             default: action = .press
             }
         } else {

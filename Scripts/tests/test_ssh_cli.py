@@ -7,8 +7,8 @@ import sys
 import tempfile
 import unittest
 
-BINARY = os.environ.get('MISTTY_TEST_BINARY') or os.environ.get('CGHOSTTY_TEST_BINARY')
-TERMINFO_SOURCE = Path(__file__).resolve().parents[2] / 'Resources/Terminfo/ghostty.terminfo'
+BINARY = os.environ.get('MISTTY_TEST_BINARY')
+TERMINFO_SOURCE = Path(__file__).resolve().parents[2] / 'Resources/Terminfo/mistty.terminfo'
 
 
 @unittest.skipUnless(BINARY, 'set MISTTY_TEST_BINARY to a built mistty executable')
@@ -69,8 +69,8 @@ else:
         for forward, install, fail, expected in (
             (True, False, False, 'xterm-256color'),
             (False, False, False, 'test-inherited-term'),
-            (False, True, False, 'xterm-ghostty'),
-            (True, True, False, 'xterm-ghostty'),
+            (False, True, False, 'xterm-mistty'),
+            (True, True, False, 'xterm-mistty'),
             (False, True, True, 'xterm-256color'),
         ):
             with self.subTest(forward=forward, install=install, fail=fail), tempfile.TemporaryDirectory() as directory:
@@ -83,16 +83,16 @@ if "-G" in args:
     sys.exit(0)
 installer = any(a.startswith("sh -c ") for a in args)
 payload = sys.stdin.buffer.read() if installer else b""
-with open(os.environ["CGHOSTTY_SSH_TEST_RECORD"], "a") as output:
+with open(os.environ["MISTTY_SSH_TEST_RECORD"], "a") as output:
     output.write(json.dumps(dict(args=args, term=os.environ.get("TERM"), installer=installer, terminfo=payload.hex())) + "\\n")
 if installer:
     print("SSH-AUTH-TEST", file=sys.stderr)
-    sys.exit(int(os.environ["CGHOSTTY_SSH_TEST_FAIL"]))
+    sys.exit(int(os.environ["MISTTY_SSH_TEST_FAIL"]))
 ''')
                 fake.chmod(0o755)
                 env = os.environ.copy()
-                env.update(TERM='test-inherited-term', CGHOSTTY_SSH_TEST_RECORD=str(record),
-                           CGHOSTTY_SSH_TEST_FAIL=str(int(fail)))
+                env.update(TERM='test-inherited-term', MISTTY_SSH_TEST_RECORD=str(record),
+                           MISTTY_SSH_TEST_FAIL=str(int(fail)))
                 result = subprocess.run([
                     BINARY, '+ssh', f'--ssh={fake}', '--cache=false',
                     f'--forward-env={str(forward).lower()}', f'--terminfo={str(install).lower()}',
@@ -112,7 +112,7 @@ if installer:
                     self.assertEqual(bytes.fromhex(setup['terminfo']), TERMINFO_SOURCE.read_bytes())
                     command = setup['args'][-1]
                     self.assertIn('tic -x -o ~/.terminfo -', command)
-                    self.assertIn('infocmp -x xterm-ghostty', command)
+                    self.assertIn('infocmp -x xterm-mistty', command)
                     self.assertIn(b'SSH-AUTH-TEST', result.stderr)
 
 

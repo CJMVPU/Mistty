@@ -142,7 +142,6 @@ extension TerminalRuntime {
             request.shell = defaults.shell_integration
             request.features = defaults.shell_features
             request.blink = defaults.cursor_blink
-            request.compatibility = defaults.claude_compatibility
             request.cwd = .init(bytes: launch.directory, count: launch.directoryLength)
             if let shell = command.shell {
                 request.expression = .init(bytes: UnsafeRawPointer(shell).assumingMemoryBound(to: UInt8.self), count: command.shell_len)

@@ -2,7 +2,7 @@ import AppKit
 import Testing
 @testable import Mistty
 
-@Suite(.enabled(if: try MetalTestSupport.metal4Available(), "Requires a Metal 4 GPU"))
+@Suite(.enabled(if: try MisttyGPUTestSupport.metal4Available(), "Requires a Metal 4 GPU"))
 @MainActor
 struct TerminalPaneImageTests {
     // The offscreen renderer returns premultiplied BGRA8 in Display P3.

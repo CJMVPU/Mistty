@@ -24,7 +24,7 @@ struct MenuShortcutManagerTests {
         #expect(!TerminalRuntime.MenuShortcutManager.performTextEditingKeyEquivalent(with: command, responder: editor))
     }
 
-    @Test(.bug("https://github.com/ghostty-org/mistty/issues/779", id: 779))
+    @Test(.bug("https://github.com/ghostty-org/ghostty/issues/779", id: 779))
     func unbindShouldDiscardDefault() throws {
         let config = try TemporaryConfig("keybind = super+d=unbind")
 
@@ -61,7 +61,7 @@ struct MenuShortcutManagerTests {
         #expect(!item.allowsAutomaticKeyEquivalentMirroring)
     }
 
-    @Test(.bug("https://github.com/ghostty-org/mistty/issues/11396", id: 11396))
+    @Test(.bug("https://github.com/ghostty-org/ghostty/issues/11396", id: 11396))
     func overrideDefault() throws {
         let config = try TemporaryConfig("keybind=super+h=goto_split:left")
 

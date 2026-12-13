@@ -81,7 +81,7 @@ nonisolated struct CommandReference: Decodable {
 
     static func withOutput(usePager: Bool, _ body: (FileHandle, Bool) throws -> Void) throws {
         let environment = ProcessInfo.processInfo.environment
-        let pager = environment["GHOSTTY_PAGER"] ?? environment["PAGER"] ?? "less"
+        let pager = environment["MISTTY_PAGER"] ?? environment["PAGER"] ?? "less"
         guard usePager, !pager.isEmpty, isatty(STDOUT_FILENO) != 0 else {
             return try body(.standardOutput, false)
         }

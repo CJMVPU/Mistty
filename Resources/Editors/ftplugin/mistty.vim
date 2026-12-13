@@ -1,8 +1,6 @@
 " Vim filetype plugin file
-" Language: Ghostty config file
-" Maintainer: Ghostty <https://github.com/ghostty-org/ghostty>
+" Language: Mistty config file
 "
-" THIS FILE IS AUTO-GENERATED
 
 if exists('b:did_ftplugin')
   finish
@@ -21,6 +19,6 @@ setlocal keywordprg=mistty\ +explain-config
 let b:undo_ftplugin = 'setl cms< isk< ofu< kp<'
 
 if !exists('current_compiler')
-  compiler ghostty
+  compiler mistty
   let b:undo_ftplugin .= " makeprg< errorformat<"
 endif

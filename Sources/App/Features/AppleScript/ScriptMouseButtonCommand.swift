@@ -26,8 +26,8 @@ final class ScriptMouseButtonCommand: ScriptSurfaceCommand {
         let action: TerminalRuntime.Input.MouseState
         if let actionCode = evaluatedArguments?["action"] as? UInt32 {
             switch actionCode {
-            case "GIpr".fourCharCode: action = .press
-            case "GIrl".fourCharCode: action = .release
+            case "MIpr".fourCharCode: action = .press
+            case "MIrl".fourCharCode: action = .release
             default: action = .press
             }
         } else {
@@ -65,9 +65,9 @@ private enum ScriptMouseButtonValue {
 
     init?(code: UInt32) {
         switch code {
-        case "GMlf".fourCharCode: self = .left
-        case "GMrt".fourCharCode: self = .right
-        case "GMmd".fourCharCode: self = .middle
+        case "MMlf".fourCharCode: self = .left
+        case "MMrt".fourCharCode: self = .right
+        case "MMmd".fourCharCode: self = .middle
         default: return nil
         }
     }

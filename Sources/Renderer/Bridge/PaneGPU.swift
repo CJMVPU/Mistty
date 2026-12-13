@@ -31,7 +31,7 @@ nonisolated final class PaneGPU {
             return true
         } catch {
             Logger(subsystem: Bundle.main.bundleIdentifier ?? "Mistty", category: "renderer")
-                .error("Metal pipeline compilation failed: \(error)")
+                .error("MisttyGPU pipeline compilation failed: \(error)")
             return false
         }
     }

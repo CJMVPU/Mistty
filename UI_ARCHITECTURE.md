@@ -46,8 +46,9 @@ protocol behavior remain product requirements.
 - Native UI, feature and helper files use `Mistty.Surface` / `Mistty.App` values
   and operations, without importing PlatformSupport. C calls, temporary strings,
   callback payload conversion and resource frees stay in the owning module’s Bridge
-  directory. Xcode imports the private layout module in `include/` and links
-  the upstream PCRE2 and Wuffs objects in `native-out/lib/libpcre2-wuffs.a`. The bootstrap
+  directory. The renderer imports `MisttyGPU` for shared shader layouts.
+  `MisttyRegex` and `MisttyImage` expose PCRE2 and Wuffs, respectively.
+  Xcode links their objects from `native-out/lib/libMisttyNative.a`. The bootstrap
   in `App/main.swift` is the only external C entry point.
   `Scripts/check-bridge.py` enforces this boundary during scope checks.
 - Fixed commands are typed; dynamic user-defined bindings remain strings. Input

@@ -80,7 +80,7 @@ struct AboutView: View {
                     Text("Mistty")
                         .bold()
                         .font(.title)
-                    Text("A native terminal for Apple Silicon.\nBased on the Ghostty project.")
+                    Text("A native terminal for Apple Silicon.")
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
                         .font(.caption)
@@ -114,6 +114,11 @@ struct AboutView: View {
                     if let url = docsURL {
                         Button("Docs") {
                             openURL(url)
+                        }
+                    }
+                    if let url = Bundle.main.url(forResource: "Mistty", withExtension: "txt", subdirectory: "mistty/licenses") {
+                        Button("Credits") {
+                            NSWorkspace.shared.open(url)
                         }
                     }
                     if let url = githubURL {

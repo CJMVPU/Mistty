@@ -60,4 +60,4 @@ The runner uses the same TerminalCore sources as the app.
   a separate metadata parser for unsupported extensions.
 - `tmux` checks DCS framing, notifications, layout and pane state.
 - `lz4` includes an independent format walker, exact-size checks, corrupted
-  blocks and truncated inputs. Set `GHOSTTY_LZ4_SLOW=1` for the full corpus.
+  blocks and truncated inputs. Set `MISTTY_LZ4_SLOW=1` for the full corpus.

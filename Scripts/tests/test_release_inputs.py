@@ -28,7 +28,7 @@ class NativeInputTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             out = Path(directory)
             recipe = dict(version='1.2.3', optimize='Debug', sdk='new', docs=False, sources='abc')
-            for name in ('lib/libpcre2-wuffs.a', 'native/TerminalUnicode.bin', 'native/Wuffs/wuffs.h',
+            for name in ('lib/libMisttyNative.a', 'native/TerminalUnicode.bin', 'native/MisttyImage/MisttyImage.h',
                          'native/App/CommandCatalog.swift', 'native/Fonts/face.ttf', 'share/mistty/settings-catalog.json'):
                 path = out / name
                 path.parent.mkdir(parents=True, exist_ok=True)

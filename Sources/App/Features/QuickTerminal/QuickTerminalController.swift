@@ -264,7 +264,7 @@ class QuickTerminalController: BaseTerminalController {
         baseConfig config: TerminalRuntime.SurfaceConfiguration? = nil
     ) -> TerminalRuntime.SurfaceView? {
         var config = config ?? TerminalRuntime.SurfaceConfiguration()
-        config.environmentVariables["GHOSTTY_QUICK_TERMINAL"] = "1"
+        config.environmentVariables["MISTTY_QUICK_TERMINAL"] = "1"
         return super.newSplit(at: oldView, direction: direction, baseConfig: config)
     }
 
@@ -315,7 +315,7 @@ class QuickTerminalController: BaseTerminalController {
                 restoreFocus(to: view)
             } else {
                 var config = TerminalRuntime.SurfaceConfiguration()
-                config.environmentVariables["GHOSTTY_QUICK_TERMINAL"] = "1"
+                config.environmentVariables["MISTTY_QUICK_TERMINAL"] = "1"
 
                 let view = TerminalRuntime.SurfaceView(mistty, baseConfig: config)
                 surfaceTree = SplitTree(view: view)

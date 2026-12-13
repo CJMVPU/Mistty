@@ -86,7 +86,6 @@ _mistty() {
   # script assumes default COMP_WORDBREAKS of roughly $' \t\n"\'><=;|&(:'
   # if = is missing this script will degrade to matching on keys only.
   # eg: --key=
-  # this can be improved if needed see: https://github.com/ghostty-org/ghostty/discussions/2994
 
   if [ "$2" = "=" ]; then cur=""
   else                    cur="$2"

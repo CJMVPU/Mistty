@@ -1,6 +1,6 @@
 //
 //  MisttyTitlebarTabsUITests.swift
-//  Ghostty
+//  Mistty
 //
 //  Created by luca on 16.10.2025.
 //

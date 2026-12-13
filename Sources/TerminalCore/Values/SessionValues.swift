@@ -211,7 +211,6 @@ nonisolated public struct SessionDefaults {
     var shell_integration: Int32 = 0
     var shell_features: UInt8 = 0
     var cursor_blink: Bool = false
-    var claude_compatibility: Bool = false
     var inputs: UnsafePointer<ConfigInput>! = nil
     var input_count: Int = 0
     var directory: UnsafePointer<UInt8>! = nil

@@ -1,5 +1,5 @@
 import Dispatch
-import PlatformSupport
+import MisttyGPU
 import Testing
 @testable import Mistty
 
@@ -270,7 +270,7 @@ struct TerminalCursorMotionTests {
         let firstOwner = TerminalCursorMotion(), secondOwner = TerminalCursorMotion()
         defer { withExtendedLifetime((firstOwner, secondOwner)) {} }
         let first = Unmanaged.passUnretained(firstOwner).toOpaque(), second = Unmanaged.passUnretained(secondOwner).toOpaque()
-        var uniforms = ShaderMetalUniforms()
+        var uniforms = MisttyGPUUniforms()
         uniforms.scroll_mode = 23
         var glyph = CursorMotionTarget(cell_width: 10, cell_height: 20, padding_left: 4, padding_top: 3,
                                        width: 10, height: 20, grid_x: 1, grid_y: 2, bearing_x: -1, bearing_y: 19,

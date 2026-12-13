@@ -34,8 +34,12 @@ mistty +show-config
 2. 用 `~/Downloads/Mistty.app/Contents/MacOS/mistty +show-config` 核对字体、主题和快捷键。确认无误后运行 `swift -swift-version 6 Scripts/MigrateProfile.swift --finish /Applications/Mistty.app`。工具再次核对目标文件和偏好，随后删除旧配置目录、旧备份及旧偏好域。
 3. 将新版移到“应用程序”。更换应用标识后，macOS 可能要求重新授予辅助功能或自动化权限。
 
-- **命令与脚本**　应用内保留 `cghostty` 兼容命令。硬编码的旧应用路径、外部符号链接和 AppleScript 中的应用名称需要改为 Mistty。
-- **终端环境**　常规会话使用 `TERM_PROGRAM=mistty`。应用提供 `MISTTY_BIN_DIR` 和 `MISTTY_RESOURCES_DIR`，同时保留对应的 `CGHOSTTY_*` 变量。终端类型仍为 `xterm-ghostty`。
+### 更新到 0.7.0
+
+- **命令和脚本**　使用 `mistty` 命令和 `MISTTY_*` 环境变量。旧命令别名及旧环境变量已移除。手工加载 Shell 集成的用户请更新[脚本路径](Resources/ShellIntegration/README.md)。
+- **终端环境**　默认使用 `TERM_PROGRAM=mistty` 和 `TERM=xterm-mistty`。内置 SSH 集成在启用 `ssh-terminfo` 时向远端安装终端能力定义，安装失败时回退到 `xterm-256color`。使用系统 SSH 直接连接尚未安装该定义的主机时，可临时使用 `TERM=xterm-256color ssh 主机名`。
+- **配置**　读取旧设置时会忽略已移除的 Claude 兼容开关，并转换旧终端类型、窗口主题及内置暗色主题名称。手写配置建议使用 `window-theme = mistty` 和 `theme = Mistty Default Dark`。Shell 集成不再包装 `claude` 或模拟其他终端。
+- **自动化**　AppleScript 使用 Mistty 字典，事件代码已更换。请用新应用字典从源文件重新编译脚本。直接发送 Apple Events 的工具需更新为 [Mistty.sdef](macos/Mistty.sdef) 中的代码。
 
 ### 验证 AppleScript
 
@@ -62,9 +66,9 @@ osascript -e 'tell application "/Applications/Mistty.app" to get {name, count of
 | [App](Sources/App) | 窗口、标签页、设置、快捷键、命令行和系统集成 |
 | [Session](Sources/Session) | 伪终端（PTY）、子进程、异步读写、Shell 集成和会话生命周期 |
 | [TerminalCore](Sources/TerminalCore) | VT 解析、Unicode、屏幕状态、滚动历史、选择与搜索 |
-| [Renderer](Sources/Renderer) | CoreText 排版、字形缓存、图像合成、Metal 命令和 MSL 着色器 |
+| [Renderer](Sources/Renderer) | CoreText 排版、字形缓存、图像合成、MisttyGPU 和 MSL 着色器 |
 
-Swift 承担第一方主要逻辑，MSL 负责 GPU 着色。C 和 Objective-C 分别用于子进程启动和 AppKit 异常捕获。终端、键盘、会话和渲染数据使用 [Swift 类型](Sources/TerminalCore/Values)。[PlatformSupport](include) 仅包含 Metal 共享布局、PCRE2 声明和共享内存系统调用适配。PCRE2 和 Wuffs 作为第三方静态依赖链接到应用。构建、测试和打包均无需 Zig。
+Swift 承担第一方主要逻辑，MSL 负责 GPU 着色。C 和 Objective-C 分别用于子进程启动和 AppKit 异常捕获。终端、键盘、会话和渲染数据使用 [Swift 类型](Sources/TerminalCore/Values)。[MisttyGPU](include/MisttyGPU.h) 管理 Metal 共享布局，[MisttyRegex](include/MisttyRegex.h) 接入 PCRE2，MisttyImage 接入 Wuffs。后两者静态链接到 `libMisttyNative.a`。PlatformSupport 仅适配共享内存系统调用。构建、测试和打包均无需 Zig。
 
 ## 本地构建
 
@@ -94,7 +98,7 @@ python3 Scripts/build.py native --action test
 
 ## 开发文档
 
-[开发与测试](HACKING.md) · [验证记录](VALIDATION.md) · [打包与签名](PACKAGING.md) · [核心架构](ARCHITECTURE.md) · [界面架构](UI_ARCHITECTURE.md) · [支持范围](SCOPE.md) · [Claude Code 兼容](Docs/claude-code.md)
+[开发与测试](HACKING.md) · [验证记录](VALIDATION.md) · [打包与签名](PACKAGING.md) · [核心架构](ARCHITECTURE.md) · [界面架构](UI_ARCHITECTURE.md) · [支持范围](SCOPE.md)
 
 ## 许可
 

@@ -250,7 +250,7 @@ extension ResourceSchema {
         }
         for section in [1, 5] {
             func template(_ name: String) throws -> String {
-                let path = "Scripts/Build/mdgen/ghostty_\(section)_\(name).md"
+                let path = "Scripts/Build/mdgen/mistty_\(section)_\(name).md"
                 return try String(contentsOfFile: path, encoding: .utf8).replacingOccurrences(of: "@@VERSION@@", with: version)
             }
             var text = try template("header")

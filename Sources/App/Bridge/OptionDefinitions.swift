@@ -111,7 +111,7 @@ nonisolated extension NativeOptions {
         .init("window-inherit-font-size", ConfigFieldKind.bool, bytes: 1, bits: 1),
         .init("window-decoration", ConfigFieldKind.decoration, bytes: 4, suggest: true, choices: "auto\0client\0server\0none\0"),
         .init("window-title-font-family", ConfigFieldKind.text),
-        .init("window-theme", ConfigFieldKind.enum, bytes: 1, suggest: true, choices: "auto\0system\0light\0dark\0ghostty\0"),
+        .init("window-theme", ConfigFieldKind.enum, bytes: 1, suggest: true, choices: "auto\0system\0light\0dark\0mistty\0"),
         .init("window-colorspace", ConfigFieldKind.enum, bytes: 1, suggest: true, choices: "srgb\0display-p3\0"),
         .init("window-height", ConfigFieldKind.unsigned, bytes: 4, width: 32, bits: 43),
         .init("window-width", ConfigFieldKind.unsigned, bytes: 4, width: 32, bits: 157),
@@ -151,7 +151,6 @@ nonisolated extension NativeOptions {
         .init("quick-terminal-space-behavior", ConfigFieldKind.enum, bytes: 1, bits: 1, suggest: true, choices: "remain\0move\0"),
         .init("shell-integration", ConfigFieldKind.enum, bytes: 4, first: -1, suggest: true, choices: "none\0detect\0bash\0elvish\0fish\0nushell\0zsh\0"),
         .init("shell-integration-features", ConfigFieldKind.flags, bytes: 1, width: 6, mask: 37, bits: 37, choices: "cursor\0sudo\0title\0ssh-env\0ssh-terminfo\0path\0"),
-        .init("claude-compatibility", ConfigFieldKind.bool, bytes: 1),
         .init("osc-color-report-format", ConfigFieldKind.enum, bytes: 1, bits: 2, suggest: true, choices: "none\08-bit\016-bit\0"),
         .init("vt-kam-allowed", ConfigFieldKind.bool, bytes: 1),
         .init("cursor-effect", ConfigFieldKind.bool, bytes: 1, bits: 1),
@@ -176,7 +175,7 @@ nonisolated extension NativeOptions {
         .init("progress-style", ConfigFieldKind.bool, bytes: 1, bits: 1),
         .init("bold-color", ConfigFieldKind.boldColor, bytes: 4, bits: UInt64(UInt32.max), tagged: true),
         .init("faint-opacity", ConfigFieldKind.float64, bytes: 8, bits: Double(0.5).bitPattern),
-        .init("term", ConfigFieldKind.text, text: "xterm-ghostty"),
+        .init("term", ConfigFieldKind.text, text: "xterm-mistty"),
         .init("enquiry-response", ConfigFieldKind.text, text: ""),
     ] }
 }

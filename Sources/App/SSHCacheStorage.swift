@@ -44,9 +44,7 @@ nonisolated struct SSHCacheStorage {
         let base = env["XDG_STATE_HOME"].flatMap { $0.isEmpty ? nil : $0 }
             ?? ((env["HOME"] ?? FileManager.default.homeDirectoryForCurrentUser.path) as NSString).appendingPathComponent(".local/state")
         let current = (base as NSString).appendingPathComponent("mistty/ssh_cache")
-        let legacy = (base as NSString).appendingPathComponent("cghostty/ssh_cache")
-        let files = FileManager.default
-        return Self(path: !files.fileExists(atPath: current) && files.fileExists(atPath: legacy) ? legacy : current)
+        return Self(path: current)
     }
 
     static func valid(_ key: String) -> Bool {
@@ -191,7 +189,7 @@ nonisolated struct SSHCacheStorage {
                   let text = String(bytes: numeric.filter { $0 != 95 }, encoding: .utf8), let stamp = Int64(text) else { continue }
             let key = Data(fields[0])
             if let existing = entries[key], existing.timestamp >= stamp { continue }
-            entries[key] = Entry(timestamp: stamp, version: fields.count > 2 ? Data(fields[2]) : Data("xterm-ghostty".utf8))
+            entries[key] = Entry(timestamp: stamp, version: fields.count > 2 ? Data(fields[2]) : Data("unknown".utf8))
         }
         return entries
     }

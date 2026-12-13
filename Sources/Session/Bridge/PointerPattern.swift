@@ -1,5 +1,5 @@
 import Foundation
-import PlatformSupport
+import MisttyRegex
 
 /// Pointer hit testing and viewport highlighting compile the same grammar.
 /// Each consumer owns its mutable match data and applies the same limits.

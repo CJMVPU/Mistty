@@ -10,13 +10,13 @@ ROOT = Path(__file__).resolve().parents[2]
 
 class ShellCwdReportingTests(unittest.TestCase):
     def test_zsh_reports_paths_without_interpreting_escapes(self):
-        source = (ROOT / 'Resources/ShellIntegration/zsh/ghostty-integration').read_text()
-        match = re.search(r'    _ghostty_report_pwd\(\) \{\n.*?\n    \}', source, re.S)
+        source = (ROOT / 'Resources/ShellIntegration/zsh/mistty-integration').read_text()
+        match = re.search(r'    _mistty_report_pwd\(\) \{\n.*?\n    \}', source, re.S)
         self.assertIsNotNone(match)
-        self.check_reporting('/bin/zsh', '_ghostty_fd=1\n' + match[0] + '\n_ghostty_report_pwd')
+        self.check_reporting('/bin/zsh', '_mistty_fd=1\n' + match[0] + '\n_mistty_report_pwd')
 
     def test_bash_reports_paths_without_control_sequences(self):
-        source = (ROOT / 'Resources/ShellIntegration/bash/ghostty.bash').read_text()
+        source = (ROOT / 'Resources/ShellIntegration/bash/mistty.bash').read_text()
         line = next(line for line in source.splitlines() if 'builtin printf' in line and 'kitty-shell-cwd://' in line)
         self.check_reporting('/bin/bash', line)
 

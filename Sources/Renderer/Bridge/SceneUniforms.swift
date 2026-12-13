@@ -1,6 +1,6 @@
-import PlatformSupport
+import MisttyGPU
 
-nonisolated extension ShaderMetalUniforms {
+nonisolated extension MisttyGPUUniforms {
     init(style: RenderTextStyle) {
         self.init()
         cursor_pos = .init(x: .max, y: .max)

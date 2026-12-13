@@ -1,4 +1,4 @@
-nonisolated public struct MetalTextureKind: RawRepresentable, Hashable, Sendable {
+nonisolated public struct MisttyGPUTextureKind: RawRepresentable, Hashable, Sendable {
     public let rawValue: UInt32
     public init(rawValue: UInt32) { self.rawValue = rawValue }
     init(_ value: UInt32 = 0) { rawValue = value }
@@ -270,7 +270,7 @@ nonisolated public struct ScrollHitJournal {
     var top: Double = 0
 }
 
-nonisolated public struct MetalOverlayStats {
+nonisolated public struct MisttyGPUOverlayStats {
     var instances: Int = 0
     var pixels: Int = 0
     var glyphs: Int = 0
@@ -292,7 +292,7 @@ nonisolated public struct RenderCapturePlacement {
     var source_height: UInt32 = 0
 }
 
-nonisolated public struct MetalSceneStatus {
+nonisolated public struct MisttyGPUSceneStatus {
     var allocated_bytes: Int = 0
     var texture_count: Int = 0
     var active: Bool = false
@@ -317,7 +317,7 @@ nonisolated public struct RenderImageResources: Sendable {
     var bgra: UInt32 = 0
     var bgra_srgb: UInt32 = 0
     var release: (@convention(c) (UnsafeMutableRawPointer?) -> Void)! = nil
-    var texture: (@Sendable (UnsafeMutableRawPointer?, MetalTextureKind, Int, Int, UnsafeRawPointer?, Int, UnsafeMutablePointer<RenderImageTexture>?) -> Bool)! = nil
+    var texture: (@Sendable (UnsafeMutableRawPointer?, MisttyGPUTextureKind, Int, Int, UnsafeRawPointer?, Int, UnsafeMutablePointer<RenderImageTexture>?) -> Bool)! = nil
 }
 
 nonisolated public struct RenderImagePixels {

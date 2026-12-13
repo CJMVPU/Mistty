@@ -1,6 +1,6 @@
 //
 //  MisttyCustomConfigCase.swift
-//  Ghostty
+//  Mistty
 //
 //  Created by luca on 16.10.2025.
 //
@@ -12,7 +12,7 @@ class MisttyCustomConfigCase: XCTestCase {
     static let defaultsSuiteName: String = "MISTTY_UI_TESTS"
 
     private let configFile: URL = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        .appendingPathExtension("ghostty")
+        .appendingPathExtension("mistty")
 
     override func setUpWithError() throws {
         continueAfterFailure = false

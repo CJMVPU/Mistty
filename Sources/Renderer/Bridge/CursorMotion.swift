@@ -1,4 +1,4 @@
-import PlatformSupport
+import MisttyGPU
 
 private typealias CursorOwner = Unmanaged<TerminalCursorMotion>
 
@@ -9,7 +9,7 @@ nonisolated func cursorMotionIsActive(_ raw: UnsafeMutableRawPointer) -> Bool { 
 nonisolated func commitCursorMotion(_ raw: UnsafeMutableRawPointer, _ token: UInt64) { CursorOwner.fromOpaque(raw).takeUnretainedValue().commit(token) }
 
 nonisolated func presentCursorMotion(_ raw: UnsafeMutableRawPointer, _ enabled: Bool, _ input: UnsafePointer<CursorMotionTarget>?,
-                                     _ presentation: Double, _ uniforms: UnsafeMutablePointer<ShaderMetalUniforms>) -> UInt64 {
+                                     _ presentation: Double, _ uniforms: UnsafeMutablePointer<MisttyGPUUniforms>) -> UInt64 {
     let owner = CursorOwner.fromOpaque(raw).takeUnretainedValue()
     uniforms.pointee.smooth_effect = 0
     guard enabled, let glyph = input?.pointee else {
@@ -32,7 +32,7 @@ nonisolated func presentCursorMotion(_ raw: UnsafeMutableRawPointer, _ enabled: 
 
 nonisolated extension TerminalCursorMotion.Frame {
     @inline(__always)
-    func write(target: TerminalCursorMotion.Target, color: ShaderUchar4, into uniforms: inout ShaderMetalUniforms) {
+    func write(target: TerminalCursorMotion.Target, color: ShaderUchar4, into uniforms: inout MisttyGPUUniforms) {
         let half = pose.size * 0.5
         let glyphHalf = target.size * 0.5
         var low = pose.center - half

@@ -1,6 +1,6 @@
 import Metal
 
-nonisolated enum MetalTestSupport {
+nonisolated enum MisttyGPUTestSupport {
     // Hosted macOS runners may expose only a paravirtual GPU. Skip GPU tests
     // only when Metal 4 is unsupported; compiler failures on capable hardware
     // must propagate as test failures.

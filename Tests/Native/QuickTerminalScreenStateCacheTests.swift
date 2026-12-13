@@ -36,7 +36,7 @@ struct QuickTerminalScreenStateCacheTests {
         #expect(entry.lastSeen == Date(timeIntervalSince1970: 0))
         #expect(restored.focusedSurface == surfaceID)
         #expect(restored.surfaceTree.leaves.map(\.id.uuidString) == [surfaceID])
-        #expect(restored.baseConfig?.environmentVariables["GHOSTTY_QUICK_TERMINAL"] == "1")
+        #expect(restored.baseConfig?.environmentVariables["MISTTY_QUICK_TERMINAL"] == "1")
     }
 
 }

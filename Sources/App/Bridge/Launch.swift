@@ -56,7 +56,7 @@ extension TerminalRuntime.Launch {
                   - build mode    : .\(NativeBuild.mode)
                   - app runtime   : macOS
                   - font engine   : CoreText
-                  - renderer      : Metal
+                  - renderer      : MisttyGPU
                   - render worker : Swift (pthread)
 
                 """

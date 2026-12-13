@@ -15,7 +15,7 @@
 		9351BE8E3D22937F003B3499 /* nvim in Resources */ = {isa = PBXBuildFile; fileRef = 9351BE8E2D22937F003B3499 /* nvim */; };
 		A553F4142E06EB1600257779 /* Mistty.icon in Resources */ = {isa = PBXBuildFile; fileRef = A553F4122E06EB1600257779 /* Mistty.icon */; };
 		A56B880B2A840447007A0E29 /* Carbon.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A56B880A2A840447007A0E29 /* Carbon.framework */; };
-		A571AB1D2A206FCF00248498 /* libpcre2-wuffs.a in Frameworks */ = {isa = PBXBuildFile; fileRef = A5D495A1299BEC7E00DD1313 /* libpcre2-wuffs.a */; };
+		A571AB1D2A206FCF00248498 /* libMisttyNative.a in Frameworks */ = {isa = PBXBuildFile; fileRef = A5D495A1299BEC7E00DD1313 /* libMisttyNative.a */; };
 		A586167C2B7703CC009BDB1D /* fish in Resources */ = {isa = PBXBuildFile; fileRef = A586167B2B7703CC009BDB1D /* fish */; };
 		A5985CE62C33060F00C57AD3 /* man in Resources */ = {isa = PBXBuildFile; fileRef = A5985CE52C33060F00C57AD3 /* man */; };
 		A5A1F8852A489D6800D1E8BC /* terminfo in Resources */ = {isa = PBXBuildFile; fileRef = A5A1F8842A489D6800D1E8BC /* terminfo */; };
@@ -61,7 +61,7 @@
 		A5B30531299BEAAA0047F10C /* Mistty.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Mistty.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		A5B30538299BEAAB0047F10C /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Resources/Assets.xcassets; sourceTree = "<group>"; };
 		A5B3053D299BEAAB0047F10C /* Mistty.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = macos/Mistty.entitlements; sourceTree = "<group>"; };
-		A5D495A1299BEC7E00DD1313 /* libpcre2-wuffs.a */ = {isa = PBXFileReference; lastKnownFileType = archive.ar; path = "native-out/lib/libpcre2-wuffs.a"; sourceTree = "<group>"; };
+		A5D495A1299BEC7E00DD1313 /* libMisttyNative.a */ = {isa = PBXFileReference; lastKnownFileType = archive.ar; path = "native-out/lib/libMisttyNative.a"; sourceTree = "<group>"; };
 		FC5218F92D10FFC7004C93E0 /* zsh */ = {isa = PBXFileReference; lastKnownFileType = folder; name = zsh; path = "native-out/share/zsh"; sourceTree = "<group>"; };
 		FC9ABA9B2D0F538D0020D4C8 /* bash-completion */ = {isa = PBXFileReference; lastKnownFileType = folder; name = "bash-completion"; path = "native-out/share/bash-completion"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -92,7 +92,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				A56B880B2A840447007A0E29 /* Carbon.framework in Frameworks */,
-				A571AB1D2A206FCF00248498 /* libpcre2-wuffs.a in Frameworks */,
+				A571AB1D2A206FCF00248498 /* libMisttyNative.a in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -149,7 +149,7 @@
 			isa = PBXGroup;
 			children = (
 				A56B880A2A840447007A0E29 /* Carbon.framework */,
-				A5D495A1299BEC7E00DD1313 /* libpcre2-wuffs.a */,
+				A5D495A1299BEC7E00DD1313 /* libMisttyNative.a */,
 			);
 			name = Frameworks;
 			sourceTree = "<group>";
@@ -211,7 +211,6 @@
 				A5B3052D299BEAAA0047F10C /* Sources */,
 				A5B3052E299BEAAA0047F10C /* Frameworks */,
 				A5B3052F299BEAAA0047F10C /* Resources */,
-				D1F3D5B79CB3404E90921574 /* Legacy CLI alias */,
 			);
 			buildRules = (
 			);
@@ -316,18 +315,6 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXShellScriptBuildPhase section */
-		D1F3D5B79CB3404E90921574 /* Legacy CLI alias */ = {
-			isa = PBXShellScriptBuildPhase;
-			buildActionMask = 2147483647;
-			files = ();
-			inputPaths = ();
-			name = "Legacy CLI alias";
-			outputPaths = ("$(TARGET_BUILD_DIR)/$(EXECUTABLE_FOLDER_PATH)/cghostty",);
-			runOnlyForDeploymentPostprocessing = 0;
-			shellPath = /bin/sh;
-			shellScript = "ln -sfn \"$EXECUTABLE_NAME\" \"$SCRIPT_OUTPUT_FILE_0\"\n";
-			showEnvVarsInLog = 0;
-		};
 		FC501E0B2F46B410007AE49D /* Run SwiftLint */ = {
 			isa = PBXShellScriptBuildPhase;
 			alwaysOutOfDate = 1;
@@ -442,7 +429,7 @@
 				SDKROOT = macosx;
 				ARCHS = arm64;
 				LIBRARY_SEARCH_PATHS = ("$(inherited)", "$(SRCROOT)/native-out/lib");
-				SWIFT_INCLUDE_PATHS = ("$(inherited)", "$(SRCROOT)/include", "$(SRCROOT)/native-out/native/Wuffs");
+				SWIFT_INCLUDE_PATHS = ("$(inherited)", "$(SRCROOT)/include", "$(SRCROOT)/native-out/native/MisttyImage");
 				HEADER_SEARCH_PATHS = ("$(inherited)", "$(SRCROOT)/include");
 				VALID_ARCHS = arm64;
 				SUPPORTED_PLATFORMS = macosx;
@@ -462,7 +449,7 @@
 				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "-";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 55;
+				CURRENT_PROJECT_VERSION = 56;
 				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_TEAM = "";
 				ENABLE_HARDENED_RUNTIME = YES;
@@ -496,7 +483,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 27.0;
-				MARKETING_VERSION = 0.6.3;
+				MARKETING_VERSION = 0.7.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.cjmvpu.mistty;
 				OTHER_LDFLAGS = (
 					"$(inherited)",
@@ -729,7 +716,7 @@
 				SDKROOT = macosx;
 				ARCHS = arm64;
 				LIBRARY_SEARCH_PATHS = ("$(inherited)", "$(SRCROOT)/native-out/lib");
-				SWIFT_INCLUDE_PATHS = ("$(inherited)", "$(SRCROOT)/include", "$(SRCROOT)/native-out/native/Wuffs");
+				SWIFT_INCLUDE_PATHS = ("$(inherited)", "$(SRCROOT)/include", "$(SRCROOT)/native-out/native/MisttyImage");
 				HEADER_SEARCH_PATHS = ("$(inherited)", "$(SRCROOT)/include");
 				VALID_ARCHS = arm64;
 				SUPPORTED_PLATFORMS = macosx;
@@ -791,7 +778,7 @@
 				SDKROOT = macosx;
 				ARCHS = arm64;
 				LIBRARY_SEARCH_PATHS = ("$(inherited)", "$(SRCROOT)/native-out/lib");
-				SWIFT_INCLUDE_PATHS = ("$(inherited)", "$(SRCROOT)/include", "$(SRCROOT)/native-out/native/Wuffs");
+				SWIFT_INCLUDE_PATHS = ("$(inherited)", "$(SRCROOT)/include", "$(SRCROOT)/native-out/native/MisttyImage");
 				HEADER_SEARCH_PATHS = ("$(inherited)", "$(SRCROOT)/include");
 				VALID_ARCHS = arm64;
 				SUPPORTED_PLATFORMS = macosx;
@@ -811,7 +798,7 @@
 				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "-";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 55;
+				CURRENT_PROJECT_VERSION = 56;
 				DEAD_CODE_STRIPPING = YES;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				DEVELOPMENT_TEAM = "";
@@ -844,7 +831,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 27.0;
-				MARKETING_VERSION = 0.6.3;
+				MARKETING_VERSION = 0.7.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.cjmvpu.mistty.debug;
 				OTHER_LDFLAGS = (
 					"$(inherited)",
@@ -875,7 +862,7 @@
 				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "-";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 55;
+				CURRENT_PROJECT_VERSION = 56;
 				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_TEAM = "";
 				ENABLE_HARDENED_RUNTIME = YES;
@@ -908,7 +895,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 27.0;
-				MARKETING_VERSION = 0.6.3;
+				MARKETING_VERSION = 0.7.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.cjmvpu.mistty;
 				OTHER_LDFLAGS = (
 					"$(inherited)",

@@ -7,10 +7,10 @@ struct ReplayInterval {
     private let state: OSSignpostIntervalState
 
     init(_ action: String) {
-        state = Self.log.beginInterval("ghostty", id: Self.log.makeSignpostID(), "\(action, privacy: .public)")
+        state = Self.log.beginInterval("mistty", id: Self.log.makeSignpostID(), "\(action, privacy: .public)")
     }
 
-    func end() { Self.log.endInterval("ghostty", state) }
+    func end() { Self.log.endInterval("mistty", state) }
 }
 
 @main struct Replay {

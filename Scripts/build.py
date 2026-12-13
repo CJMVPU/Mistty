@@ -155,9 +155,9 @@ def build_terminal_tool(prefix, sanitize, suites=None):
                 '-sectalign', '__TEXT', '__cg_unicode', '8']
         subprocess.run(['xcrun', 'swiftc', '-swift-version', '6', '-parse-as-library', '-whole-module-optimization',
                         '-warnings-as-errors', '-DMISTTY_REPLAY', '-module-name', 'TerminalReplay', *target, *flags,
-                        '-I', ROOT / 'include', '-I', native / 'Wuffs', '-import-objc-header', session / 'SessionChild.h',
+                        '-I', ROOT / 'include', '-I', native / 'MisttyImage', '-import-objc-header', session / 'SessionChild.h',
                         *[part for arg in link for part in ('-Xlinker', arg)], '-o', result,
-                        child, ROOT / 'native-out/lib/libpcre2-wuffs.a', *inputs], cwd=ROOT, check=True)
+                        child, ROOT / 'native-out/lib/libMisttyNative.a', *inputs], cwd=ROOT, check=True)
         if suites is not None:
             result.replace(output)
             return subprocess.run([output, tests / 'fixtures', *suites], cwd=ROOT).returncode

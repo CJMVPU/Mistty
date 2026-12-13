@@ -15,7 +15,7 @@ nonisolated extension ConfigurationStorage {
         let shell = ConfigurationLaunch.bytes(getenv("SHELL"))
         let home = ConfigurationLaunch.bytes(getenv("HOME"))
         init() {
-            if getppid() == 1 || ConfigurationLaunch.bytes(getenv("MISTTY_MAC_LAUNCH_SOURCE") ?? getenv("CGHOSTTY_MAC_LAUNCH_SOURCE")) == Array("app".utf8) { origin.insert(.desktop) }
+            if getppid() == 1 || ConfigurationLaunch.bytes(getenv("MISTTY_MAC_LAUNCH_SOURCE")) == Array("app".utf8) { origin.insert(.desktop) }
             if let program = getenv("TERM_PROGRAM"), program.pointee != 0 { origin.insert(.terminal) }
             if CommandLine.argc > 1 { origin.insert(.arguments) }
         }
@@ -29,7 +29,7 @@ nonisolated extension ConfigurationStorage {
             fieldAddress(name, in: value).assumingMemoryBound(to: type)
         }
         if reader.bits("term") == 0 {
-            let key: StaticString = "term", term: StaticString = "xterm-ghostty"
+            let key: StaticString = "term", term: StaticString = "xterm-mistty"
             try assignOption(key: .init(start: key.utf8Start, count: key.utf8CodeUnitCount),
                              value: .init(start: term.utf8Start, count: term.utf8CodeUnitCount), line: 0, path: nil, into: value)
         }

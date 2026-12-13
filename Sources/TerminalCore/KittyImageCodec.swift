@@ -1,4 +1,4 @@
-internal import Wuffs
+internal import MisttyImage
 
 // Wuffs reads a closed source synchronously. No pointer into the input survives
 // a decode. Charge scratch and output before transferring the final allocation.

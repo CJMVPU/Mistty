@@ -76,7 +76,7 @@ When making tradeoffs, in order:
 - Tests: `python3 Scripts/build.py test-native --suite lz4`. The differential suite is
   `Tests/TerminalCoreTests/HistoryCodecRegression.swift`; run the exhaustive version for any codec
   change:
-  `GHOSTTY_LZ4_SLOW=1 python3 Scripts/build.py test-native --suite lz4`
+  `MISTTY_LZ4_SLOW=1 python3 Scripts/build.py test-native --suite lz4`
 - The compressor must keep the standard format restrictions (final five
   bytes literal, matches start at least twelve bytes before the end) so
   blocks stay consumable by optimized external decoders. The differential

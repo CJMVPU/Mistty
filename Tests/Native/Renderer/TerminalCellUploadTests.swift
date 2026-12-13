@@ -2,7 +2,7 @@ import Metal
 import Testing
 @testable import Mistty
 
-@Suite(.enabled(if: try MetalTestSupport.metal4Available(), "Requires a Metal 4 GPU"))
+@Suite(.enabled(if: try MisttyGPUTestSupport.metal4Available(), "Requires a Metal 4 GPU"))
 struct TerminalCellUploadTests {
     /// Contiguous fixture storage makes it possible to resize rows and move
     /// combining glyphs while checking each slot against an independent full pack.

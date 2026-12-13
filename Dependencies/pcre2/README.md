@@ -1,6 +1,6 @@
 # PCRE2
 
-`Dependencies/native-dependencies.json` 锁定官方发布归档和 SHA-256。`Scripts/native_inputs.py` 使用 Apple Clang 构建 8 位 UTF-8 静态库，关闭 JIT。应用、原生回归与回放工具共用 `libpcre2-wuffs.a`。
+`Dependencies/native-dependencies.json` 锁定官方发布归档和 SHA-256。`Scripts/native_inputs.py` 使用 Apple Clang 构建 8 位 UTF-8 静态库，关闭 JIT。应用、原生回归与回放工具共用 `libMisttyNative.a`。
 
 `Sources/Session/Bridge/PointerPattern.swift` 持有链接规则，开启 UTF-8、Unicode 属性、行锚点与默认非捕获分组。指针命中与渲染高亮各自持有独立的匹配数据和上下文。两者忽略空匹配，并应用相同的工作量、深度和堆内存上限。
 

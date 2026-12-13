@@ -1,28 +1,22 @@
-if (and (not (has-env MISTTY_CLAUDE_COMPATIBILITY)) (has-env CGHOSTTY_CLAUDE_COMPATIBILITY)) {
-  set E:MISTTY_CLAUDE_COMPATIBILITY = $E:CGHOSTTY_CLAUDE_COMPATIBILITY
-}
-if (and (not (has-env MISTTY_BIN_DIR)) (has-env CGHOSTTY_BIN_DIR)) {
-  set E:MISTTY_BIN_DIR = $E:CGHOSTTY_BIN_DIR
-}
 {
   use platform
   use str
 
-  # Clean up XDG_DATA_DIRS by removing GHOSTTY_SHELL_INTEGRATION_XDG_DIR
-  if (and (has-env GHOSTTY_SHELL_INTEGRATION_XDG_DIR) (has-env XDG_DATA_DIRS)) {
-    set-env XDG_DATA_DIRS (str:replace $E:GHOSTTY_SHELL_INTEGRATION_XDG_DIR":" "" $E:XDG_DATA_DIRS)
-    unset-env GHOSTTY_SHELL_INTEGRATION_XDG_DIR
+  # Clean up XDG_DATA_DIRS by removing MISTTY_SHELL_INTEGRATION_XDG_DIR
+  if (and (has-env MISTTY_SHELL_INTEGRATION_XDG_DIR) (has-env XDG_DATA_DIRS)) {
+    set-env XDG_DATA_DIRS (str:replace $E:MISTTY_SHELL_INTEGRATION_XDG_DIR":" "" $E:XDG_DATA_DIRS)
+    unset-env MISTTY_SHELL_INTEGRATION_XDG_DIR
   }
 
   # List of enabled shell integration features
-  var features = [(str:split ',' $E:GHOSTTY_SHELL_FEATURES)]
+  var features = [(str:split ',' $E:MISTTY_SHELL_FEATURES)]
 
   # State tracking for semantic prompt sequences
   # Values: 'prompt-start', 'pre-exec', 'post-exec'
-  fn set-prompt-state {|new| set-env __ghostty_prompt_state $new }
+  fn set-prompt-state {|new| set-env __mistty_prompt_state $new }
 
   fn mark-prompt-start {
-    if (not-eq $E:__ghostty_prompt_state 'prompt-start') {
+    if (not-eq $E:__mistty_prompt_state 'prompt-start') {
       printf "\e]133;D;aid="$pid"\a"
     }
     set-prompt-state 'prompt-start'
@@ -106,7 +100,7 @@ if (and (not (has-env MISTTY_BIN_DIR)) (has-env CGHOSTTY_BIN_DIR)) {
   set edit:after-readline  = (conj $edit:after-readline $mark-output-start~)
   set edit:after-command   = (conj $edit:after-command $mark-output-end~)
 
-  if (str:contains $E:GHOSTTY_SHELL_FEATURES "cursor") {
+  if (str:contains $E:MISTTY_SHELL_FEATURES "cursor") {
     var cursor = "5"    # blinking bar
     if (has-value $features cursor:steady) {
       set cursor = "6"  # steady bar
@@ -125,17 +119,8 @@ if (and (not (has-env MISTTY_BIN_DIR)) (has-env CGHOSTTY_BIN_DIR)) {
   if (and (has-value $features sudo) (not-eq "" $E:TERMINFO) (has-external sudo)) {
     edit:add-var sudo~ $sudo-with-terminfo~
   }
-  if (and (str:contains $E:GHOSTTY_SHELL_FEATURES ssh-) (has-external ssh)) {
+  if (and (str:contains $E:MISTTY_SHELL_FEATURES ssh-) (has-external ssh)) {
     edit:add-var ssh~ $ssh-integration~
-  }
-
-  if (has-env MISTTY_CLAUDE_COMPATIBILITY) {
-    if (eq $E:MISTTY_CLAUDE_COMPATIBILITY 1) {
-      fn claude-compatible {|@args|
-        (external env) TERM_PROGRAM=ghostty TERM_PROGRAM_VERSION=1.2.0 claude $@args
-      }
-      edit:add-var claude~ $claude-compatible~
-    }
   }
 
   # Report changes to the current directory.

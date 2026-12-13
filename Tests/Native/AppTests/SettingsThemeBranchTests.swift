@@ -7,7 +7,7 @@ import Testing
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
-        try body(root.appendingPathComponent("config.ghostty"))
+        try body(root.appendingPathComponent("config.mistty"))
     }
 
     @Test func lookupUsesTheFirstRegularThemeAndClosesItsDescriptorWhenApplicationFails() throws {

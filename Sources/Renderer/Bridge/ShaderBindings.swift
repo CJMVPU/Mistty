@@ -1,4 +1,4 @@
-import PlatformSupport
+import MisttyGPU
 
 nonisolated public struct CursorMotionTarget {
     var cell_width: UInt32 = 0
@@ -16,16 +16,16 @@ nonisolated public struct CursorMotionTarget {
     var mode: UInt8 = 0
 }
 
-nonisolated public struct MetalFramePlan {
+nonisolated public struct MisttyGPUFramePlan {
     var target: UnsafeMutableRawPointer! = nil
     var readback: UnsafeMutableRawPointer! = nil
-    var uniforms: UnsafeMutablePointer<ShaderMetalUniforms>! = nil
+    var uniforms: UnsafeMutablePointer<MisttyGPUUniforms>! = nil
     var region: UnsafePointer<PaneRegion>! = nil
     var cells: CellUploadInput = .init()
-    var stats: UnsafeMutablePointer<MetalOverlayStats>! = nil
+    var stats: UnsafeMutablePointer<MisttyGPUOverlayStats>! = nil
     var scroll: ScrollInput = .init()
     var presentation: Double = 0
-    var scene_status: UnsafeMutablePointer<MetalSceneStatus>! = nil
+    var scene_status: UnsafeMutablePointer<MisttyGPUSceneStatus>! = nil
     var clear_target: Bool = false
 }
 
@@ -33,7 +33,7 @@ nonisolated public struct CellBatch {
     var preedit: UnsafeMutableRawPointer! = nil
     var trace: UnsafeMutableRawPointer! = nil
     var grid: UnsafePointer<RenderFontGrid>! = nil
-    var uniforms: UnsafeMutablePointer<ShaderMetalUniforms>! = nil
+    var uniforms: UnsafeMutablePointer<MisttyGPUUniforms>! = nil
     var dirty: UnsafeMutablePointer<Bool>! = nil
     var rows: UInt16 = 0
     var columns: UInt16 = 0

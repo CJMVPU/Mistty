@@ -3,6 +3,23 @@ import Testing
 @testable import Mistty
 
 @MainActor struct SettingsLaunchTests {
+    @Test func upgradePreservesCurrentAndPreviousSettings() throws {
+        let input = SettingsStore.Input(values: [
+            "claude-compatibility": "true", "window-theme": "ghostty", "term": "xterm-ghostty",
+            "theme": "Ghostty Default Style Dark", "font-family": "Menlo", "command": "echo ghostty",
+        ])
+        let record = SettingsStore.Record(current: input, previous: input)
+        let bytes = try JSONEncoder().encode(record)
+        let restored = try JSONDecoder().decode(SettingsStore.Record.self, from: bytes)
+        for settings in [restored.current, try #require(restored.previous)] {
+            #expect(settings.values == [
+                "window-theme": "mistty", "term": "xterm-mistty", "theme": "Mistty Default Dark",
+                "font-family": "Menlo", "command": "echo ghostty",
+            ])
+        }
+        #expect(restored.revision == record.revision)
+    }
+
     @Test func desktopAndCLILaunchesResolveShellAndHomeIndependently() {
         typealias Launch = ConfigurationLaunch
         let shell = Array("/env/shell".utf8)
@@ -52,8 +69,8 @@ import Testing
     }
 
     @Test func embeddedSessionsFilterLaunchVariablesBeforeApplyingConfiguration() throws {
-        let strings = ["LANGUAGE=fr", "CGHOSTTY_MAC_LAUNCH_SOURCE=app", "__XCODE_BUILT_PRODUCTS_DIR_PATHS=",
-                       "DYLD_LIBRARY_PATH=/injected", "CGHOSTTY_LOG=debug", "GHOSTTY_SURFACE_ID=stale", "USER_VALUE=one=two"]
+        let strings = ["LANGUAGE=fr", "MISTTY_MAC_LAUNCH_SOURCE=app", "__XCODE_BUILT_PRODUCTS_DIR_PATHS=",
+                       "DYLD_LIBRARY_PATH=/injected", "MISTTY_LOG=debug", "MISTTY_SURFACE_ID=stale", "USER_VALUE=one=two"]
         let copies = strings.map { strdup($0)! }
         defer { for copy in copies { free(copy) } }
         let pointers: [UnsafePointer<CChar>?] = copies.map { UnsafePointer($0) } + [nil]
@@ -61,10 +78,10 @@ import Testing
             let environment = SessionEnvironment()
             environment.inherit(block.baseAddress, surfaceID: 0x123, launchd: false)
             #expect(environment.get("LANGUAGE") == nil)
-            #expect(environment.get("CGHOSTTY_MAC_LAUNCH_SOURCE") == nil)
+            #expect(environment.get("MISTTY_MAC_LAUNCH_SOURCE") == nil)
             #expect(environment.get("DYLD_LIBRARY_PATH") == nil)
-            #expect(environment.get("CGHOSTTY_LOG") == nil)
-            #expect(environment.get("GHOSTTY_SURFACE_ID") == Array("0x0000000000000123".utf8))
+            #expect(environment.get("MISTTY_LOG") == nil)
+            #expect(environment.get("MISTTY_SURFACE_ID") == Array("0x0000000000000123".utf8))
             #expect(environment.get("USER_VALUE") == Array("one=two".utf8))
             let cli = SessionEnvironment()
             cli.inherit(block.baseAddress! + 3, surfaceID: 1, launchd: false)
@@ -148,7 +165,7 @@ import Testing
         defer { try? FileManager.default.removeItem(at: root) }
         let script = root.appendingPathComponent("check.sh")
         try #"printf 'ready=%s:%s\n' "$1" "$2"; exec /bin/cat"#.write(to: script, atomically: true, encoding: .utf8)
-        let source = root.appendingPathComponent("config.ghostty")
+        let source = root.appendingPathComponent("config.mistty")
         try """
         working-directory = "\(root.path)"
         shell-integration = none
