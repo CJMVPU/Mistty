@@ -12,10 +12,10 @@ extension TerminalRuntime {
     /// Return the key equivalent for the given trigger.
     ///
     /// Returns nil if the trigger doesn't have an equivalent KeyboardShortcut. This is possible
-    /// because Ghostty input triggers are a superset of what can be represented by a macOS
+    /// because Mistty input triggers are a superset of what can be represented by a macOS
     /// KeyboardShortcut. For example, macOS doesn't have any way to represent function keys
     /// (F1, F2, ...) with a KeyboardShortcut. This doesn't represent a practical issue because input
-    /// handling for Ghostty is handled at a lower level (usually). This function should generally only
+    /// handling for Mistty is handled at a lower level (usually). This function should generally only
     /// be used for things like NSMenu that only support keyboard shortcuts anyways.
     @MainActor static func keyboardShortcut(for trigger: KeyTrigger) -> KeyboardShortcut? {
         let modifierFlags = Self.eventModifierFlags(mods: trigger.mods)
@@ -63,7 +63,7 @@ extension TerminalRuntime {
 
     // MARK: Mods
 
-    /// Returns the event modifier flags set for the Ghostty mods enum.
+    /// Returns the event modifier flags set for the Mistty mods enum.
     nonisolated static func eventModifierFlags(mods: KeyModifiers) -> NSEvent.ModifierFlags {
         var flags = NSEvent.ModifierFlags(rawValue: 0)
         if mods.rawValue & KeyModifiers.shift.rawValue != 0 { flags.insert(.shift) }
@@ -84,7 +84,7 @@ extension TerminalRuntime {
         if flags.contains(.capsLock) { mods |= KeyModifiers.caps.rawValue }
 
         // Handle sided input. We can't tell that both are pressed in the
-        // Ghostty structure but that's okay -- we don't use that information.
+        // Mistty structure but that's okay -- we don't use that information.
         let rawFlags = flags.rawValue
         if rawFlags & UInt(NX_DEVICERSHIFTKEYMASK) != 0 { mods |= KeyModifiers.shiftRight.rawValue }
         if rawFlags & UInt(NX_DEVICERCTLKEYMASK) != 0 { mods |= KeyModifiers.ctrlRight.rawValue }
@@ -94,7 +94,7 @@ extension TerminalRuntime {
         return KeyModifiers(mods)
     }
 
-    /// A map from the Ghostty key enum to the keyEquivalent string for shortcuts. Note that
+    /// A map from the Mistty key enum to the keyEquivalent string for shortcuts. Note that
     /// not all mistty key enum values are represented here because not all of them can be
     /// mapped to a KeyEquivalent.
     static let keyToEquivalent: [PhysicalKeyCode: KeyEquivalent] = [
@@ -268,7 +268,7 @@ extension TerminalRuntime.Input.KeyEvent {
         }
 
         // The unshifted codepoint ignores all modifiers. Control characters are
-        // reported as no codepoint (0) so that Ghostty encodes such keys from
+        // reported as no codepoint (0) so that Mistty encodes such keys from
         // the key enum instead.
         let unshiftedCodepoint = keyCode
             .flatMap { KeyboardLayout.character(for: $0, modifiers: []) }

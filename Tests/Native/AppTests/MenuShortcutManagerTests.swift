@@ -65,7 +65,7 @@ struct MenuShortcutManagerTests {
     func overrideDefault() throws {
         let config = try TemporaryConfig("keybind=super+h=goto_split:left")
 
-        let hideItem = NSMenuItem(title: "Hide Ghostty", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+        let hideItem = NSMenuItem(title: "Hide Mistty", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
         hideItem.keyEquivalentModifierMask = .command
 
         let goToLeftItem = NSMenuItem(title: "Select Split Left", action: #selector(BaseTerminalController.splitMoveFocusLeft(_:)), keyEquivalent: "")

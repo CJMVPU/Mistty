@@ -139,7 +139,7 @@ class BaseTerminalController: NSWindowController,
     /// Cache previously applied appearance to avoid unnecessary updates
     private var appliedDarkAppearance: Bool?
 
-    /// The configuration derived from the Ghostty config so we don't need to rely on references.
+    /// A snapshot of settings independent of the configuration lifetime.
     private(set) var controllerConfig: ControllerConfiguration
 
     /// Track whether background is forced opaque (true) or using config transparency (false)
@@ -343,7 +343,7 @@ class BaseTerminalController: NSWindowController,
         syncSurfaceTreeOcclusionState()
     }
 
-    /// Update all surfaces with the focus state. This ensures that libghostty has an accurate view about
+    /// Update all surfaces with the focus state. This ensures that the terminal runtime has an accurate view about
     /// what surface is focused. This must be called whenever a surface OR window changes focus.
     func syncFocusToSurfaceTree() {
         var newlyFocused: TerminalRuntime.SurfaceView?

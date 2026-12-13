@@ -1,11 +1,10 @@
 extension TerminalRuntime {
-    /// Possible errors from internal Ghostty calls.
     enum Error: Swift.Error, CustomLocalizedStringResourceConvertible {
-        case apiFailed
+        case sessionCreationFailed
 
         var localizedStringResource: LocalizedStringResource {
             switch self {
-            case .apiFailed: return "libghostty API call failed"
+            case .sessionCreationFailed: return "Mistty could not start the terminal session."
             }
         }
     }

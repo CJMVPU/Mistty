@@ -11,8 +11,7 @@ extension TerminalRuntime {
         var waitAfterCommand = false
     }
 
-    /// The configuration for a surface. For any configuration not set, defaults will be chosen from
-    /// libghostty, usually from the Ghostty configuration.
+    /// Surface overrides inherit unset values from the app configuration.
     struct SurfaceConfiguration {
         /// Explicit font size to use in points
         var fontSize: Float32?

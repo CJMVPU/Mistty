@@ -48,7 +48,7 @@ class TerminalController: BaseTerminalController, TabGroupCloseCoordinator.Contr
     /// For example, terminals executing custom scripts are not restorable.
     private var restorable: Bool = true
 
-    /// The configuration derived from the Ghostty config so we don't need to rely on references.
+    /// A snapshot of settings independent of the configuration lifetime.
     private(set) var derivedConfig: DerivedConfig
 
     /// Observation of the focused surface's native window appearance.
@@ -169,7 +169,7 @@ class TerminalController: BaseTerminalController, TabGroupCloseCoordinator.Contr
             //
             // That weird tabbing behavior only happens in the following cases at the point of writing.
             // - Creating a window via the Shortcuts app for now.
-            // - Creating a window via `New Ghostty Window Here` service.
+            // - Creating a window via `New Mistty Window Here` service.
             c.showWindowSafely(self)
 
             if let window = c.window {
@@ -220,7 +220,7 @@ class TerminalController: BaseTerminalController, TabGroupCloseCoordinator.Contr
     /// Create a new window with an existing split tree.
     /// The new window uses the startup size, independently of the moved tree.
     /// - Parameters:
-    ///   - mistty: The Ghostty app instance.
+    ///   - mistty: The Mistty app instance.
     ///   - tree: The split tree to use for the new window.
     ///   - position: Optional screen position (top-left corner) for the new window.
     ///               If nil, the window will cascade from the last cascade point.
@@ -825,7 +825,7 @@ class TerminalController: BaseTerminalController, TabGroupCloseCoordinator.Contr
             }
         }
 
-        // In various situations, macOS automatically tabs new windows. Ghostty handles
+        // In various situations, macOS automatically tabs new windows. Mistty handles
         // its own tabbing so we DONT want this behavior. This detects this scenario and undoes
         // it.
         //
@@ -846,7 +846,7 @@ class TerminalController: BaseTerminalController, TabGroupCloseCoordinator.Contr
         // window creation.
         if NSWindow.userTabbingPreference == .always {
             // If we have more than 1 window in our tab group we know we're a new window.
-            // Since Ghostty manages tabbing manually this will never be more than one
+            // Since Mistty manages tabbing manually this will never be more than one
             // at this point in the AppKit lifecycle (we add to the group after this).
             if let tabGroup = window.tabGroup, tabGroup.windows.count > 1 {
                 window.tabGroup?.removeWindow(window)

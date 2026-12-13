@@ -26,7 +26,7 @@ extension NSPasteboard.PasteboardType {
 }
 
 extension NSPasteboard {
-    /// The pasteboard to used for Ghostty selection.
+    /// The pasteboard to used for Mistty selection.
     static var misttySelection: NSPasteboard = {
         NSPasteboard(name: .init("com.cjmvpu.mistty.selection"))
     }()

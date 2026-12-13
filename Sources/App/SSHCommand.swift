@@ -6,7 +6,7 @@ nonisolated struct SSHCommand {
 
     Flags:
       --forward-env[=bool]  Send Mistty env vars to the remote. Default: true.
-      --terminfo[=bool]     Install Ghostty terminfo on first connect. Default: true.
+      --terminfo[=bool]     Install xterm-ghostty terminfo on first connect. Default: true.
       --cache[=bool]        Use the terminfo install cache. Default: true.
       --ssh=<path>          Path to the ssh binary. Default: first `ssh` on PATH.
       --verbose             Print +ssh status lines to stderr.
@@ -146,7 +146,7 @@ nonisolated struct SSHCommand {
         while directory.last == "/" { directory.removeLast() }
         let random = Data((0..<16).map { _ in UInt8.random(in: .min ... .max) }).base64EncodedString()
             .replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
-        let control = ["-o", "ControlMaster=yes", "-o", "ControlPersist=no", "-o", "ControlPath=\(directory)/ghostty-ssh-\(random)"]
+        let control = ["-o", "ControlMaster=yes", "-o", "ControlPersist=no", "-o", "ControlPath=\(directory)/mistty-ssh-\(random)"]
         let script = verbose ? "sh -c 'tic -x -o ~/.terminfo - && infocmp -x xterm-ghostty >/dev/null'"
             : "sh -c 'tic -x -o ~/.terminfo - 2>/dev/null && infocmp -x xterm-ghostty >/dev/null 2>&1'"
         let argv = [client] + control.map { Data($0.utf8) } + arguments + [Data(script.utf8)]

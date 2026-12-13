@@ -105,6 +105,13 @@ enum SessionEffectsRegression {
 
     private static func queries() throws {
         let esc = "\u{1b}"
+        var buffer = [UInt8](repeating: 0, count: 64)
+        let reply = buffer.withUnsafeMutableBufferPointer {
+            VTQuery.version.answer(number: 0, ansi: true, state: QueryState(), output: $0)
+        }
+        try check(reply.effect == QueryEffect.bytes.rawValue &&
+                  String(decoding: buffer.prefix(reply.length), as: UTF8.self) == "\(esc)P>|mistty\(esc)\\",
+                  "version fallback without host metadata")
         let pairs = [
             ("[5n", "[0n"), ("[6n", "[1;1R"), ("[4;7H\(esc)[6n", "[4;7R"),
             ("[?u", "[?0u"), ("[>3u\(esc)[?u", "[?3u"), ("[<u\(esc)[?u", "[?0u"),

@@ -24,7 +24,7 @@ root.mkdir(parents=True, exist_ok=False)
 shutil.copyfile(ROOT / 'Scripts/clock-experiment-workload.py', root / 'workload.py')
 trace = root / 'trace'
 trace.mkdir()
-config = root / 'config.ghostty'
+config = root / 'config.mistty'
 config.write_text(f'''shell-integration = none
 confirm-close-surface = false
 quit-after-last-window-closed = false

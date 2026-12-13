@@ -40,7 +40,7 @@ import Testing
         let scriptWindow = ScriptWindow(primaryController: quick)
         let scriptTab = ScriptTab(window: scriptWindow, controller: quick)
         let description = try #require(NSScriptCommandDescription(
-            suiteName: "Ghostty", commandName: "close",
+            suiteName: "Mistty", commandName: "close",
             dictionary: ["CommandClass": "NSScriptCommand", "AppleEventCode": "clos", "AppleEventClass": "core"]
         ))
         let command = NSScriptCommand(commandDescription: description)

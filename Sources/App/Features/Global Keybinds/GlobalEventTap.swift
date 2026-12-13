@@ -159,7 +159,7 @@ private func handleGlobalEvent(type: CGEventType, cgEvent: CGEvent) -> Unmanaged
     // that processes all local events.
     guard !NSApp.isActive else { return result }
 
-    // We need an app delegate to get the Ghostty app instance
+    // We need an app delegate to get the Mistty app instance
     guard let appDelegate = NSApplication.shared.delegate as? AppDelegate else { return result }
     let mistty = appDelegate.mistty
 

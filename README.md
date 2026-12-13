@@ -36,6 +36,14 @@ mistty +show-config
 - **命令与脚本**　应用内保留 `cghostty` 兼容命令。硬编码的旧应用路径、外部符号链接和 AppleScript 中的应用名称需要改为 Mistty。
 - **终端环境**　常规会话使用 `TERM_PROGRAM=mistty`。应用提供 `MISTTY_BIN_DIR` 和 `MISTTY_RESOURCES_DIR`，同时保留对应的 `CGHOSTTY_*` 变量。终端类型仍为 `xterm-ghostty`。
 
+### 验证 AppleScript
+
+启动安装在“应用程序”中的 Mistty，打开一个终端窗口。在允许自动化访问且已启用 `macos-applescript` 的情况下，运行以下命令可读取应用名称、窗口数和终端数。指定完整路径可以避免同时安装调试版时选错应用。
+
+```sh
+osascript -e 'tell application "/Applications/Mistty.app" to get {name, count of windows, count of terminals}'
+```
+
 ## 设置与窗口
 
 默认字体为 LXGW WenKai Mono Medium，字号 16 pt。窗口默认 157 列、43 行，平滑光标和平滑滚动默认开启。

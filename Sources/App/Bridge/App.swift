@@ -385,7 +385,7 @@ extension TerminalRuntime {
             isFocused = false
         }
 
-        /// Determine if a given notification should be presented to the user when Ghostty is running in the foreground.
+        /// Determine if a given notification should be presented to the user when Mistty is running in the foreground.
         func shouldPresentNotification(notification: UNNotification) -> Bool {
             let userInfo = notification.request.content.userInfo
 

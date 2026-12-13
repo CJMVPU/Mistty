@@ -83,7 +83,7 @@ class AppDelegate: NSObject,
         fileExists: { FileManager.default.fileExists(atPath: $0) }
     )
 
-    /// This is the current configuration from the Ghostty configuration that we need.
+    /// The settings used by the application delegate.
     private var derivedConfig: DerivedConfig = DerivedConfig()
 
     /// The mistty global state. Only one per process.
@@ -212,7 +212,7 @@ class AppDelegate: NSObject,
         // Register our service provider. This must happen after everything is initialized.
         NSApp.servicesProvider = ServiceProvider()
 
-        // This registers the Ghostty => Services menu to exist.
+        // This registers the Mistty => Services menu to exist.
         NSApp.servicesMenu = menuServices
 
         // Setup a local event monitor for app-level keyboard shortcuts. See
@@ -252,7 +252,7 @@ class AppDelegate: NSObject,
         ])
         center.delegate = self
 
-        // Observe our appearance so we can report the correct value to libghostty.
+        // Observe our appearance so we can report the correct value to the terminal runtime.
         self.appearanceObserver = NSApplication.shared.observe(
             \.effectiveAppearance,
              options: [.new, .initial]
@@ -335,7 +335,7 @@ class AppDelegate: NSObject,
 
         // If the user is shutting down, restarting, or logging out, we don't confirm quit.
         why: if let event = NSAppleEventManager.shared().currentAppleEvent {
-            // If all Ghostty windows are in the background (i.e. you Cmd-Q from the Cmd-Tab
+            // If all Mistty windows are in the background (i.e. you Cmd-Q from the Cmd-Tab
             // view), then this is null. I don't know why (pun intended) but we have to
             // guard against it.
             guard let keyword = AEKeyword("why?") else { break why }
@@ -405,7 +405,7 @@ class AppDelegate: NSObject,
             return true
         }
 
-        // Ghostty will validate as well but we can avoid creating an entirely new
+        // Mistty will validate as well but we can avoid creating an entirely new
         // surface by doing our own validation here. We can also show a useful error
         // this way.
 
@@ -555,9 +555,9 @@ class AppDelegate: NSObject,
         }
 
         // If we reach this point then we try to process the key event
-        // through the Ghostty key mechanism.
+        // through the Mistty key mechanism.
 
-        // Ghostty must be loaded
+        // Mistty must be loaded
         guard mistty.isReady else { return event }
 
         // Build our event input and call mistty
@@ -847,7 +847,7 @@ class AppDelegate: NSObject,
         quickController.toggle()
     }
 
-    /// Toggles visibility of all Ghosty Terminal windows. When hidden, activates Ghostty as the frontmost application
+    /// Toggles visibility of all terminal windows. When hidden, activates Mistty as the frontmost application
     @IBAction func toggleVisibility(_ sender: Any) {
         // If we have focus, then we hide all windows.
         if NSApp.isActive {
@@ -994,7 +994,7 @@ extension AppDelegate {
         self.menuFindParent?.setImageIfDesired(systemSymbolName: "text.page.badge.magnifyingglass")
     }
 
-    /// Sync all of our menu item keyboard shortcuts with the Ghostty configuration.
+    /// Sync all of our menu item keyboard shortcuts with the Mistty configuration.
     @MainActor private func syncMenuShortcuts(_ config: TerminalRuntime.Config) {
         guard mistty.readiness == .ready else { return }
 

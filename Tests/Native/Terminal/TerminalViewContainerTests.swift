@@ -1,6 +1,6 @@
 //
 //  TerminalViewContainerTests.swift
-//  Ghostty
+//  Mistty
 //
 //  Created by Lukas on 26.02.2026.
 //

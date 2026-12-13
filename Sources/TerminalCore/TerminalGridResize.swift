@@ -23,7 +23,6 @@ nonisolated enum TerminalGridResize {
                       modes: UnsafeMutablePointer<TerminalModeStorage>, screens: UnsafeMutablePointer<TerminalScreens>,
                       operations ops: GridResizeOperations) -> GridResizeResult {
         ops.invalidateScroll()
-        ops.revision.pointee &+= 1
         guard request.cols > 0, request.rows > 0 else { return .init(.invalid) }
         let original = geometry.pointee
         let synchronized = modes.pointee.values & synchronizedOutput
@@ -36,6 +35,10 @@ nonisolated enum TerminalGridResize {
             .init(status, report: request.has_pixels && modes.pointee.values & inBandReports != 0)
         }
         guard request.cols != original.cols || request.rows != original.rows else { return committed(.unchanged) }
+
+        // Updating only cell pixels leaves the accessibility document intact.
+        // A real reflow can partially commit even when allocation later fails.
+        ops.revision.pointee &+= 1
 
         // The old tabs and geometry stay intact until primary reflow commits.
         let changeTabs = request.cols != original.cols

@@ -104,7 +104,7 @@ class TerminalWindow: NSWindow {
         return view
     }()
 
-    /// The configuration derived from the Ghostty config so we don't need to rely on references.
+    /// A snapshot of settings independent of the configuration lifetime.
     private(set) var derivedConfig: DerivedConfig = .init()
 
     /// Sets up our tab context menu
@@ -326,7 +326,7 @@ class TerminalWindow: NSWindow {
 
     /// This identifier is attached to the tab bar view controller when we detect it being
     /// added.
-    static let tabBarIdentifier: NSUserInterfaceItemIdentifier = .init("_ghosttyTabBar")
+    static let tabBarIdentifier: NSUserInterfaceItemIdentifier = .init("_misttyTabBar")
 
     func isTabBar(_ childViewController: NSTitlebarAccessoryViewController) -> Bool {
         if childViewController.identifier == nil {

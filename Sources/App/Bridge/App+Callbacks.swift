@@ -6,7 +6,7 @@ import AppKit
 // Borrowed C callback values are decoded/copied here before dispatch to native UI.
 // Core invokes these callbacks synchronously on the main actor, except wakeup.
 extension TerminalRuntime.App {
-    // MARK: Ghostty Callbacks (macOS)
+    // MARK: Terminal callbacks (macOS)
 
     nonisolated static func wakeup(_ userdata: UnsafeMutableRawPointer?) {
         guard let userdata else { return }

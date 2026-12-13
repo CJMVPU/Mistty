@@ -508,7 +508,7 @@ extension TerminalRuntime {
         }
     }
 
-    /// A surface is terminology in Ghostty for a terminal surface, or a place where a terminal is actually drawn
+    /// A surface is terminology in Mistty for a terminal surface, or a place where a terminal is actually drawn
     /// and interacted with. The word "surface" is used because a surface may represent a window, a tab,
     /// a split, a small preview pane, etc. It is ANYTHING that has a terminal drawn to it.
     struct SurfaceRepresentable: NSViewRepresentable {

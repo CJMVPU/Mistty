@@ -7,7 +7,7 @@ extension NSAppearance {
         return name.rawValue.lowercased().contains("dark")
     }
 
-    /// Initialize a desired NSAppearance for the Ghostty configuration.
+    /// Initialize a desired NSAppearance for the Mistty configuration.
     convenience init?(misttyConfig config: TerminalRuntime.ConfigSnapshot) {
         self.init(windowTheme: config.windowTheme, backgroundColor: config.backgroundColor)
     }

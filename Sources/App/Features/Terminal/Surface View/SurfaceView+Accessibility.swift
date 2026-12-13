@@ -77,7 +77,7 @@ extension TerminalRuntime.SurfaceView {
     /// Returns an attributed string for the given range.
     ///
     /// Note: right now this only applies font information. One day it'd be nice to extend
-    /// this to copy styling information as well but we need to augment Ghostty core to
+    /// this to copy styling information as well but we need to augment Mistty core to
     /// expose that.
     ///
     /// This provides styling information to assistive technologies.

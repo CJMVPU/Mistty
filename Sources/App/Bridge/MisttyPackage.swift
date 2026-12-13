@@ -84,7 +84,7 @@ extension TerminalRuntime {
     enum SplitFocusDirection {
         case previous, next, up, down, left, right
 
-        /// Initialize from a Ghostty API enum.
+        /// Initialize from a Mistty API enum.
         static func from(direction: ActionGotoSplit) -> Self? {
             switch direction {
             case ActionGotoSplit.previous:

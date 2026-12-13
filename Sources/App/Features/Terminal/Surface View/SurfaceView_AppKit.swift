@@ -232,7 +232,7 @@ extension TerminalRuntime {
             didSet { windowCompositor?.updateGeometry() }
         }
 
-        /// The configuration derived from the Ghostty config so we don't need to rely on references.
+        /// A snapshot of settings independent of the configuration lifetime.
         private(set) var derivedConfig: DerivedConfig {
             get { state.derivedConfig }
             set { state.derivedConfig = newValue }
@@ -268,8 +268,7 @@ extension TerminalRuntime {
             set { contentSizeBacking = newValue }
         }
 
-        // Set whether the surface is currently on a password input or not. This is
-        // detected with the set_password_input_cb on the Ghostty state.
+        // Track when the terminal requests secure keyboard input.
         var passwordInput: Bool = false {
             didSet {
                 // We need to update our state within the SecureInput manager.
@@ -435,7 +434,7 @@ extension TerminalRuntime {
                 owner.makeSurface(view: self, configuration: baseConfig ?? SurfaceConfiguration(), pty: pty)
             }
             guard session.surface != nil else {
-                self.error = TerminalRuntime.Error.apiFailed
+                self.error = TerminalRuntime.Error.sessionCreationFailed
                 return
             }
 
@@ -519,7 +518,6 @@ extension TerminalRuntime {
                 suppressNextLeftMouseUp = false
             }
 
-            // Notify libghostty
             surface.setFocus(focused)
 
             // Update our secure input state if we are a password input
@@ -544,7 +542,7 @@ extension TerminalRuntime {
         }
 
         func sizeDidChange(_ size: CGSize) {
-            // Ghostty wants to know the actual framebuffer size... It is very important
+            // Mistty wants to know the actual framebuffer size... It is very important
             // here that we use "size" and NOT the view frame. If we're in the middle of
             // an animation (i.e. a fullscreen animation), the frame will not yet be updated.
             // The size represents our final size we're going for.
@@ -1192,7 +1190,7 @@ extension TerminalRuntime {
         override func pressureChange(with event: NSEvent) {
             guard let surface = self.surfaceModel else { return }
 
-            // Notify Ghostty first. We do this because this will let Ghostty handle
+            // Notify Mistty first. We do this because this will let Mistty handle
             // state setup that we'll need for later pressure handling (such as
             // QuickLook)
             surface.sendPressure(stage: UInt32(event.stage), pressure: Double(event.pressure))
@@ -1225,7 +1223,7 @@ extension TerminalRuntime {
             attributes[.font] = font
         }
 
-            // Ghostty coordinate system is top-left, convert to bottom-left for AppKit
+            // Mistty coordinate system is top-left, convert to bottom-left for AppKit
             let pt = NSPoint(x: text.topLeft.x, y: frame.size.height - text.topLeft.y)
             let str = NSAttributedString.init(string: text.text, attributes: attributes)
             self.showDefinition(for: str, at: pt)

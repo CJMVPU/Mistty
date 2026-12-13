@@ -70,7 +70,7 @@ import QuartzCore
                     throw Failure.progress("PTY ready: " + views.map { $0.surfaceModel!.readContents(viewport: false) }.joined(separator: " | "))
                 }
                 if name == "vim-instant" {
-                    let path = root.appendingPathComponent("instant.ghostty")
+                    let path = root.appendingPathComponent("instant.mistty")
                     try (String(contentsOfFile: configPath, encoding: .utf8) + "\ncursor-effect-mode = instant\n")
                         .write(to: path, atomically: true, encoding: .utf8)
                     target.updateConfig(TerminalRuntime.Config(at: path.path))

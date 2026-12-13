@@ -65,7 +65,7 @@ extension TerminalRuntime {
         // MARK: - Keybindings
 
         /// Return the key equivalent for the given action. The action is the name of the action
-        /// in the Ghostty configuration. For example `keybind = cmd+q=quit` in Ghostty
+        /// in the Mistty configuration. For example `keybind = cmd+q=quit` in Mistty
         /// configuration would be "quit" action.
         ///
         /// Returns nil if there is no key equivalent for the given action.

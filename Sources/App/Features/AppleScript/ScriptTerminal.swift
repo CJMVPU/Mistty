@@ -1,13 +1,13 @@
 import AppKit
 
-/// AppleScript-facing wrapper around a live Ghostty terminal surface.
+/// AppleScript-facing wrapper around a live Mistty terminal surface.
 ///
 /// This class is intentionally ObjC-visible because Cocoa scripting resolves
 /// AppleScript objects through Objective-C runtime names/selectors, not Swift
 /// protocol conformance.
 ///
 /// Mapping from `Mistty.sdef`:
-/// - `class terminal` -> this class (`@objc(MisttyAppleScriptTerminal)`).
+/// - `class terminal` -> this class (`@objc(MisttyScriptTerminal)`).
 /// - `property id` -> `@objc(id)` getter below.
 /// - `property title` -> `@objc(title)` getter below.
 /// - `property working directory` -> `@objc(workingDirectory)` getter below.

@@ -120,6 +120,15 @@ enum AccessibilityRegression {
         replay.feed(Data(String(repeating: "abc中文\r\n", count: 2000).utf8))
         let before = try snapshot(cache, grid)
         try check(before.text.hasPrefix("abc中文\n") && before.cocoaText.length == 11_999, "History length")
+        // The debounced startup resize can arrive after the first snapshot.
+        let pixels = GridSizeRequest(cols: 32, rows: 4, cell_width: 10, cell_height: 20, has_pixels: true)
+        let result = grid.resizeSession(pixels)
+        try check(result.status == TerminalGridResize.Status.unchanged.rawValue &&
+                  grid.geometry.pointee.width_px == 320 && grid.geometry.pointee.height_px == 80,
+                  "Pixel-only resize did not update geometry")
+        let unchanged = try snapshot(cache, grid)
+        try check(unchanged.textRevision == before.textRevision && unchanged.cocoaText === before.cocoaText,
+                  "Pixel-only resize recaptured the accessibility document")
         for _ in 0..<100 {
             let same = try snapshot(cache, grid)
             try check(same.revision == before.revision && same.cocoaText === before.cocoaText, "Unchanged history recaptured")

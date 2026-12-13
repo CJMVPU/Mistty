@@ -2,11 +2,11 @@ import AppKit
 import SwiftUI
 
 extension TerminalRuntime {
-    /// The manager that's responsible for updating shortcuts of Ghostty's app menu
+    /// The manager that's responsible for updating shortcuts of Mistty's app menu
     @MainActor
     class MenuShortcutManager {
 
-        /// Ghostty menu items indexed by their normalized shortcut. This avoids traversing
+        /// Mistty menu items indexed by their normalized shortcut. This avoids traversing
         /// the entire menu tree on every key equivalent event.
         ///
         /// We store a weak reference so this cache can never be the owner of menu items.
@@ -39,7 +39,7 @@ extension TerminalRuntime {
         }
 
         /// Syncs a single menu shortcut for the given action. The action string is the same
-        /// action string used for the Ghostty configuration.
+        /// action string used for the Mistty configuration.
         func syncMenuShortcut(_ config: TerminalRuntime.Config, action: String?, menuItem: NSMenuItem?) {
             guard let menu = menuItem else { return }
 
@@ -52,7 +52,7 @@ extension TerminalRuntime {
         }
 
         /// Attempts to perform a menu key equivalent only for menu items that represent
-        /// Ghostty keybind actions. This is important because it lets our surface dispatch
+        /// Mistty keybind actions. This is important because it lets our surface dispatch
         /// bindings through the menu so they flash but also lets our surface override macOS built-ins
         /// like Cmd+H.
         func performBindingMenuKeyEquivalent(with event: NSEvent) -> Bool {
@@ -69,7 +69,7 @@ extension TerminalRuntime {
         }
 
         private func performMenuItem(for key: MenuShortcutKey) -> Bool? {
-            // If we don't have an entry for this key combo, no Ghostty-owned
+            // If we don't have an entry for this key combo, no Mistty-owned
             // menu shortcut exists for this event.
             guard let weakItem = menuItemsByShortcut[key] else {
                 return nil
@@ -104,7 +104,7 @@ extension TerminalRuntime {
 
 private extension TerminalRuntime.MenuShortcutManager {
     /// Syncs a single menu shortcut for the given action. The action string is the same
-    /// action string used for the Ghostty configuration.
+    /// action string used for the Mistty configuration.
     ///
     /// - Returns: Whether the menu item is updated and saved in ``menuItemsByShortcut``
     func updateMenuShortcut(_ config: TerminalRuntime.Config, action: String?, menuItem menu: NSMenuItem) -> Bool {

@@ -43,7 +43,7 @@ class QuickTerminalController: BaseTerminalController {
     /// Non-nil if we have hidden dock state.
     private var hiddenDock: HiddenDock?
 
-    /// The configuration derived from the Ghostty config so we don't need to rely on references.
+    /// A snapshot of settings independent of the configuration lifetime.
     private var derivedConfig: DerivedConfig
 
     /// This is set to false by init if the window managed by this controller should not be restorable.

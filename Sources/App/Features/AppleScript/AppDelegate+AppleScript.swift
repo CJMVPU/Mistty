@@ -1,6 +1,6 @@
 import AppKit
 
-// Application-level Cocoa scripting hooks for the Ghostty AppleScript dictionary.
+// Application-level Cocoa scripting hooks for the Mistty AppleScript dictionary.
 //
 // Cocoa scripting is mostly convention-based: we do not register handlers in
 // code, we expose Objective-C selectors with names Cocoa derives from
@@ -60,7 +60,7 @@ extension NSApplication {
     /// Exposed as the AppleScript `front window` property.
     ///
     /// `scriptWindows` is already ordered front-to-back, so the first item is
-    /// the frontmost logical Ghostty window.
+    /// the frontmost logical Mistty window.
     @objc(frontWindow)
     var frontWindow: ScriptWindow? {
         guard isAppleScriptEnabled else { return nil }
@@ -297,7 +297,7 @@ extension NSApplication {
 
 @MainActor
 extension NSApplication {
-    /// Whether Ghostty should currently accept AppleScript interactions.
+    /// Whether Mistty should currently accept AppleScript interactions.
     var isAppleScriptEnabled: Bool {
         guard let appDelegate = delegate as? AppDelegate else { return true }
         return appDelegate.mistty.config.macosAppleScript

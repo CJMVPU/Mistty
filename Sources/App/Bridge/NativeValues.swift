@@ -14,7 +14,7 @@ extension NSPasteboard {
         return .general
     }
 
-    /// The pasteboard for the Ghostty enum type. Returns nil for locations
+    /// The pasteboard for the requested clipboard. Returns nil for locations
     /// macOS can't serve; callers report those as unsupported.
     @MainActor static func mistty(_ clipboard: Clipboard) -> NSPasteboard? {
         switch clipboard {
@@ -34,9 +34,9 @@ extension NSPasteboard {
     }
 }
 
-// MARK: Ghostty Types
+// MARK: Terminal types
 nonisolated extension NSColor {
-    /// Create a color from a Ghostty color.
+    /// Convert a configuration color to an AppKit color.
     convenience init(mistty: ConfigColor) {
         let red = Double(mistty.r) / 255
         let green = Double(mistty.g) / 255

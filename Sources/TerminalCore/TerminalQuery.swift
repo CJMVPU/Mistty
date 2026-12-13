@@ -53,7 +53,7 @@ nonisolated enum VTQuery: UInt8 {
             report.append(UInt8(ascii: "u"))
             return .init(.bytes, length: report.count)
         case .version:
-            let fallback: StaticString = "libghostty"
+            let fallback: StaticString = "mistty"
             let count = state.length == 0 ? fallback.utf8CodeUnitCount : state.length
             guard count <= (state.gui ? 282 : 281) else { return .init(.none) }
             return Self.framed("\u{1b}P>|", text: state.length == 0 ? fallback.utf8Start : state.text, count: count, into: output)

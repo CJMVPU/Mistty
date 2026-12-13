@@ -425,7 +425,7 @@ extension TerminalRuntime.SurfaceView: NSTextInputClient {
             let offset = InputText.compositionOffset(for: range, markedLength: markedText.length)
             point = surface.compositionPoint(atUTF16Offset: offset, insertion: range.length == 0)
         }
-        // Ghostty coordinates are in top-left (0, 0) so we have to convert to
+        // Mistty coordinates are in top-left (0, 0) so we have to convert to
         // bottom-left since that is what AppKit expects
         // when there's is no characters selected,
         // width should be 0 so that dictation indicator
@@ -503,7 +503,7 @@ extension TerminalRuntime.SurfaceView: NSTextInputClient {
         }
     }
 
-    /// Sync the preedit state based on the markedText value to libghostty
+    /// Sync the preedit state based on the markedText value to the terminal runtime
     private func syncPreedit(clearIfNeeded: Bool = true) {
         guard let surface = surfaceModel else { return }
 

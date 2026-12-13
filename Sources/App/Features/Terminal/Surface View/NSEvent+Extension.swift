@@ -34,7 +34,7 @@ extension NSEvent {
            let scalar = characters.unicodeScalars.first {
             // If we have a single control character, then we return the characters
             // without control pressed. We do this because we handle control character
-            // encoding directly within Ghostty's KeyEncoder.
+            // encoding directly within Mistty's KeyEncoder.
             if scalar.value < 0x20 {
                 return self.characters(byApplyingModifiers: modifierFlags.subtracting(.control))
             }
