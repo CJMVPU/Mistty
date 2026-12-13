@@ -1,5 +1,18 @@
 # 验证记录
 
+## Mistty 0.6.3（构建号 55）· 2026-12-13
+
+在可见桌面上完成 ReleaseLocal 本地验收。测试使用独立构建目录，交付包在临时目录解压运行。保留了正在运行的 0.6.2（构建号 54），已安装应用的主程序、Info.plist、签名资源清单以及正式版和调试版的四个配置文件校验值均未改变。
+
+- Xcode 原生测试 880 项通过，0 失败、0 跳过。覆盖此前待复验的 16 项 WindowCompositorTests 和 5 项 SurfaceBridgeTests。此命令不含独立的交互式 UI 测试。
+- 通过临时应用绝对路径及独立窗口标题确认目标后，外部 `osascript` 成功激活应用，查询返回 `Mistty, 0.6.3, 1, 1`（应用、版本、窗口数、终端数），随后正常退出。PTY 及资源路径均指向解压目录。
+- 18 套优化构建终端回归、11 项 Swift 契约、69 项脚本测试、配置迁移自测和 87 个接口的迁移审计通过。SwiftLint 检查 741 个文件，0 违规。
+- 已复核 ZIP 的 SHA-256、arm64 架构、本地 ad-hoc 签名、资源、版本及构建号。新旧版本的 `+show-config` 输出一致。
+
+~~~sh
+nu macos/build.nu --action test --configuration ReleaseLocal --resource-probe-surfaces 4
+~~~
+
 ## Mistty 终端与自动化复验 · 2026-12-13
 
 ReleaseLocal 0.6.2（构建号 54）已验证安装包签名、SHA-256 和安装后的 PTY 启动。与构建 53 对比，正式版的有效配置输出一致，正式版及调试版的设置文件与文本配置校验值均未变化。

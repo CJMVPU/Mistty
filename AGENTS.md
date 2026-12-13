@@ -20,14 +20,17 @@ A file for [guiding coding agents](https://agents.md/).
 - Scope checks: `python3 Scripts/check-scope.py`.
 - See `SCOPE.md`, `HACKING.md`, and `PACKAGING.md`.
 
-## Local macOS installation
+## Local macOS package delivery
 
-- For each local install, build ReleaseLocal and package it as described in
-  `PACKAGING.md`. Verify the ZIP checksum and the staged app's signature,
-  version, and build number before replacing `/Applications/Mistty.app`.
-- Once the installed app passes those checks, remove superseded local Mistty
-  ZIPs and their checksums, old app backups, and duplicate build or staging
-  copies of the app. Keep the installed app and its matching ZIP and checksum.
+- For each new local release, bump the app version in `VERSION`, update
+  `RELEASE_NOTES.md`, and increment the build number as described in
+  `PACKAGING.md`.
+- Build and package ReleaseLocal. Verify the ZIP checksum, then extract the
+  ZIP to a temporary directory and check the app's signature, bundle ID,
+  version, and build number there.
+- Give the user links to the versioned ZIP and its SHA-256 file. The user
+  installs the update. Leave the running app and `/Applications/Mistty.app`
+  untouched unless the user explicitly requests installation for this release.
 
 ## Issue and PR Guidelines
 

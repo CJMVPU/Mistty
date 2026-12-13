@@ -11,8 +11,9 @@ Mistty 是基于 [Ghostty](https://github.com/ghostty-org/ghostty) 独立维护�
 在 [Releases](https://github.com/CJMVPU/Mistty/releases) 选择对应版本的 macOS arm64 ZIP 和同名 `.sha256` 文件。签名与公证状态以该版本的发布说明为准。如果需要自行构建，参见[本地构建](#本地构建)。
 
 1. 在下载目录运行 `shasum -a 256 -c Mistty-<版本>-macos-arm64.zip.sha256`，将 `<版本>` 换成下载的版本号。
-2. 校验通过后解压。更新前先保存终端里的工作并退出旧版，再将 `Mistty.app` 移到“应用程序”。
-3. 启动 Mistty，按 `⌘,` 打开设置。
+2. 校验通过后解压。首次[从 cghostty 升级](#从-cghostty-升级)时，请先迁移配置。已使用 `com.cjmvpu.mistty` 的用户可以直接更新，无需再次迁移。
+3. 保存终端里的工作并退出旧版，再将 `Mistty.app` 移到“应用程序”。
+4. 启动 Mistty，按 `⌘,` 打开设置。
 
 在其他终端中也要使用 Mistty 命令行时，可将应用的可执行目录加入 `PATH`。以下示例适用于 zsh 和 Bash。
 
