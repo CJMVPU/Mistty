@@ -5,7 +5,7 @@ import Synchronization
 
 /// A pane has one joinable thread. Its event handlers and idle compression
 /// steps run serially; the window compositor still draws on its own thread.
-nonisolated final class TerminalRenderWorker: @unchecked Sendable {
+nonisolated final class TerminalRenderWorker: Sendable {
     enum Event: UInt8 { case start, mailbox, timer, compress, finish }
     typealias Handler = @Sendable (Event, UInt8) -> UInt16
     typealias Spawn = (inout pthread_t?, UnsafeMutableRawPointer) -> Int32
@@ -40,12 +40,11 @@ nonisolated final class TerminalRenderWorker: @unchecked Sendable {
         }
     }
 
-    private enum Phase { case ready, running(pthread_t), stopped }
-    private let lifecycle = NSLock()
-    private var phase = Phase.ready
+    private enum Phase: @unchecked Sendable { case ready, running(pthread_t), stopped }
+    private let phase = Mutex<Phase>(.ready)
     private let signal: Signal
     let scheduler: TerminalFrameScheduler
-    private var receiver: Handler?
+    private let receiver = Mutex<Handler?>(nil)
 
     init(slowBlink: Bool = false) {
         let signal = Signal()
@@ -54,13 +53,16 @@ nonisolated final class TerminalRenderWorker: @unchecked Sendable {
     }
 
     func start(handler: @escaping Handler, spawn: Spawn = spawnThread) -> Int32 {
-        lifecycle.withLock {
-            guard case .ready = phase else { return EALREADY }
-            receiver = handler
+        phase.withLock { state in
+            guard case .ready = state else { return EALREADY }
+            receiver.withLock { $0 = handler }
             var thread: pthread_t?
             let result = spawn(&thread, Unmanaged.passUnretained(self).toOpaque())
-            guard result == 0 else { receiver = nil; return result }
-            phase = .running(thread!)
+            guard result == 0 else {
+                receiver.withLock { $0 = nil }
+                return result
+            }
+            state = .running(thread!)
             return 0
         }
     }
@@ -100,8 +102,8 @@ nonisolated final class TerminalRenderWorker: @unchecked Sendable {
     func notify() { signal.post(.mailbox) }
 
     func stopAndJoin() {
-        lifecycle.withLock {
-            switch phase {
+        phase.withLock { state in
+            switch state {
             case .stopped: return
             case .running(let thread):
                 signal.post(.stop)
@@ -110,13 +112,13 @@ nonisolated final class TerminalRenderWorker: @unchecked Sendable {
             case .ready: break
             }
             scheduler.stop()
-            receiver = nil
-            phase = .stopped
+            receiver.withLock { $0 = nil }
+            state = .stopped
         }
     }
 
     private func run() {
-        let handler = receiver!
+        let handler = receiver.withLock { $0! }
         _ = handler(.start, 0)
         var deadline: DispatchTime?
         while true {

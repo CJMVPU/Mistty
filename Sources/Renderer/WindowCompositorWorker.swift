@@ -1,0 +1,700 @@
+import AppKit
+import Metal
+import QuartzCore
+import Synchronization
+import os
+
+/// A retained Objective-C sink called by core update threads under draw_mutex.
+/// It only schedules a coalesced run-loop wake, never takes the membership lock.
+nonisolated final class WindowCompositorSignal: NSObject, Sendable {
+    private struct State: @unchecked Sendable {
+        var runLoop: CFRunLoop?
+        var action: (@Sendable () -> Void)?
+        var pending = false
+    }
+
+    private let state = Mutex(State())
+
+    func install(runLoop: CFRunLoop?, action: (@Sendable () -> Void)?) {
+        state.withLock {
+            $0.runLoop = runLoop
+            $0.action = action
+            $0.pending = false
+        }
+    }
+
+    var hasPending: Bool { state.withLock { $0.pending } }
+
+    @objc func requestFrame() {
+        let runLoop: CFRunLoop? = state.withLock {
+            guard !$0.pending, let runLoop = $0.runLoop else { return nil }
+            $0.pending = true
+            return runLoop
+        }
+        guard let runLoop else { return }
+        CFRunLoopPerformBlock(runLoop, CFRunLoopMode.defaultMode.rawValue) { [self] in
+            let callback = state.withLock { state -> (@Sendable () -> Void)? in
+                state.pending = false
+                return state.action
+            }
+            callback?()
+        }
+        CFRunLoopWakeUp(runLoop)
+    }
+}
+
+/// Membership/geometry is a short-lock snapshot. Encoding and retirement stay
+/// on the window worker; a per-surface gate serializes cross-window handoff.
+nonisolated final class WindowCompositorWorker: NSObject, CAMetalDisplayLinkDelegate, @unchecked Sendable {
+    struct Geometry: Sendable, Equatable { var rect: CGRect; var clip: CGRect; var visible: Bool }
+    struct Statistics: Sendable {
+        var submitted = 0
+        var completed = 0
+        var displayed = 0
+        var presentationCallbacks = 0
+        var missedDeadlines = 0
+        var failed = 0
+        var paneDraws = 0
+        var lastPresentedTime: Double = 0
+    }
+    /// Drawable callbacks may outlive a closed window. Never let them keep a
+    /// PTY/session alive just to report a diagnostic timestamp.
+    private final class TraceOwner: @unchecked Sendable {
+        weak var surface: (any CompositorSurface)?
+        init(_ surface: any CompositorSurface) { self.surface = surface }
+    }
+    private struct Pane {
+        let token = UUID()
+        let surface: any CompositorSurface
+        var geometry = Geometry(rect: .zero, clip: .zero, visible: false)
+        #if MISTTY_TESTING
+        var initialized = false
+        #endif
+    }
+    /// Encoding owns the slot until commit; completion clears its drawable
+    /// reference before signalling availability. No concurrent field access.
+    private final class Slot: @unchecked Sendable {
+        let available = DispatchSemaphore(value: 1)
+        let allocator: any MTL4CommandAllocator
+        let buffer: any MTL4CommandBuffer
+        let clearBuffer: any MTL4CommandBuffer
+        let residency: any MTLResidencySet
+        var drawableTexture: (any MTLTexture)?
+        var surfaces: [any CompositorSurface] = []
+        let retirement: any MTLSharedEvent
+        var retirementValue: UInt64 = 0
+        init(device: any MTLDevice) throws {
+            guard let allocator = device.makeCommandAllocator(), let buffer = device.makeCommandBuffer(),
+                  let clearBuffer = device.makeCommandBuffer(), let retirement = device.makeSharedEvent() else {
+                throw Failure.resource
+            }
+            self.allocator = allocator
+            self.buffer = buffer
+            self.clearBuffer = clearBuffer
+            self.retirement = retirement
+            residency = try device.makeResidencySet(descriptor: MTLResidencySetDescriptor())
+        }
+    }
+    enum Failure: Error { case resource }
+    let layer = CAMetalLayer()
+    let signal = WindowCompositorSignal()
+    private let device: any MTLDevice
+    private let queue: any MTL4CommandQueue
+    private let slots: [Slot]
+    private let latency: Float
+    private static let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Mistty", category: "renderer")
+    private let lock = NSLock()
+    private var panes: [UUID: Pane] = [:]
+    private var orderedIDs: [UUID] = []
+    private var members: [any CompositorSurface] = []
+
+    // Call only with the membership lock held. In-flight slots retain the
+    // previous array via copy-on-write until their GPU feedback arrives.
+    private func updateMembers() {
+        orderedIDs = panes.keys.sorted { $0.uuidString < $1.uuidString }
+        members = orderedIDs.compactMap { panes[$0]?.surface }
+    }
+
+    private var retired: [any CompositorSurface] = []
+    #if MISTTY_TESTING
+    // Explicit test readback shares encoding state with the serial worker.
+    private let encodingLock = NSLock()
+    #endif
+    private var paused = true
+    private var size: CGSize = .zero
+    private var stopping = false
+    private var started = false
+    private var loop: CFRunLoop?
+    private var link: CAMetalDisplayLink?
+    private var requestedRate: Float = 120
+    private static let windowIDs = Mutex<UInt64>(0)
+    private let windowID = windowIDs.withLock { $0 &+= 1; return $0 }
+
+    private var requestedScreen: UInt32 = 0
+
+    func updateRefreshRate(_ rate: Float, screen: UInt32) {
+        let changed = lock.withLock {
+            let changed = requestedRate != max(1, rate) || requestedScreen != screen
+            requestedRate = max(1, rate)
+            requestedScreen = screen
+            return changed
+        }
+        if changed { signal.requestFrame() }
+    }
+
+    private func traceOwner() -> (any CompositorSurface)? {
+        lock.withLock { members.first }
+    }
+    private var index = 0
+    private let inFlight = DispatchGroup()
+    private let retirementListener = MTLSharedEventListener(dispatchQueue: .global(qos: .userInitiated))
+    private static let sequences = Mutex<UInt64>(0)
+    private struct MetricsState: Sendable {
+        var stats = Statistics()
+        /// Transparent/covered layers may never produce a positive presentedTime.
+        /// Retry transient startup drops, but never spin forever without new content.
+        var skippedRetryBudget = 4
+    }
+    private let metrics = Mutex(MetricsState())
+    #if MISTTY_TESTING
+    private let completionCondition = NSCondition()
+    private var testCompleted = 0
+    private var testUpdatesPaused = false
+    private var testBeforePrepare: (@Sendable () -> Void)?
+
+    func beforeNextPrepareForTesting(_ action: @escaping @Sendable () -> Void) {
+        lock.withLock { testBeforePrepare = action }
+        signal.requestFrame()
+    }
+
+    /// Idle can precede the first drawable; tests must check each requested pane.
+    func panesInitializedForTesting(_ ids: [UUID]) -> Bool {
+        lock.withLock {
+            !ids.isEmpty && ids.allSatisfy { id in
+                guard let pane = panes[id] else { return false }
+                return pane.initialized && pane.geometry.visible && !pane.geometry.clip.isEmpty
+            }
+        }
+    }
+
+    var stateForTesting: String {
+        let snapshot = lock.withLock { (paused, testUpdatesPaused, size, panes) }
+        let details = snapshot.3.keys.sorted { $0.uuidString < $1.uuidString }.map { id in
+            let pane = snapshot.3[id]!
+            return "pane=\(id), initialized=\(pane.initialized), visible=\(pane.geometry.visible), " +
+                "rect=\(pane.geometry.rect), clip=\(pane.geometry.clip)"
+        }.joined(separator: "\n")
+        return "paused=\(snapshot.0), testUpdatesPaused=\(snapshot.1), pending=\(signal.hasPending), " +
+            "size=\(snapshot.2)\n" + details
+    }
+
+    /// Simulates a delayed display clock while real PTY output keeps arriving.
+    func pauseUpdatesForTesting(_ paused: Bool) {
+        lock.withLock { testUpdatesPaused = paused }
+        if !paused { signal.requestFrame() }
+    }
+    #endif
+
+    var statistics: Statistics { metrics.withLock { $0.stats } }
+    var paneCount: Int { lock.withLock { panes.count } }
+    var isIdle: Bool {
+        lock.withLock {
+            let state = statistics
+            return paused && !signal.hasPending && state.completed == state.submitted &&
+                state.presentationCallbacks == state.submitted
+        }
+    }
+
+    init(latency: Float) throws {
+        guard let device = MTLCreateSystemDefaultDevice(), let queue = device.makeMTL4CommandQueue() else {
+            throw Failure.resource
+        }
+        self.device = device
+        self.queue = queue
+        self.latency = latency
+        slots = try (0..<3).map { _ in try Slot(device: device) }
+        super.init()
+        layer.device = device
+        layer.pixelFormat = .bgra8Unorm
+        layer.colorspace = CGColorSpace(name: CGColorSpace.displayP3)
+        layer.isOpaque = false
+        // Pane blending modes reinterpret the drawable as linear/sRGB views.
+        // Metal forbids texture views of framebuffer-only drawables.
+        layer.framebufferOnly = false
+        #if MISTTY_CLOCK_EXPERIMENT
+        let count = Int(ProcessInfo.processInfo.misttyVariable("CLOCK_DRAWABLES") ?? "3") ?? 3
+        layer.maximumDrawableCount = min(3, max(2, count))
+        #endif
+        layer.presentsWithTransaction = false
+        queue.addResidencySet(layer.residencySet)
+    }
+
+    func add(id: UUID, surface: any CompositorSurface) {
+        surface.requestCompositor(signal)
+        withMembership {
+            panes[id] = Pane(surface: surface)
+            updateMembers()
+        }
+        signal.requestFrame()
+    }
+
+    func remove(id: UUID) {
+        withMembership {
+            if let pane = panes.removeValue(forKey: id) {
+                updateMembers()
+                pane.surface.removeCompositor(signal)
+                retired.append(pane.surface)
+            }
+        }
+        signal.requestFrame()
+    }
+
+    func update(size: CGSize, geometry: [UUID: Geometry], forceRedraw: Bool = false) {
+        let changed = withMembership {
+            var changed = self.size != size
+            self.size = size
+            for id in panes.keys {
+                let value = geometry[id] ?? .init(rect: .zero, clip: .zero, visible: false)
+                if panes[id]?.geometry != value { changed = true }
+                panes[id]?.geometry = value
+            }
+            return changed
+        }
+        if changed || forceRedraw {
+            metrics.withLock { $0.skippedRetryBudget = 4 }
+            signal.requestFrame()
+        }
+    }
+
+    private func withMembership<T>(_ body: () -> T) -> T {
+        let start = CACurrentMediaTime()
+        lock.lock()
+        let elapsed = CACurrentMediaTime() - start
+        let owner = panes.values.first?.surface
+        let result = body()
+        lock.unlock()
+        owner?.traceCompositor(stage: .windowLock, sequence: 0, time: elapsed)
+        return result
+    }
+
+    private func retirePending() {
+        let removed = lock.withLock { let result = retired; retired.removeAll(); return result }
+        for surface in removed { surface.retireCompositor(signal) }
+    }
+
+    func start() {
+        lock.withLock { started = true }
+        let thread = Thread { [self] in run() }
+        thread.name = "Mistty.window-compositor"
+        thread.qualityOfService = .userInteractive
+        thread.start()
+    }
+
+    func stop() {
+        let runLoop: CFRunLoop? = lock.withLock {
+            guard started, !stopping else { return nil }
+            stopping = true
+            for pane in panes.values {
+                pane.surface.removeCompositor(signal)
+                retired.append(pane.surface)
+            }
+            panes.removeAll()
+            updateMembers()
+            return loop
+        }
+        if let runLoop {
+            CFRunLoopPerformBlock(runLoop, CFRunLoopMode.defaultMode.rawValue) { CFRunLoopStop(runLoop) }
+            CFRunLoopWakeUp(runLoop)
+        }
+        // The worker retains itself until all submitted GPU work is retired.
+    }
+
+    private func run() {
+        autoreleasepool {
+            let runLoop = CFRunLoopGetCurrent()!
+            let displayLink = CAMetalDisplayLink(metalLayer: layer)
+            displayLink.delegate = self
+            displayLink.preferredFrameLatency = latency
+            displayLink.isPaused = true
+            displayLink.add(to: .current, forMode: .default)
+            lock.withLock { link = displayLink }
+            // A source keeps the run loop alive while the display link is paused.
+            let port = Port()
+            RunLoop.current.add(port, forMode: .default)
+            lock.withLock { loop = runLoop }
+            signal.install(runLoop: runLoop) { [weak self] in
+                guard let self else { return }
+                retirePending()
+                traceOwner()?.traceCompositor(stage: .wake, sequence: windowID, time: CACurrentMediaTime())
+                #if MISTTY_CLOCK_EXPERIMENT
+                let rate = lock.withLock { requestedRate }
+                if ProcessInfo.processInfo.misttyVariable("CLOCK_RATE") != "system" {
+                    link?.preferredFrameRateRange = CAFrameRateRange(minimum: rate, maximum: rate, preferred: rate)
+                }
+                #endif
+                setPaused(false)
+            }
+            signal.requestFrame()
+            while !lock.withLock({ stopping }) {
+                autoreleasepool { _ = CFRunLoopRunInMode(.defaultMode, .greatestFiniteMagnitude, false) }
+            }
+            signal.install(runLoop: nil, action: nil)
+            displayLink.invalidate()
+            lock.withLock { link = nil; loop = nil }
+            port.invalidate()
+            inFlight.wait()
+            retirePending()
+            for slot in slots {
+                slot.surfaces.removeAll()
+            }
+            queue.removeResidencySet(layer.residencySet)
+        }
+    }
+
+    func metalDisplayLink(_ link: CAMetalDisplayLink, needsUpdate update: CAMetalDisplayLink.Update) {
+        autoreleasepool {
+            draw(drawable: update.drawable, deadline: update.targetTimestamp,
+                 prediction: update.targetPresentationTimestamp, callbackTime: CACurrentMediaTime())
+        }
+    }
+
+    private func draw(drawable: any CAMetalDrawable, deadline: Double, prediction: Double, callbackTime: Double) {
+        let sequence = Self.sequences.withLock { $0 &+= 1; return $0 }
+        let snapshot = lock.withLock { (panes, size, stopping, self.orderedIDs, members) }
+        let orderedIDs = snapshot.3
+        let owner = orderedIDs.first.flatMap { snapshot.0[$0]?.surface }.flatMap { $0.compositorTracing ? $0 : nil }
+        func skipped(_ reason: TerminalFrameTrace.SkipReason) {
+            owner?.traceCompositor(stage: .skipped(reason), sequence: sequence, time: CACurrentMediaTime())
+        }
+        owner?.traceCompositor(stage: .clockCallback, sequence: sequence, time: callbackTime, prediction: Double(windowID))
+        owner?.traceCompositor(stage: .clockTarget, sequence: sequence, time: deadline,
+                              prediction: 1 / Double(lock.withLock { requestedRate }))
+        #if MISTTY_TESTING
+        encodingLock.lock()
+        defer { encodingLock.unlock() }
+        #endif
+        var framePanes = snapshot.0
+        let size = snapshot.1
+        #if MISTTY_TESTING
+        if lock.withLock({ testUpdatesPaused }) { setPaused(true); return }
+        #endif
+        guard !snapshot.2, size.width > 0, size.height > 0 else {
+            skipped(.unavailable)
+            setPaused(true)
+            return
+        }
+        // Occlusion can arrive before WindowServer finishes animating its
+        // retained window image. Keep that image instead of presenting a clear
+        // drawable while every pane is covered. Restored geometry wakes us.
+        if !framePanes.isEmpty && !framePanes.values.contains(where: { $0.geometry.visible && !$0.geometry.clip.isEmpty }) {
+            skipped(.occluded)
+            setPaused(true)
+            return
+        }
+        if layer.drawableSize != size {
+            skipped(.layerResize)
+            layer.drawableSize = size
+            return
+        }
+        // The display-link callback can still carry a drawable obtained before
+        // the backing-size change. Do not present it with the new pane layout.
+        guard drawable.texture.width == Int(size.width), drawable.texture.height == Int(size.height) else {
+            skipped(.staleDrawable)
+            return
+        }
+        #if MISTTY_TESTING
+        let beforePrepare = lock.withLock { let value = testBeforePrepare; testBeforePrepare = nil; return value }
+        beforePrepare?()
+        #endif
+        let slot = slots[index]
+        guard slot.available.wait(timeout: .now()) == .success else {
+            skipped(.slotBusy)
+            return
+        }
+        index = (index + 1) % slots.count
+        // One trace owner per window frame avoids multiplying presentation
+        // samples by pane count. Process-wide IDs survive owner/window changes.
+        let traceSurface = orderedIDs.first { id in
+            guard let pane = framePanes[id] else { return false }
+            return pane.geometry.visible && !pane.geometry.clip.isEmpty
+        }.flatMap { framePanes[$0]?.surface }
+        let participants = traceSurface.flatMap { $0.compositorTracing ? [$0] : nil } ?? []
+        let tick = participants.isEmpty ? nil : TerminalFrameTrace.Tick(sequence: sequence, deadline: deadline, prediction: prediction)
+        for surface in participants {
+            surface.traceCompositor(stage: .tick, sequence: sequence, time: deadline, prediction: prediction)
+            surface.traceCompositor(stage: .callback, sequence: sequence, time: callbackTime)
+        }
+        var transaction = WindowFrameTransaction()
+        defer {
+            switch transaction.abort() {
+            case .none: break
+            case .release: release(slot)
+            case .drainAndRelease:
+                // The clear and any submitted pane passes still own resources.
+                retire(slot)
+            }
+        }
+        do {
+            var more = false
+            var draws = 0
+            var incomplete = false
+            slot.surfaces = snapshot.4
+            let traceOwners = participants.map(TraceOwner.init)
+            let timelineEnabled = !participants.isEmpty
+            queue.waitForDrawable(drawable)
+            try encodeBoundary(slot: slot, target: drawable.texture, clear: true)
+            var clearOptions: MTL4CommitOptions?
+            if timelineEnabled {
+                let options = MTL4CommitOptions()
+                options.addFeedbackHandler { feedback in
+                    for owner in traceOwners {
+                        owner.surface?.traceCompositor(stage: .gpuFirst, sequence: sequence,
+                            time: feedback.error == nil ? feedback.gpuStartTime : 0, prediction: feedback.gpuEndTime)
+                    }
+                }
+                clearOptions = options
+                // This precedes the first commit, unlike present_submit, which
+                // is recorded after all commits. GPU work may start before present().
+                let enqueueTime = CACurrentMediaTime()
+                for owner in traceOwners {
+                    owner.surface?.traceCompositor(stage: .enqueue, sequence: sequence, time: enqueueTime)
+                }
+            }
+            queue.commit([slot.clearBuffer], options: clearOptions)
+            transaction.didSubmit()
+            let prepareStart = timelineEnabled ? CACurrentMediaTime() : 0
+            var slowestPane: Double = 0
+            var lastView: (any MTLTexture)?
+            for id in orderedIDs {
+                guard let pane = framePanes[id], pane.geometry.visible, !pane.geometry.clip.isEmpty else { continue }
+                let paneStart = timelineEnabled ? CACurrentMediaTime() : 0
+                let rendered = try pane.surface.withCompositor(signal) {
+                    let info = pane.surface.compositorInfo
+                    guard info.width > 0, info.height > 0 else { return CompositorResult(rawValue: 0) }
+                    let rect = pane.geometry.rect
+                    let clip = pane.geometry.clip.intersection(CGRect(x: 0, y: 0,
+                        width: drawable.texture.width, height: drawable.texture.height))
+                    guard !clip.isEmpty, !clip.isNull else { return CompositorResult(rawValue: 0) }
+                    guard let format = info.pixelFormat else { throw Failure.resource }
+                    if lastView?.pixelFormat != format { lastView = drawable.texture.makeTextureView(pixelFormat: format) }
+                    guard let target = lastView else { throw Failure.resource }
+                    return pane.surface.renderCompositor(texture: target, queue: queue,
+                        rect: rect, clip: clip, frame: .init(targetTime: prediction, sequence: sequence,
+                                                            traceTick: pane.surface === traceSurface ? tick : nil))
+                }
+                if timelineEnabled { slowestPane = max(slowestPane, CACurrentMediaTime() - paneStart) }
+                guard let result = rendered else {
+                    if pane.surface.ownsCompositor(signal) { more = true }
+                    incomplete = true
+                    continue
+                }
+                if !result.contains(.composed) { incomplete = true }
+                if result.contains(.repaint) { draws += 1 }
+                #if MISTTY_TESTING
+                if result.contains(.composed) { framePanes[id]?.initialized = true }
+                #endif
+                if result.contains(.needsFrame) { more = true }
+                if result.contains(.failed) { metrics.withLock { $0.stats.failed += 1 } }
+            }
+            for surface in participants {
+                surface.traceCompositor(stage: .prepare, sequence: sequence, time: CACurrentMediaTime() - prepareStart, prediction: slowestPane)
+            }
+            // Visibility and size notifications reach the pane and window
+            // workers separately. A missing pane would expose the clear pass
+            // as a hole; retire these writes without replacing the last frame.
+            if incomplete {
+                skipped(.incompletePane)
+                setPaused(!more)
+                return
+            }
+            // Newer layout or membership wins; initialization is test-only.
+            let current = lock.withLock {
+                #if MISTTY_TESTING
+                for (id, pane) in framePanes where panes[id]?.token == pane.token {
+                    panes[id]?.initialized = pane.initialized
+                }
+                #endif
+                return panes
+            }
+            try encodeBoundary(slot: slot, target: drawable.texture, clear: false)
+            let options = MTL4CommitOptions()
+            inFlight.enter()
+            slot.drawableTexture = drawable.texture
+            options.addFeedbackHandler { [self, slot] feedback in
+                if timelineEnabled {
+                    for owner in traceOwners {
+                        owner.surface?.traceCompositor(stage: .gpuLast, sequence: sequence,
+                            time: feedback.error == nil ? feedback.gpuStartTime : 0, prediction: feedback.gpuEndTime)
+                    }
+                }
+                metrics.withLock {
+                    $0.stats.completed += 1
+                    if feedback.error != nil { $0.stats.failed += 1 }
+                }
+                #if MISTTY_TESTING
+                completionCondition.lock()
+                testCompleted += 1
+                completionCondition.broadcast()
+                completionCondition.unlock()
+                #endif
+                release(slot)
+                inFlight.leave()
+            }
+            let retrySkipped = framePanes.contains { id, pane in
+                pane.geometry.visible && !pane.geometry.clip.isEmpty && current[id]?.token == pane.token && pane.surface.ownsCompositor(signal)
+            }
+            drawable.addPresentedHandler { [weak self, traceOwners] drawable in
+                for owner in traceOwners { owner.surface?.traceCompositor(stage: .displayed, sequence: sequence, time: drawable.presentedTime) }
+                guard let self else { return }
+                let retry = metrics.withLock {
+                    $0.stats.presentationCallbacks += 1
+                    if drawable.presentedTime > 0 { $0.stats.displayed += 1; $0.skippedRetryBudget = 4 }
+                    $0.stats.lastPresentedTime = drawable.presentedTime
+                    guard retrySkipped, drawable.presentedTime == 0, $0.skippedRetryBudget > 0 else { return false }
+                    $0.skippedRetryBudget -= 1
+                    return true
+                }
+                if retry { signal.requestFrame() }
+            }
+            transaction.handoffToCompletion()
+            queue.commit([slot.buffer], options: options)
+            queue.signalDrawable(drawable)
+            let submittedTime = timelineEnabled ? CACurrentMediaTime() : 0
+            for surface in participants { surface.traceCompositor(stage: .submitted, sequence: sequence, time: submittedTime) }
+            drawable.present()
+            metrics.withLock {
+                $0.stats.submitted += 1
+                $0.stats.paneDraws += draws
+                if draws > 0 { $0.skippedRetryBudget = 4 }
+            }
+            if CACurrentMediaTime() >= deadline {
+                metrics.withLock { $0.stats.missedDeadlines += 1 }
+                // Missing a prediction is a metric, not new visual work.
+            }
+            setPaused(!more)
+        } catch {
+            Self.logger.error("Window composition failed: \(error)")
+            metrics.withLock { $0.stats.failed += 1 }
+            setPaused(true)
+        }
+    }
+
+    private func setPaused(_ value: Bool) {
+        link?.isPaused = value
+        let changed = lock.withLock { let changed = paused != value; paused = value; return changed }
+        if changed {
+            traceOwner()?.traceCompositor(stage: .clockState, sequence: windowID, time: CACurrentMediaTime(), prediction: value ? 1 : 0)
+        }
+    }
+
+    /// Shared final retirement path for abort and successful GPU feedback.
+    private func release(_ slot: Slot) {
+        slot.drawableTexture = nil
+        slot.surfaces.removeAll()
+        slot.available.signal()
+    }
+
+    private func drain(_ slot: Slot) {
+        slot.retirementValue += 1
+        queue.signalEvent(slot.retirement, value: slot.retirementValue)
+        while !slot.retirement.wait(untilSignaledValue: slot.retirementValue, timeoutMS: 1000) {}
+    }
+
+    /// Partial submissions retire asynchronously so a failed pane never parks
+    /// the display-link callback. The slot remains unavailable until GPU safety.
+    private func retire(_ slot: Slot) {
+        slot.retirementValue += 1
+        let value = slot.retirementValue
+        inFlight.enter()
+        slot.retirement.notify(retirementListener, atValue: value) { [self, slot] _, _ in
+            release(slot)
+            inFlight.leave()
+        }
+        queue.signalEvent(slot.retirement, value: value)
+    }
+
+    /// Clear before pane composition, then fence all pane writes before presenting.
+    /// Both command buffers use the same slot allocator until final completion.
+    private func encodeBoundary(slot: Slot, target: any MTLTexture, clear: Bool) throws {
+        if clear {
+            slot.allocator.reset()
+            slot.residency.removeAllAllocations()
+            slot.residency.addAllocation(target)
+            slot.residency.commit()
+        }
+        let buffer = clear ? slot.clearBuffer : slot.buffer
+        buffer.beginCommandBuffer(allocator: slot.allocator)
+        defer { buffer.endCommandBuffer() }
+        let descriptor = MTL4RenderPassDescriptor()
+        descriptor.colorAttachments[0].texture = target
+        descriptor.colorAttachments[0].loadAction = clear ? .clear : .load
+        descriptor.colorAttachments[0].storeAction = .store
+        descriptor.colorAttachments[0].clearColor = MTLClearColorMake(0, 0, 0, 0)
+        guard let encoder = buffer.makeRenderCommandEncoder(descriptor: descriptor) else { throw Failure.resource }
+        encoder.barrier(afterQueueStages: .all, beforeStages: [.vertex, .fragment], visibilityOptions: .device)
+        encoder.endEncoding()
+        buffer.useResidencySet(slot.residency)
+    }
+
+    #if MISTTY_TESTING
+    /// Semantic wait used to verify that rendering progresses while main is blocked.
+    func waitForCompletion(after previous: Int, timeout: TimeInterval = 2) -> Bool {
+        completionCondition.lock()
+        defer { completionCondition.unlock() }
+        let deadline = Date().addingTimeInterval(timeout)
+        while testCompleted <= previous {
+            if !completionCondition.wait(until: deadline) { return false }
+        }
+        return true
+    }
+
+    /// Read back the same composition pass into an independent shared texture.
+    /// This runs only on explicit test requests and never retains a drawable.
+    func readback() throws -> (width: Int, height: Int, pixels: [UInt8]) {
+        encodingLock.lock()
+        defer { encodingLock.unlock() }
+        let (panes, size) = lock.withLock { (self.panes, self.size) }
+        guard size.width > 0, size.height > 0 else { throw Failure.resource }
+        let desc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm,
+            width: Int(size.width), height: Int(size.height), mipmapped: false)
+        desc.storageMode = .shared
+        desc.usage = [.renderTarget, .pixelFormatView]
+        guard let texture = device.makeTexture(descriptor: desc) else { throw Failure.resource }
+        let slot = try Slot(device: device)
+        try encodeBoundary(slot: slot, target: texture, clear: true)
+        queue.commit([slot.clearBuffer])
+        var completedGPU = false
+        defer { if !completedGPU { drain(slot) } }
+        for pane in panes.values where pane.initialized && pane.geometry.visible {
+            let rect = pane.geometry.rect
+            let clip = pane.geometry.clip.intersection(CGRect(x: 0, y: 0, width: texture.width, height: texture.height))
+            guard !clip.isEmpty, !clip.isNull else { continue }
+            _ = try pane.surface.withCompositor(signal) {
+                let info = pane.surface.compositorInfo
+                guard let format = info.pixelFormat, let target = texture.makeTextureView(pixelFormat: format) else { throw Failure.resource }
+                return pane.surface.renderCompositor(texture: target, queue: queue, rect: rect, clip: clip,
+                    frame: .init(targetTime: CACurrentMediaTime(), sequence: 0, snapshot: true))
+            }
+        }
+        try encodeBoundary(slot: slot, target: texture, clear: false)
+        let completed = DispatchSemaphore(value: 0)
+        let options = MTL4CommitOptions()
+        let healthy = Mutex(false)
+        options.addFeedbackHandler { feedback in
+            healthy.withLock { $0 = feedback.error == nil }
+            completed.signal()
+        }
+        queue.commit([slot.buffer], options: options)
+        completed.wait()
+        completedGPU = true
+        guard healthy.withLock({ $0 }) else { throw Failure.resource }
+        var pixels = [UInt8](repeating: 0, count: texture.width * texture.height * 4)
+        pixels.withUnsafeMutableBytes { buffer in
+            texture.getBytes(buffer.baseAddress!, bytesPerRow: texture.width * 4,
+                from: MTLRegionMake2D(0, 0, texture.width, texture.height), mipmapLevel: 0)
+        }
+        return (texture.width, texture.height, pixels)
+    }
+    #endif
+
+}

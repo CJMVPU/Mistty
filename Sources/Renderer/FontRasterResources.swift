@@ -8,7 +8,7 @@ nonisolated final class FontRasterResources {
     let id: UInt64
     let grayscale, color: TerminalGlyphAtlas
     let glyphs: TerminalGlyphCache
-    let lock: UnsafeMutablePointer<pthread_rwlock_t>
+    let lock: ReadWriteLock
     let matches: UnsafeMutablePointer<FontMatchTable>
 
     init?(atlasSize: UInt32 = 512, allocate: (Int, Int) -> UnsafeMutableRawPointer? = { calloc($0, $1) }) {
@@ -17,21 +17,8 @@ nonisolated final class FontRasterResources {
               let header = allocate(1, MemoryLayout<FontMatchTable>.stride) else { return nil }
         var table = FontMatchTable()
         let glyphs = TerminalGlyphCache()
-        guard table.reserveMatch(allocate: allocate), glyphs.reserve(allocate: allocate) else {
-            free(table.slots)
-            free(header)
-            return nil
-        }
-        guard let lockMemory = allocate(1, MemoryLayout<pthread_rwlock_t>.stride) else {
-            free(table.slots)
-            free(header)
-            return nil
-        }
-        let lock = lockMemory.bindMemory(to: pthread_rwlock_t.self, capacity: 1)
-        lock.initialize(to: pthread_rwlock_t())
-        guard pthread_rwlock_init(lock, nil) == 0 else {
-            lock.deinitialize(count: 1)
-            free(lock)
+        guard table.reserveMatch(allocate: allocate), glyphs.reserve(allocate: allocate),
+              let lock = ReadWriteLock(allocate: allocate) else {
             free(table.slots)
             free(header)
             return nil
@@ -46,10 +33,6 @@ nonisolated final class FontRasterResources {
     }
 
     deinit {
-        let status = pthread_rwlock_destroy(lock)
-        precondition(status == 0)
-        lock.deinitialize(count: 1)
-        free(lock)
         free(matches.pointee.slots)
         matches.deinitialize(count: 1)
         free(matches)

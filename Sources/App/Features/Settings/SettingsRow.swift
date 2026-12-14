@@ -18,14 +18,25 @@ final class SettingsRow: NSStackView, NSTextFieldDelegate {
         orientation = .vertical
         alignment = .leading
         spacing = 6
+        edgeInsets = NSEdgeInsets(top: 10, left: 16, bottom: 10, right: 16)
         let heading = NSStackView()
         heading.orientation = .horizontal
         heading.alignment = .centerY
-        heading.spacing = 16
-        heading.addArrangedSubview(settingsLabel(field.title))
+        heading.spacing = 12
+        let titleColumn = NSStackView()
+        titleColumn.orientation = .vertical
+        titleColumn.alignment = .leading
+        titleColumn.spacing = 2
+        let titleRow = NSStackView()
+        titleRow.orientation = .horizontal
+        titleRow.alignment = .centerY
+        titleRow.spacing = 6
+        let titleLabel = settingsLabel(field.title, font: SettingsTypography.rowTitle)
+        titleRow.addArrangedSubview(titleLabel)
         if !field.help.isEmpty {
             let help = SettingsButton("?") {}
             help.bezelStyle = .helpButton
+            help.controlSize = .small
             help.toolTip = field.help
             help.setAccessibilityLabel("Help for \(field.title)")
             help.handler = { [weak help] in
@@ -33,11 +44,13 @@ final class SettingsRow: NSStackView, NSTextFieldDelegate {
                 let popover = NSPopover()
                 popover.behavior = .transient
                 let controller = NSViewController()
-                let scroll = NSScrollView(frame: NSRect(x: 16, y: 16, width: 420, height: 180))
-                scroll.hasVerticalScroller = false
+                let scroll = NSScrollView(frame: NSRect(x: 16, y: 16, width: 400, height: 180))
+                scroll.hasVerticalScroller = true
+                scroll.autohidesScrollers = true
                 let text = SettingsTextView(frame: scroll.bounds)
                 text.configurePlainText()
-                text.font = SettingsTypography.font
+                text.font = SettingsTypography.control
+                text.textColor = .labelColor
                 text.string = field.help
                 text.isEditable = false
                 text.isVerticallyResizable = true
@@ -46,13 +59,21 @@ final class SettingsRow: NSStackView, NSTextFieldDelegate {
                 text.drawsBackground = false
                 scroll.drawsBackground = false
                 scroll.documentView = text
-                controller.view = NSView(frame: NSRect(x: 0, y: 0, width: 452, height: 212))
+                controller.view = NSView(frame: NSRect(x: 0, y: 0, width: 432, height: 212))
                 controller.view.addSubview(scroll)
                 popover.contentViewController = controller
                 popover.show(relativeTo: help.bounds, of: help, preferredEdge: .maxY)
             }
-            heading.addArrangedSubview(help)
+            titleRow.addArrangedSubview(help)
         }
+        titleColumn.addArrangedSubview(titleRow)
+        if let summary = Self.shortDescription(for: field.help) {
+            let desc = settingsLabel(summary, muted: true, font: SettingsTypography.rowDescription)
+            desc.maximumNumberOfLines = 1
+            desc.lineBreakMode = .byTruncatingTail
+            titleColumn.addArrangedSubview(desc)
+        }
+        heading.addArrangedSubview(titleColumn)
         let spacer = NSView()
         spacer.setContentHuggingPriority(.init(1), for: .horizontal)
         heading.addArrangedSubview(spacer)
@@ -79,7 +100,7 @@ final class SettingsRow: NSStackView, NSTextFieldDelegate {
                 let segments = NSSegmentedControl(labels: values.map(SettingsField.choiceTitle), trackingMode: .selectOne,
                                                   target: self, action: #selector(segmentChanged))
                 segments.focusRingType = .none
-                segments.font = SettingsTypography.font
+                segments.font = SettingsTypography.control
                 segments.selectedSegment = values.firstIndex(of: effective) ?? -1
                 segments.setContentCompressionResistancePriority(.required, for: .horizontal)
                 segments.setContentHuggingPriority(.required, for: .horizontal)
@@ -89,8 +110,8 @@ final class SettingsRow: NSStackView, NSTextFieldDelegate {
             } else {
                 let popup = NSPopUpButton(frame: .zero, pullsDown: false)
                 popup.focusRingType = .none
-                popup.font = SettingsTypography.font
-                popup.menu?.font = SettingsTypography.font
+                popup.font = SettingsTypography.control
+                popup.menu?.font = SettingsTypography.control
                 for choice in values {
                     popup.addItem(withTitle: SettingsField.choiceTitle(choice))
                     popup.lastItem?.representedObject = choice
@@ -120,10 +141,25 @@ final class SettingsRow: NSStackView, NSTextFieldDelegate {
             }
             self.input = input
         }
-        errorLabel.textColor = NSColor(calibratedRed: 1, green: 0.57, blue: 0.5, alpha: 1)
+        errorLabel.font = SettingsTypography.caption
+        errorLabel.textColor = .systemRed
         errorLabel.isHidden = true
         addArrangedSubview(errorLabel)
-        for view in arrangedSubviews { view.widthAnchor.constraint(equalTo: widthAnchor).isActive = true }
+        for view in arrangedSubviews {
+            view.widthAnchor.constraint(equalTo: widthAnchor, constant: -32).isActive = true
+        }
+    }
+
+    private static func shortDescription(for help: String) -> String? {
+        let firstLine = help
+            .components(separatedBy: "\n")
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .first { !$0.isEmpty && !$0.hasPrefix("```") && !$0.hasPrefix("-") && !$0.hasPrefix("*") }
+        guard let line = firstLine else { return nil }
+        if let dot = line.range(of: ". ") {
+            return String(line[..<dot.upperBound]).trimmingCharacters(in: .whitespaces)
+        }
+        return line.count > 120 ? String(line.prefix(117)) + "…" : line
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }

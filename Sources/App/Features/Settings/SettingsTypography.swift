@@ -2,20 +2,38 @@ import AppKit
 import CoreText
 import MachO
 
-/// Independent of terminal preferences. The native face comes from the same
-/// embedded font bytes; no installed font or terminal config is required.
+/// Typography and adaptive macOS surface helpers for the Settings window.
+/// `font` remains pinned to the embedded LXGW WenKai Mono bytes for terminal
+/// previews and diagnostic views, while native UI controls follow SF Pro.
 @MainActor enum SettingsTypography {
     static let size: CGFloat = 16
     static let thicken = true
     static let strength: UInt8 = 255
-    static let font: NSFont = {
+
+    private static let bundledCGFont: CGFont = {
         var length: UInt = 0
         let image = #dsohandle.assumingMemoryBound(to: mach_header_64.self)
         guard let bytes = getsectiondata(image, "__TEXT", "__cg_defaultfont", &length), length > 1,
               let provider = CGDataProvider(data: Data(bytesNoCopy: bytes, count: Int(length), deallocator: .none) as CFData),
               let face = CGFont(provider) else { preconditionFailure("Missing bundled settings font") }
-        return CTFontCreateWithGraphicsFont(face, size, nil, nil) as NSFont
+        return face
     }()
+
+    static let font: NSFont = CTFontCreateWithGraphicsFont(bundledCGFont, size, nil, nil) as NSFont
+
+    static func bundledFont(size: CGFloat) -> NSFont {
+        CTFontCreateWithGraphicsFont(bundledCGFont, max(8, size), nil, nil) as NSFont
+    }
+
+    static let pageTitle = NSFont.systemFont(ofSize: 20, weight: .semibold)
+    static let pageSubtitle = NSFont.systemFont(ofSize: 12, weight: .regular)
+    static let sectionTitle = NSFont.systemFont(ofSize: 12, weight: .semibold)
+    static let rowTitle = NSFont.systemFont(ofSize: 13, weight: .medium)
+    static let rowDescription = NSFont.systemFont(ofSize: 11.5, weight: .regular)
+    static let control = NSFont.systemFont(ofSize: 13, weight: .regular)
+    static let sidebarItem = NSFont.systemFont(ofSize: 13, weight: .medium)
+    static let caption = NSFont.systemFont(ofSize: 12, weight: .regular)
+    static let monoControl = NSFont.monospacedSystemFont(ofSize: 12.5, weight: .regular)
 
     /// Match the CoreText thickening switch used by the terminal. At 255 the
     /// glyph coverage has full intensity; it is not an NSFont weight of 255.
@@ -36,11 +54,44 @@ import MachO
     }
 }
 
-final class SettingsTextCell: NSTextFieldCell {
-    override func drawInterior(withFrame cellFrame: NSRect, in controlView: NSView) {
-        SettingsTypography.draw { super.drawInterior(withFrame: cellFrame, in: controlView) }
+/// Adaptive rounded macOS grouped card surface (elevated white in Light mode,
+/// translucent elevated layer in Dark mode) with hairline border.
+final class SettingsCardView: NSView {
+    private let radius: CGFloat
+
+    init(cornerRadius: CGFloat = 12) {
+        self.radius = cornerRadius
+        super.init(frame: .zero)
+        wantsLayer = true
+        layer?.cornerRadius = cornerRadius
+        layer?.cornerCurve = .continuous
+        layer?.borderWidth = 1
+        updateAppearance()
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        updateAppearance()
+    }
+
+    private func updateAppearance() {
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            let isDark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            let fill = isDark
+                ? NSColor.white.withAlphaComponent(0.055)
+                : NSColor.controlBackgroundColor
+            let stroke = isDark
+                ? NSColor.white.withAlphaComponent(0.09)
+                : NSColor.black.withAlphaComponent(0.08)
+            layer?.backgroundColor = fill.cgColor
+            layer?.borderColor = stroke.cgColor
+        }
     }
 }
+
+final class SettingsTextCell: NSTextFieldCell {}
 
 final class SettingsTextView: NSTextView {
     func configurePlainText() {
@@ -57,46 +108,39 @@ final class SettingsTextView: NSTextView {
         allowsUndo = true
     }
 
-    override func draw(_ dirtyRect: NSRect) {
-        SettingsTypography.draw { super.draw(dirtyRect) }
-    }
     override func paste(_ sender: Any?) { pasteAsPlainText(sender) }
 }
 
-final class SettingsButtonCell: NSButtonCell {
-    override func drawTitle(_ title: NSAttributedString, withFrame frame: NSRect, in controlView: NSView) -> NSRect {
-        var result = frame
-        SettingsTypography.draw { result = super.drawTitle(title, withFrame: frame, in: controlView) }
-        return result
-    }
-}
+final class SettingsButtonCell: NSButtonCell {}
 
 final class SettingsButton: NSButton {
     var handler: () -> Void = {}
+
     init(_ title: String, handler: @escaping () -> Void) {
         super.init(frame: .zero)
         cell = SettingsButtonCell(textCell: title)
         self.title = title
         self.handler = handler
-        font = SettingsTypography.font
+        font = SettingsTypography.control
         focusRingType = .none
         bezelStyle = .rounded
         target = self
         action = #selector(activate)
         setContentHuggingPriority(.required, for: .horizontal)
     }
+
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
     @objc private func activate() { handler() }
 }
 
-@MainActor func settingsLabel(_ text: String, muted: Bool = false) -> NSTextField {
+@MainActor func settingsLabel(_ text: String, muted: Bool = false, font: NSFont = SettingsTypography.control) -> NSTextField {
     let label = NSTextField(frame: .zero)
     label.cell = SettingsTextCell(textCell: text)
     label.stringValue = text
-    label.font = SettingsTypography.font
-    label.textColor = muted ? NSColor(calibratedWhite: 0.67, alpha: 1) : .white
+    label.font = font
+    label.textColor = muted ? .secondaryLabelColor : .labelColor
     label.isEditable = false
-    label.isSelectable = true
+    label.isSelectable = false
     label.isBordered = false
     label.drawsBackground = false
     label.maximumNumberOfLines = 0

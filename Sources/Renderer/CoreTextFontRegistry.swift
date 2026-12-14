@@ -308,6 +308,15 @@ nonisolated final class FontGridPlan {
                     selection = .bundled(bundled, variant: request.style == nil ? style : .regular, fallback: false)
                 } else if let font = CoreTextFontRegistry.firstMatch(request) {
                     selection = .system(font, key.axes, fallback: false)
+                } else if request.style != nil,
+                          CoreTextFontRegistry.isBundled(family: request.family, style: nil) {
+                    selection = .bundled(bundled, variant: style, fallback: false)
+                } else if request.style != nil,
+                          let fallback = key.request(points: points, style: style, ignoringExplicitStyle: true),
+                          let font = CoreTextFontRegistry.firstMatch(fallback) {
+                    // Explicit font-style not present in the chosen family: fall back to the
+                    // same family's default face instead of discarding the chosen font-family.
+                    selection = .system(font, key.axes, fallback: false)
                 } else if style != .regular && !key.axes.isEmpty,
                           let regular = key.request(points: points, style: .regular), let font = CoreTextFontRegistry.firstMatch(regular) {
                     // Variable faces can express a style through an axis without advertising symbolic traits.
@@ -353,12 +362,13 @@ nonisolated final class FontGridPlan {
 }
 
 nonisolated extension FontGridPlan.Key {
-    func request(points: Float? = nil, style target: CoreTextFontCollection.Style? = nil) -> CoreTextFontRegistry.Request? {
+    func request(points: Float? = nil, style target: CoreTextFontCollection.Style? = nil,
+                 ignoringExplicitStyle: Bool = false) -> CoreTextFontRegistry.Request? {
         let familyName = family.flatMap { String(data: $0, encoding: .utf8) }
-        let styleName = style.flatMap { String(data: $0, encoding: .utf8) }
-        guard family == nil || familyName != nil, style == nil || styleName != nil else { return nil }
-        let boldTrait = target.map { style == nil && ($0 == .bold || $0 == .boldItalic) } ?? bold
-        let italicTrait = target.map { style == nil && ($0 == .italic || $0 == .boldItalic) } ?? italic
+        let styleName = ignoringExplicitStyle ? nil : style.flatMap { String(data: $0, encoding: .utf8) }
+        guard family == nil || familyName != nil, ignoringExplicitStyle || style == nil || styleName != nil else { return nil }
+        let boldTrait = target.map { styleName == nil && ($0 == .bold || $0 == .boldItalic) } ?? bold
+        let italicTrait = target.map { styleName == nil && ($0 == .italic || $0 == .boldItalic) } ?? italic
         return .init(family: familyName, style: styleName, scalar: scalar, size: points ?? size,
                      bold: boldTrait, italic: italicTrait, monospace: monospace)
     }

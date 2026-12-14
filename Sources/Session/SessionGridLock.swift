@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import Synchronization
 
@@ -8,8 +9,9 @@ nonisolated final class SessionGridLock: @unchecked Sendable {
     let search = SessionSearchSignal()
     private let gate = NSLock()
     private let waiters = Atomic<Int>(0)
-    private let handoff = NSCondition()
+    private let handoff = SessionCondition()!
     private var generation: UInt64 = 0
+    private static let yieldBudgetNanoseconds: UInt64 = 1_000_000
 
     var requested: Bool { waiters.load(ordering: .relaxed) > 0 }
 
@@ -22,21 +24,23 @@ nonisolated final class SessionGridLock: @unchecked Sendable {
     func release(demand: Bool = false) {
         gate.unlock()
         if demand {
-            handoff.lock()
-            generation &+= 1
-            handoff.broadcast()
-            handoff.unlock()
+            handoff.withLock {
+                generation &+= 1
+                handoff.broadcast()
+            }
         }
     }
 
     func yieldToDemand() {
         guard requested else { return }
-        handoff.lock()
-        defer { handoff.unlock() }
-        let start = generation
-        let deadline = Date(timeIntervalSinceNow: 0.001)
-        while start == generation && requested {
-            if !handoff.wait(until: deadline) { break }
+        let startTime = clock_gettime_nsec_np(CLOCK_UPTIME_RAW)
+        handoff.withLock {
+            let startGeneration = generation
+            while startGeneration == generation && requested {
+                let elapsed = clock_gettime_nsec_np(CLOCK_UPTIME_RAW) &- startTime
+                guard elapsed < Self.yieldBudgetNanoseconds else { break }
+                if !handoff.wait(nanoseconds: Self.yieldBudgetNanoseconds - elapsed) { break }
+            }
         }
     }
 

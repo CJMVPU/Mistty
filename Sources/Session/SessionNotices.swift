@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 nonisolated struct SessionFailure: Equatable, Sendable {
     let kind: SessionFaultKind
@@ -78,30 +79,25 @@ nonisolated struct AppEvent {
 }
 
 /// The App owns this queue for as long as any producer can reach its runtime.
-nonisolated final class AppEventMailbox: @unchecked Sendable {
-    private let lock = NSLock()
-    private var queue: SessionMailbox<AppEvent>?
+nonisolated final class AppEventMailbox: Sendable {
+    private let queue = Mutex<SessionMailbox<AppEvent>?>(nil)
     @MainActor private var draining = false
 
     func push(_ event: AppEvent, timeout: UInt64, cancellation: MailboxCancellation?) -> Int {
-        lock.lock()
-        if queue == nil { queue = SessionMailbox() }
-        let current = queue
-        lock.unlock()
+        let current = queue.withLock { box -> SessionMailbox<AppEvent>? in
+            if box == nil { box = SessionMailbox() }
+            return box
+        }
         return current?.pushCount(event, cost: 0, timeout: timeout, cancellation: cancellation) ?? 0
     }
 
     func cancel(_ flag: MailboxCancellation) {
-        lock.lock()
-        if let queue { queue.cancel(flag) } else { flag.markCancelled() }
-        lock.unlock()
+        queue.withLock { box in
+            if let box { box.cancel(flag) } else { flag.markCancelled() }
+        }
     }
 
-    private var current: SessionMailbox<AppEvent>? {
-        lock.lock()
-        defer { lock.unlock() }
-        return queue
-    }
+    private var current: SessionMailbox<AppEvent>? { queue.withLock { $0 } }
 
     var pending: Int { current?.pending ?? 0 }
 

@@ -10,7 +10,7 @@ nonisolated final class TerminalPaneScene: @unchecked Sendable {
     let gpu: PaneGPU
     weak var presentation: TerminalPresentation?
     let trace: TerminalFrameTrace?
-    let uniforms = UnsafeMutablePointer<MisttyGPUUniforms>.allocate(capacity: 1)
+    var uniforms: MisttyGPUUniforms
     let rows = TerminalCellRows()
     let cursor = TerminalCursorMotion()
     let failed = Atomic(false)
@@ -45,14 +45,9 @@ nonisolated final class TerminalPaneScene: @unchecked Sendable {
         self.style = style
         self.grid = grid
         self.geometry = geometry
-        uniforms.initialize(to: .init(style: style.compiled))
+        uniforms = .init(style: style.compiled)
         rows.configure(grid: grid, features: style.features)
         project()
-    }
-
-    deinit {
-        uniforms.deinitialize(count: 1)
-        uniforms.deallocate()
     }
 
     func resetScroll() {
@@ -69,11 +64,11 @@ nonisolated final class TerminalPaneScene: @unchecked Sendable {
 
     private func project() {
         let metrics = grid.metrics
-        uniforms.pointee.cell_size = .init(x: Float(metrics.cell_width), y: Float(metrics.cell_height))
+        uniforms.cell_size = .init(x: Float(metrics.cell_width), y: Float(metrics.cell_height))
         var layout = geometry
         layout.cell = .init(width: metrics.cell_width, height: metrics.cell_height)
-        let size = uniforms.pointee.grid_size
-        uniforms.pointee.project(layout, columns: size.x, rows: size.y)
+        let size = uniforms.grid_size
+        uniforms.project(layout, columns: size.x, rows: size.y)
         presentation?.configure(.init(width: width, height: height, format: format, latency: style.compiled.frame_latency, tracing: trace != nil))
     }
 
@@ -115,10 +110,10 @@ nonisolated final class TerminalPaneScene: @unchecked Sendable {
             }
             style = next
             annotations = nil
-            uniforms.pointee.min_contrast = new.min_contrast
-            uniforms.pointee.use_display_p3 = new.display_p3
-            uniforms.pointee.use_linear_blending = new.linear_blending
-            uniforms.pointee.use_linear_correction = new.linear_correction
+            uniforms.min_contrast = new.min_contrast
+            uniforms.use_display_p3 = new.display_p3
+            uniforms.use_linear_blending = new.linear_blending
+            uniforms.use_linear_correction = new.linear_correction
             gpu.channel?.images.wallpaper.configure(next.wallpaper)
             rows.configure(grid: grid, features: next.features)
         }
@@ -153,7 +148,6 @@ nonisolated final class TerminalPaneScene: @unchecked Sendable {
         batch.preedit = preedit
         batch.trace = trace
         batch.grid = grid
-        batch.uniforms = uniforms
         batch.rows = snapshot.identity.rows
         batch.columns = snapshot.identity.columns
         batch.cursor_x = snapshot.cursorX
@@ -168,9 +162,12 @@ nonisolated final class TerminalPaneScene: @unchecked Sendable {
         batch.cursor.focused = focused
         batch.cursor.viewport_tail = snapshot.wideTail
         batch.cursor_word = snapshot.cursorWord
-        let result = withUnsafeMutablePointer(to: &frame.blink_needed) { blink in
-            batch.blink_needed = blink
-            return next.rebuild(snapshot, previous: displayed, last: annotations, cells: rows, batch: batch)
+        let result = withUnsafeMutablePointer(to: &uniforms) { uniformsPointer in
+            withUnsafeMutablePointer(to: &frame.blink_needed) { blink in
+                batch.uniforms = uniformsPointer
+                batch.blink_needed = blink
+                return next.rebuild(snapshot, previous: displayed, last: annotations, cells: rows, batch: batch)
+            }
         }
         frame.pending = result <= 0
         guard result >= 0 else { return }
@@ -181,27 +178,26 @@ nonisolated final class TerminalPaneScene: @unchecked Sendable {
         displayed = snapshot
         annotations = next
         let background = snapshot.background
-        uniforms.pointee.bg_color = .init(x: UInt8(truncatingIfNeeded: background), y: UInt8(truncatingIfNeeded: background >> 8),
-                                          z: UInt8(truncatingIfNeeded: background >> 16), w: style.compiled.glass ? 0 : style.compiled.background.w)
+        uniforms.bg_color = .init(x: UInt8(truncatingIfNeeded: background), y: UInt8(truncatingIfNeeded: background >> 8),
+                                  z: UInt8(truncatingIfNeeded: background >> 16), w: style.compiled.glass ? 0 : style.compiled.background.w)
     }
 
     func resources() -> TerminalRendererResources {
-        let mutex = grid.lock
-        precondition(pthread_rwlock_rdlock(mutex) == 0)
-        defer { precondition(pthread_rwlock_unlock(mutex) == 0) }
-        var sample = TerminalRendererResources(font: grid.resources)
-        sample.gpuScrollAllocatedBytes = UInt64(status.allocated_bytes)
-        sample.gpuScrollTextureCount = UInt64(status.texture_count)
-        if let frames = gpu.frames {
-            for slot in frames.slots {
-                sample.add(slot.grayscale.texture)
-                sample.add(slot.color.texture)
+        grid.lock.withReadLock {
+            var sample = TerminalRendererResources(font: grid.resources)
+            sample.gpuScrollAllocatedBytes = UInt64(status.allocated_bytes)
+            sample.gpuScrollTextureCount = UInt64(status.texture_count)
+            if let frames = gpu.frames {
+                for slot in frames.slots {
+                    sample.add(slot.grayscale.texture)
+                    sample.add(slot.color.texture)
+                }
             }
+            if let images = gpu.channel?.images {
+                sample.add(images.live.slots)
+                images.wallpaper.sample(&sample)
+            }
+            return sample
         }
-        if let images = gpu.channel?.images {
-            sample.add(images.live.slots)
-            images.wallpaper.sample(&sample)
-        }
-        return sample
     }
 }

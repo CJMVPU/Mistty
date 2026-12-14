@@ -51,7 +51,7 @@ final class SettingsFontPicker: NSStackView, NSComboBoxDelegate {
             row.spacing = 8
             let combo = SettingsFontComboBox()
             combo.focusRingType = .none
-            combo.font = SettingsTypography.font
+            combo.font = SettingsTypography.control
             combo.isEditable = true
             combo.isSelectable = true
             combo.completes = true
@@ -70,7 +70,7 @@ final class SettingsFontPicker: NSStackView, NSComboBoxDelegate {
             combo.action = #selector(fontCommitted)
             combo.setAccessibilityIdentifier("settings.\(field.key).\(index)")
             combo.setAccessibilityLabel(index == 0 ? field.title : "Fallback font \(index)")
-            combo.heightAnchor.constraint(equalToConstant: 32).isActive = true
+            combo.heightAnchor.constraint(equalToConstant: 26).isActive = true
             row.addArrangedSubview(combo)
             combos.append(combo)
             controls.append(combo)
@@ -181,8 +181,4 @@ final class SettingsFontPicker: NSStackView, NSComboBoxDelegate {
     }
 }
 
-private final class SettingsFontComboBox: NSComboBox {
-    override func draw(_ dirtyRect: NSRect) {
-        SettingsTypography.draw { super.draw(dirtyRect) }
-    }
-}
+private final class SettingsFontComboBox: NSComboBox {}

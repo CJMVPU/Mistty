@@ -16,7 +16,7 @@ final class SettingsShortcutRecorder: NSButton, SettingsKeyCapture {
         super.init(frame: .zero)
         cell = SettingsButtonCell(textCell: "Record")
         title = "Record"
-        font = SettingsTypography.font
+        font = SettingsTypography.control
         bezelStyle = .rounded
         target = self
         action = #selector(beginRecording)

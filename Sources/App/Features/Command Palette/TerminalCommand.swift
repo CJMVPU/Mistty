@@ -1,7 +1,7 @@
 import Foundation
 
 extension TerminalRuntime {
-    struct Command: Sendable {
+    nonisolated struct Command: Sendable {
         /// The title of the command.
         let title: String
 

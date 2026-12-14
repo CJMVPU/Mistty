@@ -20,8 +20,7 @@ extension TerminalRuntime {
         @MainActor private var preedit: TerminalPreedit?
         private let snapshots = TerminalSnapshotRenderer()
         private let requestedCompositor = Mutex<WindowCompositorSignal?>(nil)
-        private let compositorGate = NSLock()
-        nonisolated(unsafe) private var activeCompositor: WindowCompositorSignal?
+        private let activeCompositor = Mutex<WindowCompositorSignal?>(nil)
 
         @MainActor init(app: TerminalRuntime.App, callbackContext: SurfaceCallbackContext) {
             let info = callbackContext.presentation.current
@@ -84,23 +83,35 @@ extension TerminalRuntime {
         /// Only compositor workers enter this gate. A moving pane skips a tick
         /// while its previous worker finishes, rather than blocking another window.
         nonisolated func withCompositor<T>(_ sink: WindowCompositorSignal, _ body: () throws -> T) rethrows -> T? {
-            guard compositorGate.try() else { return nil }
-            defer { compositorGate.unlock() }
-            guard ownsCompositor(sink) else { return nil }
-            if activeCompositor !== sink {
-                callbackContext.presentation.attach(sink)
-                activeCompositor = sink
+            let outcome: Result<T?, any Swift.Error>? = activeCompositor.withLockIfAvailable { active in
+                guard ownsCompositor(sink) else { return .success(nil) }
+                if active !== sink {
+                    callbackContext.presentation.attach(sink)
+                    active = sink
+                }
+                do {
+                    return .success(try body())
+                } catch {
+                    return .failure(error)
+                }
             }
-            return try body()
+            guard let outcome else { return nil }
+            func rethrow(_ error: any Swift.Error, through _: () throws -> T) rethrows -> T? {
+                try { throw error }()
+            }
+            switch outcome {
+            case .success(let value): return value
+            case .failure(let error): return try rethrow(error, through: body)
+            }
         }
 
         nonisolated func retireCompositor(_ sink: WindowCompositorSignal) {
-            compositorGate.lock()
-            defer { compositorGate.unlock() }
-            // A newer window may already have installed its sink.
-            guard activeCompositor === sink, !ownsCompositor(sink) else { return }
-            callbackContext.presentation.attach(nil)
-            activeCompositor = nil
+            activeCompositor.withLock { active in
+                // A newer window may already have installed its sink.
+                guard active === sink, !ownsCompositor(sink) else { return }
+                callbackContext.presentation.attach(nil)
+                active = nil
+            }
         }
 
         nonisolated var compositorInfo: CompositorSurfaceInfo {
@@ -406,9 +417,9 @@ extension TerminalRuntime {
 
         nonisolated func copySnapshot(maxDimension: Int = 0) -> CGImage? {
             guard let limit = UInt32(exactly: maxDimension) else { return nil }
-            compositorGate.lock()
-            defer { compositorGate.unlock() }
-            return withExtendedLifetime(self) { paneDrawing.snapshot(using: snapshots, limit: limit) }
+            return activeCompositor.withLock { _ in
+                withExtendedLifetime(self) { paneDrawing.snapshot(using: snapshots, limit: limit) }
+            }
         }
 
         nonisolated func snapshotPNG(maxDimension: Int = 256) -> Data? {

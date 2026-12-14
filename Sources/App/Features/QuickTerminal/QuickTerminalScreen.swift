@@ -5,7 +5,7 @@ enum QuickTerminalScreen: Sendable {
     case mouse
     case menuBar
 
-    init?(fromTerminalConfig string: String) {
+    nonisolated init?(fromTerminalConfig string: String) {
         switch string {
         case "main":
             self = .main

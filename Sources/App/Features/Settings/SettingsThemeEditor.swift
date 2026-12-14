@@ -19,7 +19,7 @@ final class SettingsThemeEditor: SettingsValueEditor, NSComboBoxDelegate, NSComb
         orientation = .vertical
         alignment = .leading
         spacing = 8
-        mode.font = SettingsTypography.font
+        mode.font = SettingsTypography.control
         mode.target = self
         mode.action = #selector(modeChanged)
         mode.setAccessibilityIdentifier("settings.theme.mode")
@@ -34,7 +34,7 @@ final class SettingsThemeEditor: SettingsValueEditor, NSComboBoxDelegate, NSComb
             label.widthAnchor.constraint(equalToConstant: 50).isActive = true
             row.addArrangedSubview(label)
             let combo = SettingsComboBox()
-            combo.font = SettingsTypography.font
+            combo.font = SettingsTypography.control
             combo.isEditable = true
             combo.completes = true
             combo.usesDataSource = true
@@ -45,7 +45,7 @@ final class SettingsThemeEditor: SettingsValueEditor, NSComboBoxDelegate, NSComb
             combo.numberOfVisibleItems = 12
             combo.stringValue = index == 0 ? pair.0 : pair.1
             combo.placeholderString = "Auto"
-            combo.heightAnchor.constraint(equalToConstant: 32).isActive = true
+            combo.heightAnchor.constraint(equalToConstant: 26).isActive = true
             combo.setAccessibilityIdentifier("settings.theme.\(index)")
             row.addArrangedSubview(combo)
             addArrangedSubview(row)
@@ -54,9 +54,17 @@ final class SettingsThemeEditor: SettingsValueEditor, NSComboBoxDelegate, NSComb
             combos.append(combo)
             controls.append(combo)
         }
+        preview.font = SettingsTypography.monoControl
         preview.drawsBackground = true
         preview.backgroundColor = .black
-        preview.heightAnchor.constraint(equalToConstant: 60).isActive = true
+        preview.wantsLayer = true
+        preview.layer?.cornerRadius = 8
+        preview.layer?.cornerCurve = .continuous
+        preview.layer?.masksToBounds = true
+        preview.layer?.borderWidth = 1
+        preview.layer?.borderColor = NSColor.separatorColor.cgColor
+        preview.alignment = .center
+        preview.heightAnchor.constraint(equalToConstant: 44).isActive = true
         preview.setAccessibilityIdentifier("settings.theme.preview")
         addArrangedSubview(preview)
         preview.widthAnchor.constraint(equalTo: widthAnchor).isActive = true

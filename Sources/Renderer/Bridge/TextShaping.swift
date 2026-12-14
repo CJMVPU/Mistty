@@ -1,5 +1,6 @@
 import Foundation
 import CoreText
+import Synchronization
 
 nonisolated struct ShapingRun {
     var hash: UInt64 = 0
@@ -17,7 +18,7 @@ nonisolated struct RenderSceneSettings {
 
 /// The resources own the lock and match table for the lifetime of the grid.
 /// Readers and writers synchronize mutable glyph state with this shared lock.
-nonisolated final class RenderFontGrid {
+nonisolated final class RenderFontGrid: @unchecked Sendable {
     let resources: FontRasterResources
     let faces: ConfiguredFontFaces
     let releases: CoreTextReleaseQueue
@@ -31,7 +32,7 @@ nonisolated final class RenderFontGrid {
     }
 
     var cell: SessionCellSize { .init(width: metrics.cell_width, height: metrics.cell_height) }
-    var lock: UnsafeMutablePointer<pthread_rwlock_t> { resources.lock }
+    var lock: ReadWriteLock { resources.lock }
 }
 
 /// The registry shares live grids without extending the lifetime of a closed pane.
@@ -42,12 +43,11 @@ nonisolated final class FontGridRegistry: @unchecked Sendable {
         let xdpi, ydpi: UInt16
     }
 
-    private struct Entry {
+    private struct Entry: Sendable {
         weak var grid: RenderFontGrid?
     }
 
-    private var entries: [Key: Entry] = [:]
-    private let lock = NSLock()
+    private let entries = Mutex<[Key: Entry]>([:])
     private let releases = CoreTextReleaseQueue()
     private let makeResources: () -> FontRasterResources?
 
@@ -57,7 +57,7 @@ nonisolated final class FontGridRegistry: @unchecked Sendable {
 
     func acquire(_ source: FontGridPlan, size: RasterFontSize) -> RenderFontGrid? {
         let key = Key(settings: source.settings, points: size.points, xdpi: size.xdpi, ydpi: size.ydpi)
-        return lock.withLock {
+        return entries.withLock { entries in
             if let grid = entries[key]?.grid { return grid }
             entries = entries.filter { $0.value.grid != nil }
             let faces = ConfiguredFontFaces(source, size: size, diagnostics: true)
@@ -68,7 +68,7 @@ nonisolated final class FontGridRegistry: @unchecked Sendable {
         }
     }
 
-    var count: Int { lock.withLock { entries.values.count { $0.grid != nil } } }
+    var count: Int { entries.withLock { $0.values.count { $0.grid != nil } } }
 
     deinit { releases.close() }
 }

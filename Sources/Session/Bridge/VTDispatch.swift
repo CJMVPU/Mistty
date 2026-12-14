@@ -29,7 +29,7 @@ nonisolated struct SessionVTDispatch {
     }
 
     var capture: UnsafeMutablePointer<OSCStorage> {
-        (UnsafeMutableRawPointer(decoder) + MemoryLayout<SessionDecoder>.offset(of: \.capture)!).assumingMemoryBound(to: OSCStorage.self)
+        decoder.pointer(to: \.capture)!
     }
 
     func apply(_ token: inout VTToken, bytes: UnsafeBufferPointer<UInt8>, items: UnsafeMutablePointer<VTBatchItem>,

@@ -3,7 +3,7 @@ import Observation
 
 extension TerminalRuntime {
     /// Observable publication of a matched core resource and immutable native snapshot.
-    @MainActor @Observable class Config {
+    @MainActor @Observable @dynamicMemberLookup class Config {
         /// One assignment publishes a coherent generation; observers cannot see a new
         /// snapshot paired with an old handle. Replacing state releases the old owner.
         private var state: State
@@ -21,9 +21,10 @@ extension TerminalRuntime {
         /// Borrowed only by the internal bridge while this Config remains alive.
         var config: OptionGeneration? { state.handle?.value }
         var snapshot: ConfigSnapshot { state.snapshot }
-        var window: WindowConfig { snapshot.window }
-        var loaded: Bool { snapshot.loaded }
-        var errors: [String] { snapshot.errors }
+
+        subscript<Value>(dynamicMember keyPath: KeyPath<ConfigSnapshot, Value>) -> Value {
+            snapshot[keyPath: keyPath]
+        }
 
         init(handle: ConfigHandle?) {
             state = State(handle: handle)
@@ -80,52 +81,7 @@ extension TerminalRuntime {
             state.handle?.keybindTrigger(for: action)
         }
 
-        // Existing native accessors are projections of the same snapshot, not C reads.
-        var bellFeatures: BellFeatures { snapshot.bellFeatures }
-        var bellAudioPath: ConfigPath? { snapshot.bellAudioPath }
-        var bellAudioVolume: Float { snapshot.bellAudioVolume }
-        var notifyOnCommandFinish: NotifyOnCommandFinish { snapshot.notifyOnCommandFinish }
-        var notifyOnCommandFinishAction: NotifyOnCommandFinishAction { snapshot.notifyOnCommandFinishAction }
-        var notifyOnCommandFinishAfter: Duration { snapshot.notifyOnCommandFinishAfter }
-        var splitPreserveZoom: SplitPreserveZoom { snapshot.splitPreserveZoom }
-        var initialWindow: Bool { snapshot.initialWindow }
-        var shouldQuitAfterLastWindowClosed: Bool { snapshot.shouldQuitAfterLastWindowClosed }
-        var title: String? { snapshot.title }
-        var windowSaveState: String { snapshot.windowSaveState }
-        var windowNewTabPosition: String { snapshot.windowNewTabPosition }
-        var windowDecorations: Bool { snapshot.windowDecorations }
-        var windowTheme: String? { snapshot.windowTheme }
-        var dragHandle: DragHandle { snapshot.dragHandle }
-        var macosWindowButtons: MacOSWindowButtons { snapshot.macosWindowButtons }
-        var macosTitlebarStyle: MacOSTitlebarStyle { snapshot.macosTitlebarStyle }
-        var macosTitlebarProxyIcon: MacOSTitlebarProxyIcon { snapshot.macosTitlebarProxyIcon }
-        var macosDockDropBehavior: MacDockDropBehavior { snapshot.macosDockDropBehavior }
-        var macosWindowShadow: Bool { snapshot.macosWindowShadow }
-        var macosHidden: MacHidden { snapshot.macosHidden }
-        var backgroundColor: Color { snapshot.backgroundColor }
-        var backgroundOpacity: Double { snapshot.backgroundOpacity }
-        var backgroundBlur: BackgroundBlur { snapshot.backgroundBlur }
-        var unfocusedSplitOpacity: Double { snapshot.unfocusedSplitOpacity }
-        var unfocusedSplitFill: Color { snapshot.unfocusedSplitFill }
-        var splitDividerColor: Color { snapshot.splitDividerColor }
-        var quickTerminalPosition: QuickTerminalPosition { snapshot.quickTerminalPosition }
-        var quickTerminalScreen: QuickTerminalScreen { snapshot.quickTerminalScreen }
-        var quickTerminalAnimationDuration: Double { snapshot.quickTerminalAnimationDuration }
-        var quickTerminalAutoHide: Bool { snapshot.quickTerminalAutoHide }
-        var quickTerminalSpaceBehavior: QuickTerminalSpaceBehavior { snapshot.quickTerminalSpaceBehavior }
-        var quickTerminalSize: QuickTerminalSize { snapshot.quickTerminalSize }
-        var resizeOverlay: ResizeOverlay { snapshot.resizeOverlay }
-        var resizeOverlayPosition: ResizeOverlayPosition { snapshot.resizeOverlayPosition }
-        var resizeOverlayDuration: UInt { snapshot.resizeOverlayDuration }
-        var undoTimeout: Duration { snapshot.undoTimeout }
-        var autoSecureInput: Bool { snapshot.autoSecureInput }
-        var secureInputIndication: Bool { snapshot.secureInputIndication }
-        var macosAppleScript: Bool { snapshot.macosAppleScript }
-        var macosShortcuts: MacShortcuts { snapshot.macosShortcuts }
-        var abnormalCommandExitRuntime: Duration { snapshot.abnormalCommandExitRuntime }
-        var scrollbar: Scrollbar { snapshot.scrollbar }
-        var commandPaletteEntries: [TerminalRuntime.Command] { snapshot.commandPaletteEntries }
-        var progressStyle: Bool { snapshot.progressStyle }
+        // Snapshot properties are forwarded via @dynamicMemberLookup on `ConfigSnapshot`.
     }
 }
 

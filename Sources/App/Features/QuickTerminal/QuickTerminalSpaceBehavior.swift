@@ -5,7 +5,7 @@ enum QuickTerminalSpaceBehavior: Sendable {
     case remain
     case move
 
-    init?(fromTerminalConfig string: String) {
+    nonisolated init?(fromTerminalConfig string: String) {
         switch string {
         case "move":
             self = .move

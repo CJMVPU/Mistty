@@ -12,12 +12,12 @@ nonisolated extension TerminalPaneScene {
         guard let frame = displayed else { return }
         var hit = ScrollHitFrame()
         withUnsafeMutableBytes(of: &hit.rects) { output in
-            withUnsafeBytes(of: uniforms.pointee.scroll_rects) { output.copyMemory(from: $0) }
+            withUnsafeBytes(of: uniforms.scroll_rects) { output.copyMemory(from: $0) }
         }
         withUnsafeMutableBytes(of: &hit.offsets) { output in
-            withUnsafeBytes(of: uniforms.pointee.scroll_offsets) { output.copyMemory(from: $0) }
+            withUnsafeBytes(of: uniforms.scroll_offsets) { output.copyMemory(from: $0) }
         }
-        hit.count = uniforms.pointee.scroll_count
+        hit.count = uniforms.scroll_count
         hit.viewport = Int(frame.offset)
         hit.alternate = frame.identity.alternate
         hit.epoch = frame.journal.epoch
@@ -30,7 +30,7 @@ nonisolated extension TerminalPaneScene {
     private func sampleCursor(motion: Bool, time: Double) -> UInt64 {
         let enabled = motion && style.compiled.cursor_effect && focused && visible
         return cursor.present(enabled: enabled, glyph: enabled ? rows.cursorGlyph : nil, style: rows.cursorStyle,
-                              geometry: geometry, presentation: time, uniforms: &uniforms.pointee)
+                              geometry: geometry, presentation: time, uniforms: &uniforms)
     }
 
     private func sync(_ slot: TerminalFrameSlot) -> Bool {
@@ -38,21 +38,20 @@ nonisolated extension TerminalPaneScene {
         let mask = font.grayscale
         let color = font.color
         guard mask.version != slot.grayscale.version || color.version != slot.color.version else { return true }
-        let mutex = font.lock
-        precondition(pthread_rwlock_rdlock(mutex) == 0)
-        defer { precondition(pthread_rwlock_unlock(mutex) == 0) }
-        for (index, atlas) in [mask, color].enumerated() {
-            let texture = index == 0 ? slot.grayscale : slot.color
-            guard atlas.version != texture.version else { continue }
-            let start = trace == nil ? 0 : clock_gettime_nsec_np(CLOCK_UPTIME_RAW)
-            let previous = texture.texture.width
-            guard let bytes = texture.sync(atlas) else { return false }
-            trace?.emit("atlas_upload", clock_gettime_nsec_np(CLOCK_UPTIME_RAW) - start, UInt64(bytes), UInt64(index))
-            if texture.texture.width != previous {
-                trace?.emit("atlas_resize", UInt64(previous), UInt64(texture.texture.width), UInt64(index))
+        return font.lock.withReadLock {
+            for (index, atlas) in [mask, color].enumerated() {
+                let texture = index == 0 ? slot.grayscale : slot.color
+                guard atlas.version != texture.version else { continue }
+                let start = trace == nil ? 0 : clock_gettime_nsec_np(CLOCK_UPTIME_RAW)
+                let previous = texture.texture.width
+                guard let bytes = texture.sync(atlas) else { return false }
+                trace?.emit("atlas_upload", clock_gettime_nsec_np(CLOCK_UPTIME_RAW) - start, UInt64(bytes), UInt64(index))
+                if texture.texture.width != previous {
+                    trace?.emit("atlas_resize", UInt64(previous), UInt64(texture.texture.width), UInt64(index))
+                }
             }
+            return true
         }
-        return true
     }
 
     private struct Output {
@@ -80,12 +79,14 @@ nonisolated extension TerminalPaneScene {
                 cell_height: Float(geometry.cell.height), rows: displayed?.identity.rows ?? 0, cols: displayed?.identity.columns ?? 0,
                 alternate: displayed?.identity.alternate ?? false, enabled: motion && style.compiled.smooth_scroll,
                 animate: journal.viewport_animate, precision: journal.viewport_precision)
-            return withUnsafeMutablePointer(to: &status) { scene in
-                let packet = MisttyGPUFramePlan(target: texture, readback: scaled, uniforms: uniforms, region: region,
-                    cells: cells, stats: stats, scroll: scroll, presentation: region == nil ? now : time,
-                    scene_status: scene, clear_target: snapshot && region == nil)
-                return TerminalRuntime.encodeTerminalFrame(in: slot, pipelines: pipelines, packet: packet, snapshot: snapshot,
-                                                   plane: images.live, wallpaper: wallpaper)
+            return withUnsafeMutablePointer(to: &uniforms) { uniformsPointer in
+                withUnsafeMutablePointer(to: &status) { scene in
+                    let packet = MisttyGPUFramePlan(target: texture, readback: scaled, uniforms: uniformsPointer, region: region,
+                        cells: cells, stats: stats, scroll: scroll, presentation: region == nil ? now : time,
+                        scene_status: scene, clear_target: snapshot && region == nil)
+                    return TerminalRuntime.encodeTerminalFrame(in: slot, pipelines: pipelines, packet: packet, snapshot: snapshot,
+                                                       plane: images.live, wallpaper: wallpaper)
+                }
             }
         }
     }
@@ -122,8 +123,8 @@ nonisolated extension TerminalPaneScene {
         let motion = !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         let token = snapshot ? 0 : sampleCursor(motion: motion, time: time)
         if failed.exchange(false, ordering: .acquiringAndReleasing) { resetScroll() }
-        uniforms.pointee.scroll_mode = 2
-        uniforms.pointee.target_origin = .init(x: Float(region?.pointee.x ?? 0), y: Float(region?.pointee.y ?? 0))
+        uniforms.scroll_mode = 2
+        uniforms.target_origin = .init(x: Float(region?.pointee.x ?? 0), y: Float(region?.pointee.y ?? 0))
         guard sync(slot) else { return failure }
         var stats = MisttyGPUOverlayStats()
         let encoded = withUnsafeMutablePointer(to: &stats) { stats in
@@ -161,12 +162,12 @@ nonisolated extension TerminalPaneScene {
         if status.freeze { trace?.emit("scroll_freeze", 1, 0, 0) }
         if let trace {
             trace.emit("overlay", UInt64(stats.glyphs), UInt64(stats.instances), UInt64(stats.pixels))
-            if uniforms.pointee.scroll_count > 0 {
-                let offset = uniforms.pointee.scroll_offsets.0
-                trace.emit("scroll", UInt64(uniforms.pointee.scroll_count), UInt64(abs(offset.x) * 1000), UInt64(abs(offset.y) * 1000))
+            if uniforms.scroll_count > 0 {
+                let offset = uniforms.scroll_offsets.0
+                trace.emit("scroll", UInt64(uniforms.scroll_count), UInt64(abs(offset.x) * 1000), UInt64(abs(offset.y) * 1000))
             }
             trace.emit(snapshot ? "snapshot" : "draw", clock_gettime_nsec_np(CLOCK_UPTIME_RAW) - start,
-                       UInt64(stats.copied), snapshot ? 0 : UInt64(uniforms.pointee.smooth_trail_count))
+                       UInt64(stats.copied), snapshot ? 0 : UInt64(uniforms.smooth_trail_count))
         }
         guard accepted else {
             failed.store(true, ordering: .releasing)

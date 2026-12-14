@@ -17,13 +17,13 @@ final class SettingsScalarEditor: SettingsValueEditor, NSTextFieldDelegate, NSCo
         super.init(frame: .zero)
         orientation = .horizontal
         spacing = 8
-        combo.font = SettingsTypography.font
+        combo.font = SettingsTypography.control
         combo.isEditable = true
         combo.completes = true
         combo.delegate = self
         combo.target = self
         combo.action = #selector(committed)
-        combo.heightAnchor.constraint(equalToConstant: 32).isActive = true
+        combo.heightAnchor.constraint(equalToConstant: 26).isActive = true
         combo.setAccessibilityIdentifier("settings.\(field.key)")
         combo.setAccessibilityLabel(field.title)
         if field.isPath {
@@ -46,8 +46,8 @@ final class SettingsScalarEditor: SettingsValueEditor, NSTextFieldDelegate, NSCo
             well.target = self
             well.action = #selector(colorChanged)
             well.supportsAlpha = false
-            well.widthAnchor.constraint(equalToConstant: 42).isActive = true
-            well.heightAnchor.constraint(equalToConstant: 32).isActive = true
+            well.widthAnchor.constraint(equalToConstant: 38).isActive = true
+            well.heightAnchor.constraint(equalToConstant: 26).isActive = true
             well.setAccessibilityLabel("Choose \(field.title.lowercased())")
             addArrangedSubview(well)
             controls.append(well)
@@ -75,10 +75,15 @@ final class SettingsScalarEditor: SettingsValueEditor, NSTextFieldDelegate, NSCo
         let next = selected.isEmpty ? (context["font-family"]?.components(separatedBy: "\n").first ?? SettingsFontPicker.bundledFamily) : selected
         guard family != next || choices.isEmpty else { return }
         family = next
+        let available = Self.availableStyles(for: family)
+        choices = [("default", "Auto"), ("false", "Disabled")] + available.map { ($0, $0) }
+        populate()
+    }
+
+    static func availableStyles(for family: String) -> [String] {
         let styles = (NSFontManager.shared.availableMembers(ofFontFamily: family) ?? []).compactMap { $0.count > 1 ? $0[1] as? String : nil }
         let available = family == SettingsFontPicker.bundledFamily ? styles + ["Medium"] : styles
-        choices = [("default", "Auto"), ("false", "Disabled")] + Set(available).sorted().map { ($0, $0) }
-        populate()
+        return Set(available).sorted()
     }
 
     private func populate() {

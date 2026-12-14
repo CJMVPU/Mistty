@@ -14,22 +14,20 @@ nonisolated extension FontMatch {
 nonisolated extension FontMatchTable {
     /// Row shaping already looked up the key under a shared lock. Always
     /// check again after acquiring exclusive access, including negative hits.
-    static func resolve(_ table: UnsafeMutablePointer<Self>, lock: UnsafeMutablePointer<pthread_rwlock_t>,
+    static func resolve(_ table: UnsafeMutablePointer<Self>, lock: ReadWriteLock,
                         request: FontMatch, missed: Bool, load: () -> Int32) -> Int32 {
         if !missed {
-            precondition(pthread_rwlock_rdlock(lock) == 0)
-            let hit = table.pointee.lookup(request)
-            precondition(pthread_rwlock_unlock(lock) == 0)
+            let hit = lock.withReadLock { table.pointee.lookup(request) }
             if hit != -2 { return hit }
         }
-        precondition(pthread_rwlock_wrlock(lock) == 0)
-        defer { precondition(pthread_rwlock_unlock(lock) == 0) }
-        let hit = table.pointee.lookup(request)
-        if hit != -2 { return hit }
-        guard table.pointee.reserveMatch() else { return -2 }
-        let index = load()
-        if index >= -1 { table.pointee.publish(request, index: index) }
-        return index
+        return lock.withWriteLock {
+            let hit = table.pointee.lookup(request)
+            if hit != -2 { return hit }
+            guard table.pointee.reserveMatch() else { return -2 }
+            let index = load()
+            if index >= -1 { table.pointee.publish(request, index: index) }
+            return index
+        }
     }
 
     private func bucket(_ key: UInt64) -> Int {

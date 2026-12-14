@@ -100,15 +100,20 @@ nonisolated final class ConfigurationStorage: @unchecked Sendable {
     }
 
     static func project(_ value: OptionGeneration) -> ConfigStorage {
-        var view = ConfigStorage()
         let reader = ConfigurationDisplay(config: value)
-        view.metadata = reader.metadata()
-        view.session = reader.session(selection: &view.selection)
-        view.font_points = view.session.layout.points
+        let metadata = reader.metadata()
+        var selection = SessionSelectionPolicy()
+        let session = reader.session(selection: &selection)
         let plan = ConfigurationFontPlan(config: value).make(resources: RenderResources.fonts)
-        view.fontPlan = plan
-        view.display = reader.read()
-        return view
+        return ConfigStorage(
+            metadata: metadata,
+            session: session,
+            selection: selection,
+            background: reader.colorValue("background"),
+            display: reader.readSnapshot(),
+            fontPlan: plan,
+            font_points: session.layout.points
+        )
     }
 
     static func compile(_ request: ConfigurationRequest, strict: Bool) throws -> ConfigurationStorage {
@@ -198,7 +203,7 @@ nonisolated final class ConfigurationStorage: @unchecked Sendable {
 
     static func themeBackground(path: [UInt8]) throws -> (red: UInt8, green: UInt8, blue: UInt8) {
         let storage = try compileStrict(.init(input: .themeFile(path)))
-        let rgb = storage.allocation.display.background
+        let rgb = storage.allocation.background
         return (rgb.r, rgb.g, rgb.b)
     }
 }

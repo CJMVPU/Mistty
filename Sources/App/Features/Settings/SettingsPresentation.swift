@@ -39,7 +39,7 @@ struct SettingsPresentation {
         visible = !["maximize", "fullscreen"].contains(key)
         directory = key == "working-directory" || key == "render-trace-directory"
         colorModes = [""] + (colorMode?.specialValues ?? [])
-        if field.group != 2 { section = "" } else if key.hasPrefix("cursor-") { section = "Cursor" } else if key == "font-family" || key == "font-size" || key.hasPrefix("font-thicken") { section = "Font" } else if key.hasPrefix("font-") || key.hasPrefix("adjust-") || key == "alpha-blending" { section = "Advanced Typography" } else { section = "Colors" }
+        if field.group != 2 { section = "" } else if key.hasPrefix("cursor-") { section = "Cursor" } else if key == "font-family" || key == "font-style" || key == "font-size" || key.hasPrefix("font-thicken") { section = "Font" } else if key.hasPrefix("font-") || key.hasPrefix("adjust-") || key == "alpha-blending" { section = "Advanced Typography" } else { section = "Colors" }
     }
 }
 
@@ -82,16 +82,17 @@ struct SettingsPresentation {
     let input = NSTextField()
     input.cell = SettingsTextCell(textCell: "")
     input.stringValue = value
-    input.font = SettingsTypography.font
-    input.textColor = .white
-    input.backgroundColor = NSColor(calibratedWhite: 0.16, alpha: 1)
+    input.font = SettingsTypography.control
+    input.textColor = .labelColor
+    input.backgroundColor = .textBackgroundColor
+    input.bezelStyle = .roundedBezel
     input.focusRingType = .none
     input.isEditable = true
     input.isSelectable = true
     input.isBezeled = true
     input.drawsBackground = true
     input.delegate = delegate
-    input.heightAnchor.constraint(equalToConstant: 30).isActive = true
+    input.heightAnchor.constraint(equalToConstant: 26).isActive = true
     input.setAccessibilityIdentifier(id)
     return input
 }
@@ -99,7 +100,6 @@ struct SettingsPresentation {
 final class SettingsComboBox: NSComboBox {
     override init(frame: NSRect) { super.init(frame: frame); focusRingType = .none }
     required init?(coder: NSCoder) { super.init(coder: coder); focusRingType = .none }
-    override func draw(_ dirtyRect: NSRect) { SettingsTypography.draw { super.draw(dirtyRect) } }
 }
 
 /// These editors serialize through the existing configuration parser. Opening an

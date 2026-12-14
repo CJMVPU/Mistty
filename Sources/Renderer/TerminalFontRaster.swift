@@ -5,7 +5,7 @@ import Darwin
 /// and a writer always rechecks the cache after another pane could have drawn.
 nonisolated final class TerminalFontRaster: RowFontSource {
     private let grid: RenderFontGrid
-    private let lock: UnsafeMutablePointer<pthread_rwlock_t>
+    private let lock: ReadWriteLock
     private let faces: ConfiguredFontFaces
     private let glyphs: TerminalGlyphCache
     let trace: TerminalFrameTrace?
@@ -39,8 +39,8 @@ nonisolated final class TerminalFontRaster: RowFontSource {
         if shapes > 0 { trace.emit("shape", shapes, uncached, shaping) }
     }
 
-    private func unlock() { precondition(pthread_rwlock_unlock(lock) == 0) }
-    private func read() { precondition(pthread_rwlock_rdlock(lock) == 0) }
+    private func unlock() { lock.unlock() }
+    private func read() { lock.lockRead() }
 
     func plan(_ row: CoreTextRunPlanner.Row) -> Int {
         read()
@@ -94,7 +94,7 @@ nonisolated final class TerminalFontRaster: RowFontSource {
     private func load(_ key: RenderGlyphKey, scalar: UInt32, placement: UInt8) -> CachedGlyph? {
         unlock()
         let start = now
-        precondition(pthread_rwlock_wrlock(lock) == 0)
+        lock.lockWrite()
         defer { unlock(); beginGlyphs() }
         if trace != nil { wait += now - start; calls += 1 }
         if let hit = glyphs.find(key) { return hit.pointee }

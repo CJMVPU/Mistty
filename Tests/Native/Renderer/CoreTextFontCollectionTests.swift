@@ -186,4 +186,15 @@ struct CoreTextFontCollectionTests {
         }
     }
 
+    @MainActor @Test func unavailableExplicitFontStyleFallsBackToFamilyDefault() throws {
+        let bytes = Data("font-family = Monaco\nfont-style = Medium\n".utf8)
+        let handle = try #require(TerminalRuntime.ConfigHandle.load(data: bytes, source: URL(fileURLWithPath: "/tmp/font-style-fallback")))
+        var families: [String] = []
+        let failure = ConfiguredFontFaces.visit(handle.storage.allocation, scalars: [65], style: .regular, presentation: nil) { _, value in
+            if case .family(let name) = value { families.append(name) }
+        }
+        #expect(failure == nil)
+        #expect(families == ["Monaco"])
+    }
+
 }

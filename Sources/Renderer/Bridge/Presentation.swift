@@ -3,11 +3,8 @@ import Metal
 
 nonisolated extension TerminalPresentation {
     func publishFont(_ grid: RenderFontGrid) {
-        let lock = grid.lock
         let faces = grid.faces
-        precondition(pthread_rwlock_rdlock(lock) == 0)
-        let font = faces.loadedFace(0)?.font
-        precondition(pthread_rwlock_unlock(lock) == 0)
+        let font = grid.lock.withReadLock { faces.loadedFace(0)?.font }
         setFont(font)
     }
 }

@@ -1,7 +1,91 @@
+import AppKit
 import SwiftUI
 
 nonisolated extension ConfigurationStorage {
-    var display: ConfigView { allocation.display }
+    var display: TerminalRuntime.ConfigSnapshot { allocation.display }
+}
+
+nonisolated extension ConfigurationDisplay {
+    private static func swiftUIColor(_ color: ConfigColor) -> Color {
+        Color(red: Double(color.r) / 255, green: Double(color.g) / 255, blue: Double(color.b) / 255)
+    }
+
+    private static func defaultSplitDividerColor(for backgroundColor: Color) -> Color {
+        let background = NSColor(backgroundColor)
+        return Color(background.darken(by: background.isLightColor ? 0.08 : 0.4))
+    }
+
+    func readSnapshot() -> TerminalRuntime.ConfigSnapshot {
+        let backgroundRGB = colorValue("background")
+        let backgroundColor = Self.swiftUIColor(backgroundRGB)
+        let unfocusedSplitFill = Self.swiftUIColor(optionalColor("unfocused-split-fill") ?? backgroundRGB)
+        let splitDividerColor = optionalColor("split-divider-color").map(Self.swiftUIColor)
+            ?? Self.defaultSplitDividerColor(for: backgroundColor)
+        let decoration = WindowDecoration(rawValue: UInt32(config["window-decoration"])) ?? .auto
+        return TerminalRuntime.ConfigSnapshot(
+            loaded: true,
+            errors: [],
+            window: TerminalRuntime.WindowConfig(
+                positionX: position("window-position-x"),
+                positionY: position("window-position-y"),
+                stepResize: flag("window-step-resize"),
+                focusFollowsMouse: flag("focus-follows-mouse"),
+                maximize: flag("maximize"),
+                titleFontFamily: text("window-title-font-family")
+            ),
+            bellFeatures: .init(rawValue: UInt32(bits("bell-features"))),
+            bellAudioPath: path("bell-audio-path"),
+            bellAudioVolume: Float(Double(bitPattern: bits("bell-audio-volume"))),
+            notifyOnCommandFinish: text("notify-on-command-finish").flatMap(TerminalRuntime.Config.NotifyOnCommandFinish.init(rawValue:)) ?? .never,
+            notifyOnCommandFinishAction: .init(rawValue: UInt32(bits("notify-on-command-finish-action"))),
+            notifyOnCommandFinishAfter: .milliseconds(milliseconds("notify-on-command-finish-after")),
+            splitPreserveZoom: .init(rawValue: UInt32(bits("split-preserve-zoom"))),
+            inheritance: .init(
+                font: flag("window-inherit-font-size"),
+                window: flag("window-inherit-working-directory"),
+                tab: flag("tab-inherit-working-directory"),
+                split: flag("split-inherit-working-directory")
+            ),
+            initialWindow: flag("initial-window"),
+            shouldQuitAfterLastWindowClosed: flag("quit-after-last-window-closed"),
+            title: text("title"),
+            windowSaveState: text("window-save-state") ?? "",
+            windowNewTabPosition: text("window-new-tab-position") ?? "",
+            windowDecorations: decoration != .none,
+            windowTheme: text("window-theme"),
+            dragHandle: text("drag-handle").flatMap(TerminalRuntime.Config.DragHandle.init(rawValue:)) ?? .auto,
+            macosWindowButtons: text("macos-window-buttons").flatMap(TerminalRuntime.MacOSWindowButtons.init(rawValue:)) ?? .visible,
+            macosTitlebarStyle: text("macos-titlebar-style").flatMap(TerminalRuntime.Config.MacOSTitlebarStyle.init(rawValue:)) ?? .hidden,
+            macosTitlebarProxyIcon: text("macos-titlebar-proxy-icon").flatMap(TerminalRuntime.MacOSTitlebarProxyIcon.init(rawValue:)) ?? .visible,
+            macosDockDropBehavior: text("macos-dock-drop-behavior").flatMap(TerminalRuntime.Config.MacDockDropBehavior.init(rawValue:)) ?? .new_tab,
+            macosWindowShadow: flag("macos-window-shadow"),
+            macosHidden: text("macos-hidden").flatMap(TerminalRuntime.Config.MacHidden.init(rawValue:)) ?? .never,
+            backgroundColor: backgroundColor,
+            backgroundOpacity: Double(bitPattern: bits("background-opacity")),
+            backgroundBlur: WindowBackgroundBlur(rawValue: Int16(truncatingIfNeeded: bits("background-blur"))).effective,
+            unfocusedSplitOpacity: 1 - Double(bitPattern: bits("unfocused-split-opacity")),
+            unfocusedSplitFill: unfocusedSplitFill,
+            splitDividerColor: splitDividerColor,
+            quickTerminalPosition: text("quick-terminal-position").flatMap(QuickTerminalPosition.init(rawValue:)) ?? .top,
+            quickTerminalScreen: text("quick-terminal-screen").flatMap(QuickTerminalScreen.init(fromTerminalConfig:)) ?? .main,
+            quickTerminalAnimationDuration: Double(bitPattern: bits("quick-terminal-animation-duration")),
+            quickTerminalAutoHide: flag("quick-terminal-autohide"),
+            quickTerminalSpaceBehavior: text("quick-terminal-space-behavior").flatMap(QuickTerminalSpaceBehavior.init(fromTerminalConfig:)) ?? .move,
+            quickTerminalSize: config.quickSize,
+            resizeOverlay: text("resize-overlay").flatMap(TerminalRuntime.Config.ResizeOverlay.init(rawValue:)) ?? .after_first,
+            resizeOverlayPosition: text("resize-overlay-position").flatMap(TerminalRuntime.Config.ResizeOverlayPosition.init(rawValue:)) ?? .center,
+            resizeOverlayDuration: milliseconds("resize-overlay-duration"),
+            undoTimeout: .milliseconds(milliseconds("undo-timeout")),
+            autoSecureInput: flag("macos-auto-secure-input"),
+            secureInputIndication: flag("macos-secure-input-indication"),
+            macosAppleScript: flag("macos-applescript"),
+            macosShortcuts: text("macos-shortcuts").flatMap(TerminalRuntime.Config.MacShortcuts.init(rawValue:)) ?? .ask,
+            abnormalCommandExitRuntime: .milliseconds(UInt32(bits("abnormal-command-exit-runtime"))),
+            scrollbar: text("scrollbar").flatMap(TerminalRuntime.Config.Scrollbar.init(rawValue:)) ?? .system,
+            commandPaletteEntries: TerminalRuntime.Command.builtIns,
+            progressStyle: flag("progress-style")
+        )
+    }
 }
 
 extension TerminalRuntime {
@@ -9,7 +93,7 @@ extension TerminalRuntime {
     /// No handles, borrowed strings or mutable core storage escape into this value.
     nonisolated struct ConfigSnapshot: Sendable {
         let loaded: Bool
-        let errors: [String]
+        var errors: [String]
         let window: WindowConfig
         let bellFeatures: Config.BellFeatures
         let bellAudioPath: ConfigPath?
@@ -57,300 +141,75 @@ extension TerminalRuntime {
         let scrollbar: Config.Scrollbar
         let commandPaletteEntries: [TerminalRuntime.Command]
         let progressStyle: Bool
+    }
+}
 
-        @MainActor
-        init(handle: ConfigHandle?) {
-            self = withExtendedLifetime(handle) {
-                Self(reader: Reader(view: handle?.storage.display), errors: handle?.errors ?? [])
-            }
+extension TerminalRuntime.ConfigSnapshot {
+    @MainActor
+    init(handle: TerminalRuntime.ConfigHandle?) {
+        if let handle {
+            var projected = handle.storage.display
+            projected.errors = handle.errors
+            self = projected
+        } else {
+            self = .unloaded()
         }
+    }
 
-        @MainActor
-        private init(reader: Reader, errors: [String]) {
-            inheritance = .init(font: reader.view?.inherit_font_size ?? true,
-                                window: reader.view?.inherit_window_directory ?? true,
-                                tab: reader.view?.inherit_tab_directory ?? true,
-                                split: reader.view?.inherit_split_directory ?? true)
-            loaded = reader.view != nil
-            self.errors = errors
-            window = reader.window
-            bellFeatures = reader.bellFeatures
-            bellAudioPath = reader.bellAudioPath
-            bellAudioVolume = reader.bellAudioVolume
-            notifyOnCommandFinish = reader.notifyOnCommandFinish
-            notifyOnCommandFinishAction = reader.notifyOnCommandFinishAction
-            notifyOnCommandFinishAfter = reader.notifyOnCommandFinishAfter
-            splitPreserveZoom = reader.splitPreserveZoom
-            initialWindow = reader.initialWindow
-            shouldQuitAfterLastWindowClosed = reader.shouldQuitAfterLastWindowClosed
-            title = reader.title
-            windowSaveState = reader.windowSaveState
-            windowNewTabPosition = reader.windowNewTabPosition
-            windowDecorations = reader.windowDecorations
-            windowTheme = reader.windowTheme
-            dragHandle = reader.dragHandle
-            macosWindowButtons = reader.macosWindowButtons
-            macosTitlebarStyle = reader.macosTitlebarStyle
-            macosTitlebarProxyIcon = reader.macosTitlebarProxyIcon
-            macosDockDropBehavior = reader.macosDockDropBehavior
-            macosWindowShadow = reader.macosWindowShadow
-            macosHidden = reader.macosHidden
-            backgroundColor = reader.backgroundColor
-            backgroundOpacity = reader.backgroundOpacity
-            backgroundBlur = reader.backgroundBlur
-            unfocusedSplitOpacity = reader.unfocusedSplitOpacity
-            unfocusedSplitFill = reader.unfocusedSplitFill
-            splitDividerColor = reader.splitDividerColor
-            quickTerminalPosition = reader.quickTerminalPosition
-            quickTerminalScreen = reader.quickTerminalScreen
-            quickTerminalAnimationDuration = reader.quickTerminalAnimationDuration
-            quickTerminalAutoHide = reader.quickTerminalAutoHide
-            quickTerminalSpaceBehavior = reader.quickTerminalSpaceBehavior
-            quickTerminalSize = reader.quickTerminalSize
-            resizeOverlay = reader.resizeOverlay
-            resizeOverlayPosition = reader.resizeOverlayPosition
-            resizeOverlayDuration = reader.resizeOverlayDuration
-            undoTimeout = reader.undoTimeout
-            autoSecureInput = reader.autoSecureInput
-            secureInputIndication = reader.secureInputIndication
-            macosAppleScript = reader.macosAppleScript
-            macosShortcuts = reader.macosShortcuts
-            abnormalCommandExitRuntime = reader.abnormalCommandExitRuntime
-            scrollbar = reader.scrollbar
-            commandPaletteEntries = loaded ? TerminalRuntime.Command.builtIns : []
-            progressStyle = reader.progressStyle
-        }
-
-        /// Temporary decoder borrowing core storage during native projection creation only.
-        @MainActor struct Reader {
-            let view: ConfigView?
-
-            var window: WindowConfig {
-                func position(_ field: OptionalPosition?) -> Int16? {
-                    guard let field, field.present else { return nil }
-                    return field.value
-                }
-                return WindowConfig(positionX: position(view?.window_position_x), positionY: position(view?.window_position_y),
-                                    stepResize: view?.window_step_resize ?? true, focusFollowsMouse: view?.focus_follows_mouse ?? false,
-                                    maximize: view?.maximize ?? true, titleFontFamily: windowTitleFontFamily)
-            }
-
-            var bellFeatures: Config.BellFeatures {
-                guard let view else { return .defaultValue }
-                return .init(rawValue: view.bell_features)
-            }
-
-            var bellAudioPath: ConfigPath? {
-                guard let value = view?.bell_audio_path, let bytes = value.path else { return nil }
-                let path = bytes
-                return path.isEmpty ? nil : ConfigPath(path: path, optional: value.optional)
-            }
-
-            var bellAudioVolume: Float {
-                Float(view?.bell_audio_volume ?? 0.5)
-            }
-
-            var notifyOnCommandFinish: Config.NotifyOnCommandFinish {
-                guard let str = view?.notify_on_command_finish else { return .never }
-                return Config.NotifyOnCommandFinish(rawValue: str) ?? .never
-            }
-
-            var notifyOnCommandFinishAction: Config.NotifyOnCommandFinishAction {
-                guard let view else { return .bell }
-                return .init(rawValue: view.notify_on_command_finish_action)
-            }
-
-            var notifyOnCommandFinishAfter: Duration {
-                .milliseconds(view?.notify_on_command_finish_after ?? 5000)
-            }
-
-            var splitPreserveZoom: Config.SplitPreserveZoom {
-                guard let view else { return .init() }
-                return .init(rawValue: view.split_preserve_zoom)
-            }
-
-            var initialWindow: Bool {
-                view?.initial_window ?? true
-            }
-
-            var shouldQuitAfterLastWindowClosed: Bool {
-                view?.quit_after_last_window_closed ?? true
-            }
-
-            var title: String? {
-                view?.title
-            }
-
-            var windowSaveState: String {
-                view?.window_save_state ?? ""
-            }
-
-            var windowNewTabPosition: String {
-                view?.window_new_tab_position ?? ""
-            }
-
-            var windowDecorations: Bool {
-                view?.window_decoration != WindowDecoration.none
-            }
-
-            var windowTheme: String? {
-                view?.window_theme
-            }
-
-            var windowTitleFontFamily: String? {
-                view?.window_title_font_family
-            }
-
-            var dragHandle: Config.DragHandle {
-                let defaultValue = Config.DragHandle.auto
-                guard let str = view?.drag_handle else { return defaultValue }
-                return Config.DragHandle(rawValue: str) ?? defaultValue
-            }
-
-            var macosWindowButtons: MacOSWindowButtons {
-                let defaultValue = MacOSWindowButtons.visible
-                guard let str = view?.macos_window_buttons else { return defaultValue }
-                return MacOSWindowButtons(rawValue: str) ?? defaultValue
-            }
-
-            var macosTitlebarStyle: Config.MacOSTitlebarStyle {
-                let defaultValue = Config.MacOSTitlebarStyle.hidden
-                guard let str = view?.macos_titlebar_style else { return defaultValue }
-                return Config.MacOSTitlebarStyle(rawValue: str) ?? defaultValue
-            }
-
-            var macosTitlebarProxyIcon: MacOSTitlebarProxyIcon {
-                let defaultValue = MacOSTitlebarProxyIcon.visible
-                guard let str = view?.macos_titlebar_proxy_icon else { return defaultValue }
-                return MacOSTitlebarProxyIcon(rawValue: str) ?? defaultValue
-            }
-
-            var macosDockDropBehavior: Config.MacDockDropBehavior {
-                let defaultValue = Config.MacDockDropBehavior.new_tab
-                guard let str = view?.macos_dock_drop_behavior else { return defaultValue }
-                return Config.MacDockDropBehavior(rawValue: str) ?? defaultValue
-            }
-
-            var macosWindowShadow: Bool {
-                view?.macos_window_shadow ?? false
-            }
-
-            var macosHidden: Config.MacHidden {
-                guard let str = view?.macos_hidden else { return .never }
-                return Config.MacHidden(rawValue: str) ?? .never
-            }
-
-            private func color(_ v: ConfigColor) -> Color {
-                Color(red: Double(v.r) / 255, green: Double(v.g) / 255, blue: Double(v.b) / 255)
-            }
-
-            var backgroundColor: Color {
-                guard let view else { return Color(NSColor.windowBackgroundColor) }
-                return color(view.background)
-            }
-
-            var backgroundOpacity: Double {
-                view?.background_opacity ?? 1
-            }
-
-            var backgroundBlur: Config.BackgroundBlur {
-                view.map { WindowBackgroundBlur(rawValue: $0.background_blur).effective } ?? .disabled
-            }
-
-            var unfocusedSplitOpacity: Double {
-                view.map { 1 - $0.unfocused_split_opacity } ?? 1
-            }
-
-            var unfocusedSplitFill: Color {
-                guard let view else { return .white }
-                let fill = view.unfocused_split_fill
-                return color(fill.present ? fill.value : view.background)
-            }
-
-            var splitDividerColor: Color {
-                if let field = view?.split_divider_color, field.present { return color(field.value) }
-                let background = NSColor(backgroundColor)
-                return Color(background.darken(by: background.isLightColor ? 0.08 : 0.4))
-            }
-
-            var quickTerminalPosition: QuickTerminalPosition {
-                guard let str = view?.quick_terminal_position else { return .top }
-                return QuickTerminalPosition(rawValue: str) ?? .top
-            }
-
-            var quickTerminalScreen: QuickTerminalScreen {
-                guard let str = view?.quick_terminal_screen else { return .main }
-                return QuickTerminalScreen(fromTerminalConfig: str) ?? .main
-            }
-
-            var quickTerminalAnimationDuration: Double {
-                view?.quick_terminal_animation_duration ?? 0.2
-            }
-
-            var quickTerminalAutoHide: Bool {
-                view?.quick_terminal_autohide ?? true
-            }
-
-            var quickTerminalSpaceBehavior: QuickTerminalSpaceBehavior {
-                guard let str = view?.quick_terminal_space_behavior else { return .move }
-                return QuickTerminalSpaceBehavior(fromTerminalConfig: str) ?? .move
-            }
-
-            var quickTerminalSize: QuickTerminalSize {
-                guard let view else { return QuickTerminalSize() }
-                return view.quick_terminal_size
-            }
-
-            var resizeOverlay: Config.ResizeOverlay {
-                guard let str = view?.resize_overlay else { return .after_first }
-                return Config.ResizeOverlay(rawValue: str) ?? .after_first
-            }
-
-            var resizeOverlayPosition: Config.ResizeOverlayPosition {
-                let defaultValue = Config.ResizeOverlayPosition.center
-                guard let str = view?.resize_overlay_position else { return defaultValue }
-                return Config.ResizeOverlayPosition(rawValue: str) ?? defaultValue
-            }
-
-            var resizeOverlayDuration: UInt {
-                view?.resize_overlay_duration ?? 1000
-            }
-
-            var undoTimeout: Duration {
-                .milliseconds(view?.undo_timeout ?? 5000)
-            }
-
-            var autoSecureInput: Bool {
-                view?.macos_auto_secure_input ?? true
-            }
-
-            var secureInputIndication: Bool {
-                view?.macos_secure_input_indication ?? true
-            }
-
-            var macosAppleScript: Bool {
-                view?.macos_applescript ?? true
-            }
-
-            var macosShortcuts: Config.MacShortcuts {
-                let defaultValue = Config.MacShortcuts.ask
-                guard let str = view?.macos_shortcuts else { return defaultValue }
-                return Config.MacShortcuts(rawValue: str) ?? defaultValue
-            }
-
-            var abnormalCommandExitRuntime: Duration {
-                .milliseconds(view?.abnormal_command_exit_runtime ?? 250)
-            }
-
-            var scrollbar: Config.Scrollbar {
-                let defaultValue = Config.Scrollbar.system
-                guard let str = view?.scrollbar else { return defaultValue }
-                return Config.Scrollbar(rawValue: str) ?? defaultValue
-            }
-
-            var progressStyle: Bool {
-                view?.progress_style ?? true
-            }
-        }
+    nonisolated static func unloaded() -> Self {
+        let backgroundColor = Color(NSColor.windowBackgroundColor)
+        let background = NSColor(backgroundColor)
+        let splitDividerColor = Color(background.darken(by: background.isLightColor ? 0.08 : 0.4))
+        return Self(
+            loaded: false,
+            errors: [],
+            window: TerminalRuntime.WindowConfig(positionX: nil, positionY: nil, stepResize: true, focusFollowsMouse: false, maximize: true, titleFontFamily: nil),
+            bellFeatures: .defaultValue,
+            bellAudioPath: nil,
+            bellAudioVolume: 0.5,
+            notifyOnCommandFinish: .never,
+            notifyOnCommandFinishAction: .bell,
+            notifyOnCommandFinishAfter: .milliseconds(5000),
+            splitPreserveZoom: .init(),
+            inheritance: .init(font: true, window: true, tab: true, split: true),
+            initialWindow: true,
+            shouldQuitAfterLastWindowClosed: true,
+            title: nil,
+            windowSaveState: "",
+            windowNewTabPosition: "",
+            windowDecorations: true,
+            windowTheme: nil,
+            dragHandle: .auto,
+            macosWindowButtons: .visible,
+            macosTitlebarStyle: .hidden,
+            macosTitlebarProxyIcon: .visible,
+            macosDockDropBehavior: .new_tab,
+            macosWindowShadow: false,
+            macosHidden: .never,
+            backgroundColor: backgroundColor,
+            backgroundOpacity: 1,
+            backgroundBlur: .disabled,
+            unfocusedSplitOpacity: 1,
+            unfocusedSplitFill: .white,
+            splitDividerColor: splitDividerColor,
+            quickTerminalPosition: .top,
+            quickTerminalScreen: .main,
+            quickTerminalAnimationDuration: 0.2,
+            quickTerminalAutoHide: true,
+            quickTerminalSpaceBehavior: .move,
+            quickTerminalSize: QuickTerminalSize(),
+            resizeOverlay: .after_first,
+            resizeOverlayPosition: .center,
+            resizeOverlayDuration: 1000,
+            undoTimeout: .milliseconds(5000),
+            autoSecureInput: true,
+            secureInputIndication: true,
+            macosAppleScript: true,
+            macosShortcuts: .ask,
+            abnormalCommandExitRuntime: .milliseconds(250),
+            scrollbar: .system,
+            commandPaletteEntries: [],
+            progressStyle: true
+        )
     }
 }

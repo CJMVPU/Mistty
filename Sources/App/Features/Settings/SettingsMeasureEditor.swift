@@ -55,8 +55,8 @@ final class SettingsMeasureEditor: SettingsValueEditor, NSTextFieldDelegate {
         input.widthAnchor.constraint(equalToConstant: field.isLimit ? 100 : 110).isActive = true
         input.toolTip = field.isLimit ? (field.key.hasSuffix("lines") ? "Number of lines" : "Number of bytes") : nil
         let unit = NSPopUpButton()
-        unit.font = SettingsTypography.font
-        unit.menu?.font = SettingsTypography.font
+        unit.font = SettingsTypography.control
+        unit.menu?.font = SettingsTypography.control
         for choice in choices {
             let title: String
             switch choice {
@@ -76,7 +76,7 @@ final class SettingsMeasureEditor: SettingsValueEditor, NSTextFieldDelegate {
         let selector: NSControl
         if choices.count <= 4 {
             let segments = NSSegmentedControl(labels: unit.itemTitles, trackingMode: .selectOne, target: self, action: #selector(unitChanged))
-            segments.font = SettingsTypography.font
+            segments.font = SettingsTypography.control
             segments.selectedSegment = unit.indexOfSelectedItem
             selector = segments
         } else {

@@ -35,14 +35,80 @@ constant float3x3 XYZ_DP3 = transpose(float3x3(
 // our sRGB to Display P3 conversion matrix.
 constant float3x3 sRGB_DP3 = XYZ_DP3 * sRGB_XYZ;
 
-// Converts a color in linear sRGB to linear Display P3
-//
-// TODO: The color matrix should probably be computed
-//       dynamically and passed as a uniform, rather
-//       than being hard coded above.
+// Converts a color in linear sRGB to linear Display P3.
+// Mistty targets Display P3 on macOS, so the composed matrix is constant.
 float3 srgb_to_display_p3(float3 srgb) {
   return sRGB_DP3 * srgb;
 }
+
+// Precomputed sRGB/Display P3 8-bit channel linearization table.
+constant float sRGB_TO_LINEAR_U8[256] = {
+  0.00000000e+00f, 3.03526984e-04f, 6.07053967e-04f, 9.10580951e-04f,
+  1.21410793e-03f, 1.51763492e-03f, 1.82116190e-03f, 2.12468888e-03f,
+  2.42821587e-03f, 2.73174285e-03f, 3.03526984e-03f, 3.34653576e-03f,
+  3.67650732e-03f, 4.02471702e-03f, 4.39144204e-03f, 4.77695348e-03f,
+  5.18151670e-03f, 5.60539162e-03f, 6.04883302e-03f, 6.51209079e-03f,
+  6.99541019e-03f, 7.49903204e-03f, 8.02319299e-03f, 8.56812562e-03f,
+  9.13405870e-03f, 9.72121732e-03f, 1.03298230e-02f, 1.09600940e-02f,
+  1.16122452e-02f, 1.22864884e-02f, 1.29830323e-02f, 1.37020830e-02f,
+  1.44438436e-02f, 1.52085144e-02f, 1.59962934e-02f, 1.68073758e-02f,
+  1.76419545e-02f, 1.85002201e-02f, 1.93823610e-02f, 2.02885631e-02f,
+  2.12190104e-02f, 2.21738848e-02f, 2.31533662e-02f, 2.41576324e-02f,
+  2.51868596e-02f, 2.62412219e-02f, 2.73208916e-02f, 2.84260395e-02f,
+  2.95568344e-02f, 3.07134437e-02f, 3.18960331e-02f, 3.31047666e-02f,
+  3.43398068e-02f, 3.56013149e-02f, 3.68894504e-02f, 3.82043716e-02f,
+  3.95462353e-02f, 4.09151969e-02f, 4.23114106e-02f, 4.37350293e-02f,
+  4.51862044e-02f, 4.66650863e-02f, 4.81718242e-02f, 4.97065660e-02f,
+  5.12694584e-02f, 5.28606470e-02f, 5.44802764e-02f, 5.61284900e-02f,
+  5.78054302e-02f, 5.95112382e-02f, 6.12460542e-02f, 6.30100177e-02f,
+  6.48032667e-02f, 6.66259386e-02f, 6.84781698e-02f, 7.03600957e-02f,
+  7.22718507e-02f, 7.42135684e-02f, 7.61853815e-02f, 7.81874218e-02f,
+  8.02198203e-02f, 8.22827071e-02f, 8.43762115e-02f, 8.65004620e-02f,
+  8.86555863e-02f, 9.08417112e-02f, 9.30589628e-02f, 9.53074666e-02f,
+  9.75873471e-02f, 9.98987282e-02f, 1.02241733e-01f, 1.04616484e-01f,
+  1.07023103e-01f, 1.09461711e-01f, 1.11932428e-01f, 1.14435374e-01f,
+  1.16970668e-01f, 1.19538428e-01f, 1.22138772e-01f, 1.24771818e-01f,
+  1.27437680e-01f, 1.30136477e-01f, 1.32868322e-01f, 1.35633330e-01f,
+  1.38431615e-01f, 1.41263291e-01f, 1.44128471e-01f, 1.47027266e-01f,
+  1.49959790e-01f, 1.52926152e-01f, 1.55926464e-01f, 1.58960835e-01f,
+  1.62029376e-01f, 1.65132195e-01f, 1.68269400e-01f, 1.71441101e-01f,
+  1.74647404e-01f, 1.77888416e-01f, 1.81164244e-01f, 1.84474995e-01f,
+  1.87820772e-01f, 1.91201683e-01f, 1.94617830e-01f, 1.98069320e-01f,
+  2.01556254e-01f, 2.05078736e-01f, 2.08636870e-01f, 2.12230757e-01f,
+  2.15860500e-01f, 2.19526200e-01f, 2.23227957e-01f, 2.26965874e-01f,
+  2.30740049e-01f, 2.34550582e-01f, 2.38397574e-01f, 2.42281122e-01f,
+  2.46201327e-01f, 2.50158285e-01f, 2.54152094e-01f, 2.58182853e-01f,
+  2.62250658e-01f, 2.66355605e-01f, 2.70497791e-01f, 2.74677312e-01f,
+  2.78894263e-01f, 2.83148740e-01f, 2.87440838e-01f, 2.91770650e-01f,
+  2.96138271e-01f, 3.00543794e-01f, 3.04987314e-01f, 3.09468923e-01f,
+  3.13988713e-01f, 3.18546778e-01f, 3.23143209e-01f, 3.27778098e-01f,
+  3.32451536e-01f, 3.37163615e-01f, 3.41914425e-01f, 3.46704056e-01f,
+  3.51532600e-01f, 3.56400144e-01f, 3.61306780e-01f, 3.66252596e-01f,
+  3.71237680e-01f, 3.76262123e-01f, 3.81326011e-01f, 3.86429434e-01f,
+  3.91572478e-01f, 3.96755231e-01f, 4.01977780e-01f, 4.07240212e-01f,
+  4.12542613e-01f, 4.17885071e-01f, 4.23267670e-01f, 4.28690497e-01f,
+  4.34153636e-01f, 4.39657174e-01f, 4.45201195e-01f, 4.50785783e-01f,
+  4.56411023e-01f, 4.62077000e-01f, 4.67783796e-01f, 4.73531496e-01f,
+  4.79320183e-01f, 4.85149940e-01f, 4.91020850e-01f, 4.96932995e-01f,
+  5.02886458e-01f, 5.08881321e-01f, 5.14917665e-01f, 5.20995573e-01f,
+  5.27115126e-01f, 5.33276404e-01f, 5.39479489e-01f, 5.45724461e-01f,
+  5.52011402e-01f, 5.58340390e-01f, 5.64711506e-01f, 5.71124829e-01f,
+  5.77580440e-01f, 5.84078418e-01f, 5.90618841e-01f, 5.97201788e-01f,
+  6.03827339e-01f, 6.10495571e-01f, 6.17206562e-01f, 6.23960392e-01f,
+  6.30757136e-01f, 6.37596874e-01f, 6.44479682e-01f, 6.51405637e-01f,
+  6.58374817e-01f, 6.65387298e-01f, 6.72443157e-01f, 6.79542470e-01f,
+  6.86685312e-01f, 6.93871761e-01f, 7.01101892e-01f, 7.08375780e-01f,
+  7.15693501e-01f, 7.23055129e-01f, 7.30460740e-01f, 7.37910409e-01f,
+  7.45404210e-01f, 7.52942217e-01f, 7.60524505e-01f, 7.68151147e-01f,
+  7.75822218e-01f, 7.83537792e-01f, 7.91297940e-01f, 7.99102738e-01f,
+  8.06952258e-01f, 8.14846572e-01f, 8.22785754e-01f, 8.30769877e-01f,
+  8.38799012e-01f, 8.46873232e-01f, 8.54992608e-01f, 8.63157213e-01f,
+  8.71367119e-01f, 8.79622397e-01f, 8.87923118e-01f, 8.96269353e-01f,
+  9.04661174e-01f, 9.13098652e-01f, 9.21581856e-01f, 9.30110858e-01f,
+  9.38685728e-01f, 9.47306537e-01f, 9.55973353e-01f, 9.64686248e-01f,
+  9.73445290e-01f, 9.82250550e-01f, 9.91102097e-01f, 1.00000000e+00f
+};
+
 
 // Converts a color from sRGB gamma encoding to linear.
 float4 linearize(float4 srgb) {
@@ -124,26 +190,29 @@ float4 load_color(
   bool display_p3,
   bool linear
 ) {
-  // 0 .. 255 -> 0.0 .. 1.0
-  float4 color = float4(in_color) / 255.0f;
+  if (in_color.a == 0u) {
+    return float4(0.0f);
+  }
+
+  float alpha = float(in_color.a) / 255.0f;
 
   // If our color is already in Display P3 and
   // we aren't doing linear blending, then we
   // already have the correct color here and
   // can premultiply and return it.
   if (display_p3 && !linear) {
-    color.rgb *= color.a;
-    return color;
+    float3 rgb = float3(in_color.rgb) / 255.0f;
+    return float4(rgb * alpha, alpha);
   }
 
-  // The color is in either the sRGB or Display P3 color space,
-  // so in either case, it's a color space which uses the sRGB
-  // transfer function, so we can use one function in order to
-  // linearize it in either case.
-  //
-  // Even if we aren't doing linear blending, the color
-  // needs to be in linear space to convert color spaces.
-  color = linearize(color);
+  // Both sRGB and Display P3 share the sRGB transfer function.
+  // Look up precomputed linear values directly instead of running pow() per fragment.
+  float4 color = float4(
+    sRGB_TO_LINEAR_U8[in_color.r],
+    sRGB_TO_LINEAR_U8[in_color.g],
+    sRGB_TO_LINEAR_U8[in_color.b],
+    alpha
+  );
 
   // If we're *NOT* using display P3 colors, then we're dealing
   // with an sRGB color, in which case we need to convert it in
@@ -502,13 +571,11 @@ fragment float4 cell_bg_fragment(
   // Load the color for the cell.
   uchar4 cell_color = cells[grid_pos.y * uniforms.grid_size.x + grid_pos.x];
 
-  // Convert the color and return it.
-  //
-  // TODO: It might be a good idea to do a pass before this
-  //       to convert all of the bg colors, so we don't waste
-  //       a bunch of work converting the cell color in every
-  //       fragment of each cell. It's not the most epxensive
-  //       operation, but it is still wasted work.
+  // Transparent cells (the common default background case) skip color conversion.
+  if (cell_color.a == 0u) {
+    return bg;
+  }
+
   return load_color(
     cell_color,
     uniforms.use_display_p3,

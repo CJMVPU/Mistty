@@ -4,24 +4,15 @@ import Darwin
 /// the decoder's current input span is published to a mailbox.
 nonisolated final class SessionControlStrings {
     private var viewer: TmuxViewer?
-    private let device = UnsafeMutablePointer<DeviceControlStorage>.allocate(capacity: 1)
-    private let application = UnsafeMutablePointer<APCStorage>.allocate(capacity: 1)
+    private var device = DeviceControlStorage()
+    private var application = APCStorage()
     private static let capabilities = TerminalCapabilities(terminfo: NativeBuild.terminfo)
     private static let deviceLimit = 1024 * 1024
     private static let graphicsLimit = 65 * 1024 * 1024
 
-    init() {
-        device.initialize(to: .init())
-        application.initialize(to: .init())
-    }
-
     deinit {
-        free(device.pointee.bytes)
-        device.deinitialize(count: 1)
-        device.deallocate()
-        free(application.pointee.bytes)
-        application.deinitialize(count: 1)
-        application.deallocate()
+        free(device.bytes)
+        free(application.bytes)
     }
 
     private static func reserve(_ bytes: inout UnsafeMutablePointer<UInt8>?, capacity: inout Int, needed: Int, limit: Int) -> Bool {
@@ -39,15 +30,17 @@ nonisolated final class SessionControlStrings {
         return true
     }
 
-    private var dcs: DeviceControl {
-        DeviceControl(state: device) { state, needed in
-            SessionControlStrings.reserve(&state!.pointee.bytes, capacity: &state!.pointee.capacity,
-                                          needed: needed, limit: SessionControlStrings.deviceLimit)
+    private func withDCS<Result>(_ body: (DeviceControl) -> Result) -> Result {
+        withUnsafeMutablePointer(to: &device) { pointer in
+            body(DeviceControl(state: pointer) { state, needed in
+                SessionControlStrings.reserve(&state!.pointee.bytes, capacity: &state!.pointee.capacity,
+                                              needed: needed, limit: SessionControlStrings.deviceLimit)
+            })
         }
     }
 
     func beginDCS(_ prefix: UnsafeBufferPointer<UInt8>, params: UnsafeBufferPointer<UInt16>, final: UInt8) {
-        let kind = dcs.begin(prefix, params: params, final: final)
+        let kind = withDCS { $0.begin(prefix, params: params, final: final) }
         if kind == .enter {
             viewer = TmuxViewer()
         } else if kind == .capacityFailure {
@@ -59,7 +52,7 @@ nonisolated final class SessionControlStrings {
         var offset = 0
         while offset < length {
             var event = DeviceControlEvent()
-            offset += dcs.read(.init(start: bytes + offset, count: length - offset), limit: Self.deviceLimit, event: &event)
+            offset += withDCS { $0.read(.init(start: bytes + offset, count: length - offset), limit: Self.deviceLimit, event: &event) }
             let kind = DeviceControl.Event(rawValue: event.kind)!
             switch kind {
             case .none: continue
@@ -71,7 +64,7 @@ nonisolated final class SessionControlStrings {
             case .exit: viewer = nil
             default:
                 let range = event.first
-                let start = device.pointee.bytes.map { $0 + range.start }
+                let start = device.bytes.map { $0 + range.start }
                 let bytes = UnsafeBufferPointer(start: start, count: range.length)
                 if let line = viewer?.receive(kind, id: event.id, bytes: Array(bytes)[...]) {
                     send(Array(line.utf8))
@@ -82,13 +75,13 @@ nonisolated final class SessionControlStrings {
 
     func finishDCS(send: ([UInt8]) -> Void) -> UInt16? {
         var event = DeviceControlEvent()
-        dcs.finish(&event)
+        withDCS { $0.finish(&event) }
         switch DeviceControl.Event(rawValue: event.kind)! {
         case .exit: viewer = nil
         case .status: return UInt16(event.id)
         case .capabilities:
-            let request = device.pointee
-            device.pointee = .init()
+            let request = device
+            device = .init()
             defer { free(request.bytes) }
             Self.capabilities.respond(to: .init(start: request.bytes, count: request.count), send: send)
         default: break
@@ -96,38 +89,44 @@ nonisolated final class SessionControlStrings {
         return nil
     }
 
-    private var apc: ApplicationProgramCommand {
-        ApplicationProgramCommand(state: application) { state, needed in
-            SessionControlStrings.reserve(&state!.pointee.bytes, capacity: &state!.pointee.capacity,
-                                          needed: needed, limit: SessionControlStrings.graphicsLimit)
+    private func withAPC<Result>(_ body: (ApplicationProgramCommand) -> Result) -> Result {
+        withUnsafeMutablePointer(to: &application) { pointer in
+            body(ApplicationProgramCommand(state: pointer) { state, needed in
+                SessionControlStrings.reserve(&state!.pointee.bytes, capacity: &state!.pointee.capacity,
+                                              needed: needed, limit: SessionControlStrings.graphicsLimit)
+            })
         }
     }
 
     func startAPC() {
-        _ = apc.close(next: APCPhase.identify, output: nil)
+        _ = withAPC { $0.close(next: APCPhase.identify, output: nil) }
     }
 
     func readAPC(_ bytes: UnsafePointer<UInt8>, _ count: Int) {
-        let result = apc.read(.init(start: bytes, count: count), kittyEnabled: true, kittyLimit: Self.graphicsLimit, unknownLimit: 0)
-        if result != KittyResult.ok { _ = apc.close(next: APCPhase.ignore, output: nil) }
+        let result = withAPC { $0.read(.init(start: bytes, count: count), kittyEnabled: true, kittyLimit: Self.graphicsLimit, unknownLimit: 0) }
+        if result != KittyResult.ok { _ = withAPC { $0.close(next: APCPhase.ignore, output: nil) } }
     }
 
     func finishAPC(terminated: Bool, execute: (inout KittyImageVisit) -> Void) {
-        defer { _ = apc.close(next: UInt8(TerminalLimits.apcInactive), output: nil) }
-        guard terminated, application.pointee.phase == APCPhase.kitty else { return }
-        let reader = KittyCommandReader(state: application)
+        defer { _ = withAPC { $0.close(next: UInt8(TerminalLimits.apcInactive), output: nil) } }
+        guard terminated, application.phase == APCPhase.kitty else { return }
         var visit = KittyImageVisit()
-        guard reader.finishFields(into: &visit.parameters) == KittyResult.ok else { return }
-        if application.pointee.count > 0 {
-            let input = UnsafeMutableBufferPointer(start: application.pointee.bytes, count: application.pointee.count)
+        let fieldsReady: Bool = withUnsafeMutablePointer(to: &application) { pointer in
+            let reader = KittyCommandReader(state: pointer)
+            guard reader.finishFields(into: &visit.parameters) == KittyResult.ok else { return false }
+            visit.request.image = reader.field(UInt8(ascii: "i")) ?? 0
+            visit.request.number = reader.field(UInt8(ascii: "I")) ?? 0
+            visit.reply.placement_id = reader.field(UInt8(ascii: "p")) ?? 0
+            return true
+        }
+        guard fieldsReady else { return }
+        if application.count > 0 {
+            let input = UnsafeMutableBufferPointer(start: application.bytes, count: application.count)
             guard let length = TerminalBase64.decode(input) else { return }
             visit.payload = .init(bytes: input.baseAddress, count: length)
         }
-        visit.request.action = application.pointee.kitty.action
-        visit.request.quiet = application.pointee.kitty.quiet
-        visit.request.image = reader.field(UInt8(ascii: "i")) ?? 0
-        visit.request.number = reader.field(UInt8(ascii: "I")) ?? 0
-        visit.reply.placement_id = reader.field(UInt8(ascii: "p")) ?? 0
+        visit.request.action = application.kitty.action
+        visit.request.quiet = application.kitty.quiet
         switch visit.request.action {
         case UInt8(ascii: "t"): visit.request.more = visit.parameters.transmission.more_chunks
         case UInt8(ascii: "T"): visit.request.more = visit.parameters.transmit_display.transmission.more_chunks

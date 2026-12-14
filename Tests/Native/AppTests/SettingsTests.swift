@@ -427,7 +427,7 @@ import Testing
             #expect(SettingsTypography.thicken && SettingsTypography.strength == 255)
             let controller = SettingsController(store: store)
             let window = try #require(controller.window)
-            #expect(window.appearance?.name == .darkAqua)
+            #expect(window.appearance == nil)
             #expect(window.styleMask.contains(.resizable))
             #expect(!window.isRestorable)
             let search = try #require(window.contentView.flatMap { descendants($0).first { $0.accessibilityIdentifier() == "settings.search" } } as? NSTextField)
@@ -885,6 +885,78 @@ import Testing
             }
             print("SETTINGS_METRIC entries=1000 samples=10 median_ms=\(samples.sorted()[5]) max_ms=\(samples.max() ?? 0)")
         }
+    }
+
+    @Test func switchingFontFamilyResetsIncompatibleFontStyleToAuto() throws {
+        try withStore("font-family = LXGW WenKai Mono\nfont-style = Medium") { store, _ in
+            _ = store.load(cli: false)
+            let model = SettingsModel(store: store)
+            #expect(model.displayed["font-style"] == "Medium")
+            let family = try #require(SettingsField.byKey["font-family"])
+            model.edit(family, value: "Monaco")
+            #expect(model.displayed["font-family"] == "Monaco")
+            #expect(model.displayed["font-style"] == "default")
+            #expect(model.fontStyleResetNotice?.contains("Monaco") == true)
+            let style = try #require(SettingsField.byKey["font-style"])
+            model.edit(style, value: "Regular")
+            #expect(model.fontStyleResetNotice == nil)
+        }
+    }
+
+    @Test func appearanceCategoryShowsLivePreviewAndPromotedFontStyle() async throws {
+        try await withStoreAsync("font-family = Menlo\nfont-size = 15") { store, _ in
+            _ = store.load(cli: false)
+            let controller = SettingsController(store: store)
+            let content = try #require(controller.window?.contentView)
+            try await NativeTestWait.until("settings loaded", timeout: .seconds(3), polling: .milliseconds(5),
+                                           diagnostics: { controller.model.status }, { controller.model.record != nil && !controller.model.isBusy })
+            let appearance = try #require(descendants(content).compactMap { $0 as? NSButton }.first { $0.title == "Appearance" })
+            appearance.performClick(nil)
+            let views = descendants(content)
+            #expect(views.contains { $0.accessibilityIdentifier() == "settings.appearance.preview" })
+            #expect(views.contains { $0.accessibilityIdentifier() == "settings.font-style" })
+        }
+    }
+
+    @Test func livePreviewDetectsProportionalPrimaryFontsAndShowsBanner() async throws {
+        #expect(SettingsLivePreview.isMonospaceFamily("Menlo"))
+        #expect(SettingsLivePreview.isMonospaceFamily(SettingsFontPicker.bundledFamily))
+        #expect(SettingsLivePreview.isMonospaceFamily("Nonexistent Font 12345"))
+        #expect(!SettingsLivePreview.isMonospaceFamily("Helvetica"))
+
+        try await withStoreAsync("font-family = Helvetica\nfont-size = 16") { store, _ in
+            _ = store.load(cli: false)
+            let controller = SettingsController(store: store)
+            let content = try #require(controller.window?.contentView)
+            try await NativeTestWait.until("settings loaded", timeout: .seconds(3), polling: .milliseconds(5),
+                                           diagnostics: { controller.model.status }, { controller.model.record != nil && !controller.model.isBusy })
+            let appearance = try #require(descendants(content).compactMap { $0 as? NSButton }.first { $0.title == "Appearance" })
+            appearance.performClick(nil)
+            let banner = try #require(descendants(content).first { $0.accessibilityIdentifier() == "settings.font.non-monospace-notice" })
+            #expect(!banner.isHidden)
+
+            let family = try #require(SettingsField.byKey["font-family"])
+            controller.model.edit(family, value: "Menlo\nHelvetica", deferred: true)
+            #expect(await controller.model.flushValidationAsync())
+            #expect(banner.isHidden)
+        }
+    }
+
+    @Test func livePreviewRendersGridWithFallbacksAndCellAdjustments() throws {
+        let preview = SettingsLivePreview(frame: NSRect(x: 0, y: 0, width: 640, height: 180))
+        preview.update(context: [
+            "font-family": "Menlo\nHelvetica",
+            "font-style": "default",
+            "font-size": "16",
+            "font-thicken": "true",
+            "adjust-cell-width": "-10%",
+            "adjust-cell-height": "2",
+            "cursor-style": "underline",
+            "background-opacity": "0.95"
+        ])
+        preview.layoutSubtreeIfNeeded()
+        #expect(preview.fittingSize.height >= 120)
+        #expect(preview.bitmapImageRepForCachingDisplay(in: preview.bounds) != nil)
     }
 
 }

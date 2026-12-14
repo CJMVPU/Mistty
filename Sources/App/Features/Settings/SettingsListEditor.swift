@@ -153,13 +153,14 @@ final class SettingsListEditor: SettingsValueEditor, NSTextFieldDelegate, NSText
 
     private func renderRaw() {
         let scroll = NSScrollView()
-        scroll.hasVerticalScroller = false
+        scroll.hasVerticalScroller = true
+        scroll.autohidesScrollers = true
         scroll.borderType = .bezelBorder
         let editor = SettingsTextView(frame: NSRect(x: 0, y: 0, width: 450, height: 160))
         editor.configurePlainText()
-        editor.font = SettingsTypography.font
-        editor.textColor = .white
-        editor.backgroundColor = NSColor(calibratedWhite: 0.16, alpha: 1)
+        editor.font = SettingsTypography.monoControl
+        editor.textColor = .labelColor
+        editor.backgroundColor = .textBackgroundColor
         editor.string = entries.joined(separator: "\n")
         editor.delegate = self
         editor.isVerticallyResizable = true

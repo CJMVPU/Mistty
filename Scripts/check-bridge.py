@@ -25,8 +25,22 @@ for path in sorted(paths):
 for path in sorted(path for adapter in adapters for path in adapter.glob("*.swift")):
     for number, line in enumerate(path.read_text().splitlines(), 1):
         code = line.split("//", 1)[0]
-        if re.search(r"\bConfigView\b", code) and path.name not in {"ConfigurationDisplay.swift", "ConfigSnapshot.swift"}:
-            errors.append(f"{path.relative_to(ROOT)}:{number}: config values belong in snapshot decoding")
+        if re.search(r"\bConfigView\b", code):
+            errors.append(f"{path.relative_to(ROOT)}:{number}: retired ConfigView intermediate struct returned")
+
+# Enforce module dependency layering inside Sources/:
+# TerminalCore must stay independent of AppKit/SwiftUI/Metal and higher modules.
+for path in sorted((SOURCES / "TerminalCore").rglob("*.swift")):
+    for number, line in enumerate(path.read_text().splitlines(), 1):
+        code = line.split("//", 1)[0]
+        if re.search(r"\bimport\s+(?:AppKit|Cocoa|SwiftUI|Metal|CoreText|QuartzCore)\b", code):
+            errors.append(f"{path.relative_to(ROOT)}:{number}: TerminalCore must not import UI or GPU frameworks")
+for module in ("Session", "Renderer"):
+    for path in sorted((SOURCES / module).rglob("*.swift")):
+        for number, line in enumerate(path.read_text().splitlines(), 1):
+            code = line.split("//", 1)[0]
+            if re.search(r"\bimport\s+SwiftUI\b", code):
+                errors.append(f"{path.relative_to(ROOT)}:{number}: {module} must not import SwiftUI")
 
 # pthread_create carries one context pointer. CFArray returns untyped elements.
 # Keep Swift-to-Swift calls typed, including calls within the adapters themselves.

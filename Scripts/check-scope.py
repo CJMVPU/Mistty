@@ -83,14 +83,11 @@ for name in ('src/apprt/gtk',
 config_keys = {field['option']['name'] for field in json.loads((ROOT / 'Resources/Config/options.json').read_text())}
 for key in ('render-presentation', 'window-vsync', 'cursor-effect-mode'):
     check(key not in config_keys, f'Removed presentation option returned: {key}')
-for folder in ('src/renderer', 'Dependencies/macos', 'Sources'):
-    for path in (ROOT / folder).rglob('*'):
-        if path.suffix != '.swift':
-            continue
-        content = path.read_text()
-        for token in ('IOSurface', 'CVDisplayLink', 'CADisplayLink', 'nextDrawable',
-                      'CGHOSTTY_VIEW_CLOCK', 'CGHOSTTY_LATE_DRAWABLE', 'CGHOSTTY_CORRECTED_CLOCK'):
-            check(token not in content, f'Removed presentation API {token} returned: {path}')
+for path in (ROOT / 'Sources').rglob('*.swift'):
+    content = path.read_text()
+    for token in ('IOSurface', 'CVDisplayLink', 'CADisplayLink', 'nextDrawable',
+                  'CGHOSTTY_VIEW_CLOCK', 'CGHOSTTY_LATE_DRAWABLE', 'CGHOSTTY_CORRECTED_CLOCK'):
+        check(token not in content, f'Removed presentation API {token} returned: {path}')
 
 project = json.loads(subprocess.check_output([
     'plutil', '-convert', 'json', '-o', '-',

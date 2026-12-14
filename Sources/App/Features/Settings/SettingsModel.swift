@@ -25,6 +25,7 @@ import Foundation
         record.map { .init(original: $0.current, displayed: originalDisplayed, keys: inheritanceKeys) }
     }
     var validationPending: Bool { validation == .pending }
+    private(set) var fontStyleResetNotice: String?
     var stateChanged: (() -> Void)?
     private var originalDisplayed: [String: String] = [:]
     private let startupValues: [String: String]
@@ -100,6 +101,7 @@ import Foundation
         originalDisplayed = displayed
         diagnostics = evaluation.diagnostics
         validation = diagnostics.isEmpty ? .valid : .invalid
+        fontStyleResetNotice = nil
         failure = nil
     }
 
@@ -111,7 +113,28 @@ import Foundation
     }
 
     func edit(_ field: SettingsField, value: String, deferred: Bool = false) {
-        edit([field.key: value], deferred: deferred)
+        var changes = [field.key: value]
+        if field.key == "font-style" || field.key.hasPrefix("font-style-") {
+            fontStyleResetNotice = nil
+        } else if field.key == "font-family" || field.key.hasPrefix("font-family-") {
+            let styleKey = field.key.replacingOccurrences(of: "font-family", with: "font-style")
+            let currentStyle = (displayed[styleKey] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let lowered = currentStyle.lowercased()
+            let primary = value.components(separatedBy: "\n").first?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let targetFamily = primary.isEmpty ? SettingsFontPicker.bundledFamily : primary
+            if !currentStyle.isEmpty, lowered != "default", lowered != "false" {
+                let styles = SettingsScalarEditor.availableStyles(for: targetFamily)
+                if !styles.isEmpty, !styles.contains(where: { $0.caseInsensitiveCompare(currentStyle) == .orderedSame }) {
+                    changes[styleKey] = "default"
+                    fontStyleResetNotice = "\(targetFamily) has no \"\(currentStyle)\" style; Font Style was reset to Auto."
+                } else {
+                    fontStyleResetNotice = nil
+                }
+            } else {
+                fontStyleResetNotice = nil
+            }
+        }
+        edit(changes, deferred: deferred)
     }
 
     var usesBundledFontPreset: Bool {
@@ -264,6 +287,7 @@ import Foundation
         diagnostics = []
         validation = .valid
         originalDisplayed = displayed
+        fontStyleResetNotice = nil
         failure = nil
     }
 
