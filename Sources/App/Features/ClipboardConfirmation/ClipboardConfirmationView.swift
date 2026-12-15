@@ -52,72 +52,138 @@ struct ClipboardConfirmationView: View {
     /// Used to track if we should rehide on disappear
     @State private var cursorHiddenCount: UInt = 0
 
-    var body: some View {
-        VStack {
-            HStack {
-                Image(systemName: "exclamationmark.triangle.fill")
-                    .foregroundColor(.yellow)
-                    .font(.system(size: 42))
-                    .padding()
-                    .frame(alignment: .center)
+    private var headingTitle: String {
+        switch request {
+        case .paste:
+            return "Potentially Unsafe Paste"
+        case .osc_52_read, .kitty_read:
+            return "Allow Clipboard Read?"
+        case .osc_52_write, .kitty_write:
+            return "Allow Clipboard Write?"
+        }
+    }
 
-                Text(request.text(name: programName))
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding()
+    private var headingSymbol: String {
+        switch request {
+        case .paste: return "exclamationmark.triangle.fill"
+        default: return "doc.on.clipboard.fill"
+        }
+    }
+
+    private var headingColor: Color {
+        switch request {
+        case .paste: return .orange
+        default: return .accentColor
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .top, spacing: 12) {
+                Image(systemName: headingSymbol)
+                    .foregroundStyle(headingColor)
+                    .font(.system(size: 30))
+                    .frame(width: 36, alignment: .center)
+                    .padding(.top, 2)
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(headingTitle)
+                        .font(.headline)
+                    Text(request.text(name: programName))
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     ForEach(preview.items) { item in
-                        VStack(alignment: .leading, spacing: 4) {
+                        VStack(alignment: .leading, spacing: 6) {
                             Text(item.summary)
-                                .font(.caption)
+                                .font(.caption.weight(.medium))
                                 .foregroundStyle(.secondary)
                                 .textSelection(.enabled)
                             if let text = item.text {
-                                TextEditor(text: .constant(text))
-                                    .focusable(false)
-                                    .font(.system(.body, design: .monospaced))
-                                    .frame(height: 120)
+                                ScrollView {
+                                    Text(verbatim: text)
+                                        .font(.system(size: 12.5, design: .monospaced))
+                                        .foregroundStyle(.primary)
+                                        .textSelection(.enabled)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                        .padding(10)
+                                }
+                                .frame(minHeight: 72, maxHeight: 140)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                        .fill(Color(nsColor: .textBackgroundColor))
+                                )
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                        .strokeBorder(Color(nsColor: .separatorColor), lineWidth: 1)
+                                )
+                                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                             }
                             if let image = item.image {
                                 Image(nsImage: image)
                                     .resizable()
                                     .scaledToFit()
                                     .frame(maxWidth: .infinity)
-                                    .frame(height: 160)
+                                    .frame(maxHeight: 160)
+                                    .padding(6)
+                                    .background(
+                                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                            .fill(Color(nsColor: .textBackgroundColor))
+                                    )
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                            .strokeBorder(Color(nsColor: .separatorColor), lineWidth: 1)
+                                    )
                             }
                         }
                     }
                     if !preview.availableMimes.isEmpty {
                         VStack(alignment: .leading, spacing: 4) {
                             Text("Available types")
-                                .font(.caption.bold())
-                            Text(preview.availableMimes.joined(separator: "\n"))
-                                .font(.caption)
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                            Text(preview.availableMimes.joined(separator: "  ·  "))
+                                .font(.system(.caption, design: .monospaced))
+                                .foregroundStyle(.secondary)
                                 .textSelection(.enabled)
                         }
+                        .padding(10)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .fill(Color(nsColor: .controlBackgroundColor))
+                        )
                     }
                 }
-                .padding(.horizontal)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-            if canRemember {
-                Toggle("Remember this choice for the session", isOn: $remember)
-                    .padding(.top, 4)
-            }
+            Divider()
 
-            HStack {
+            HStack(spacing: 10) {
+                if canRemember {
+                    Toggle("Remember for this session", isOn: $remember)
+                        .toggleStyle(.checkbox)
+                        .font(.callout)
+                }
+
                 Spacer()
+
                 Button(Action.text(.cancel, request)) { onCancel() }
                     .keyboardShortcut(.cancelAction)
+
                 Button(Action.text(.confirm, request)) { onPaste() }
+                    .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
-                Spacer()
             }
-            .padding(.bottom)
         }
+        .padding(20)
         .onAppear {
             // I can't find a better way to handle this. There is no API to detect
             // if the cursor is hidden and OTHER THINGS do unhide the cursor. So we

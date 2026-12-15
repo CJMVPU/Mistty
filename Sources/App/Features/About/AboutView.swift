@@ -2,6 +2,7 @@ import SwiftUI
 
 struct AboutView: View {
     @Environment(\.openURL) var openURL
+    @State private var copiedVersion = false
 
     private let githubURL = URL(string: "https://github.com/CJMVPU/Mistty")
     private let docsURL = URL(string: "https://github.com/CJMVPU/Mistty#readme")
@@ -84,8 +85,7 @@ struct AboutView: View {
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
                         .font(.caption)
-                        .tint(.secondary)
-                        .opacity(0.8)
+                        .foregroundStyle(.secondary)
                 }
                 .textSelection(.enabled)
 
@@ -126,14 +126,16 @@ struct AboutView: View {
                             openURL(url)
                         }
                     }
+                    Button(copiedVersion ? "Copied" : "Copy Info") {
+                        copyVersionInfo()
+                    }
                 }
 
                 if let copy = self.copyright {
                     Text(copy)
                         .font(.caption)
                         .textSelection(.enabled)
-                        .tint(.secondary)
-                        .opacity(0.8)
+                        .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
                         .frame(maxWidth: .infinity)
                 }
@@ -161,8 +163,7 @@ struct AboutView: View {
             Text(text)
                 .frame(width: 125, alignment: .leading)
                 .padding(.leading, 2)
-                .tint(.secondary)
-                .opacity(0.8)
+                .foregroundStyle(.secondary)
                 .monospaced()
         }
 
@@ -182,6 +183,19 @@ struct AboutView: View {
             .font(.callout)
             .textSelection(.enabled)
             .frame(maxWidth: .infinity)
+        }
+    }
+    private func copyVersionInfo() {
+        var parts = ["Mistty \(version ?? "unknown")"]
+        if let build { parts.append("build \(build)") }
+        if let commit, !commit.isEmpty { parts.append(commit) }
+        parts.append("macOS \(ProcessInfo.processInfo.operatingSystemVersionString) (arm64)")
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
+        pasteboard.setString(parts.joined(separator: " · "), forType: .string)
+        copiedVersion = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+            copiedVersion = false
         }
     }
 }

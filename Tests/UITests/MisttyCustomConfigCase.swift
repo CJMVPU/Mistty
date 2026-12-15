@@ -67,6 +67,10 @@ class MisttyCustomConfigCase: XCTestCase {
             multiline.click()
             multiline.typeKey("a", modifierFlags: .command)
             paste(value, into: multiline, submit: false)
+        } else if window.switches["settings." + key].exists {
+            let toggle = window.switches["settings." + key]
+            let isOn = (toggle.value as? Int == 1) || (toggle.value as? String == "1")
+            if isOn != (value == "true") { toggle.click() }
         } else if window.radioGroups["settings." + key].exists {
             let label = value == "true" ? "On" : value == "false" ? "Off" : value.replacingOccurrences(of: "_", with: " ").capitalized
             window.radioGroups["settings." + key].radioButtons[label].click()

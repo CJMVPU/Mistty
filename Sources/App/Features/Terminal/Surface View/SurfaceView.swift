@@ -127,10 +127,16 @@ extension TerminalRuntime {
                     }
                 } else if !surfaceView.state.healthy {
                     Rectangle().fill(mistty.config.backgroundColor)
-                    SurfaceRendererUnhealthyView()
+                    SurfaceRendererUnhealthyView {
+                        surfaceView.windowRegistry.owner(of: surfaceView)?
+                            .closeSurface(surfaceView, withConfirmation: true)
+                    }
                 } else if surfaceView.state.error != nil {
                     Rectangle().fill(mistty.config.backgroundColor)
-                    SurfaceErrorView()
+                    SurfaceErrorView {
+                        surfaceView.windowRegistry.owner(of: surfaceView)?
+                            .closeSurface(surfaceView, withConfirmation: true)
+                    }
                 }
 
                 // If we're part of a split view and don't have focus, we put a semi-transparent
@@ -157,46 +163,62 @@ extension TerminalRuntime {
     }
 
     struct SurfaceRendererUnhealthyView: View {
+        var onClose: (() -> Void)?
+
         var body: some View {
-            HStack {
+            HStack(spacing: 16) {
                 Image(nsImage: NSApp.applicationIconImage)
                     .resizable()
                     .scaledToFit()
-                    .frame(width: 128, height: 128)
+                    .frame(width: 96, height: 96)
 
-                VStack(alignment: .leading) {
-                    Text("Oh, no. 😭").font(.title)
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Renderer Unavailable")
+                        .font(.title2.weight(.semibold))
                     Text("""
                         The renderer has failed. This is usually due to exhausting
                         available GPU memory. Please free up available resources.
                         """.replacingOccurrences(of: "\n", with: " ")
                     )
-                    .frame(maxWidth: 350)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: 350, alignment: .leading)
+                    if let onClose {
+                        Button("Close Terminal", action: onClose)
+                            .padding(.top, 4)
+                    }
                 }
             }
-            .padding()
+            .padding(24)
         }
     }
 
     struct SurfaceErrorView: View {
+        var onClose: (() -> Void)?
+
         var body: some View {
-            HStack {
+            HStack(spacing: 16) {
                 Image(nsImage: NSApp.applicationIconImage)
                     .resizable()
                     .scaledToFit()
-                    .frame(width: 128, height: 128)
+                    .frame(width: 96, height: 96)
 
-                VStack(alignment: .leading) {
-                    Text("Oh, no. 😭").font(.title)
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Terminal Failed to Initialize")
+                        .font(.title2.weight(.semibold))
                     Text("""
                         The terminal failed to initialize. Please check the logs for
                         more information. This is usually a bug.
                         """.replacingOccurrences(of: "\n", with: " ")
                     )
-                    .frame(maxWidth: 350)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: 350, alignment: .leading)
+                    if let onClose {
+                        Button("Close Terminal", action: onClose)
+                            .padding(.top, 4)
+                    }
                 }
             }
-            .padding()
+            .padding(24)
         }
     }
 
@@ -264,11 +286,17 @@ extension TerminalRuntime {
                     }
 
                     Text(verbatim: "\(size.columns) ⨯ \(size.rows)")
-                        .padding(.init(top: padding, leading: padding, bottom: padding, trailing: padding))
+                        .font(.system(size: 12.5, weight: .medium).monospacedDigit())
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
                         .background(
-                            RoundedRectangle(cornerRadius: 4)
-                                .fill(.background)
-                                .shadow(radius: 3)
+                            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                .fill(.regularMaterial)
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                        .strokeBorder(Color.primary.opacity(0.15), lineWidth: 1)
+                                )
+                                .shadow(color: .black.opacity(0.18), radius: 6, y: 2)
                         )
                         .lineLimit(1)
                         .truncationMode(.tail)
@@ -323,79 +351,122 @@ extension TerminalRuntime {
 
         var body: some View {
             GeometryReader { geo in
+                let hasQuery = !searchState.needle.text.isEmpty
+                let noMatches = hasQuery && searchState.total == 0
                 HStack(spacing: 4) {
-                    SelectionTextField(
-                        "Search",
-                        text: $searchState.needle.text,
-                        selection: $searchState.needle.selection
-                    )
-                    .textFieldStyle(.plain)
-                    .frame(width: 180)
-                    .padding(.leading, 8)
-                    .padding(.trailing, 50)
-                    .padding(.vertical, 6)
-                    .background(Color.primary.opacity(0.1))
-                    .cornerRadius(6)
-                    .focused($isSearchFieldFocused)
-                    .overlay(alignment: .trailing) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "magnifyingglass")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(.secondary)
+
+                        SelectionTextField(
+                            "Search",
+                            text: $searchState.needle.text,
+                            selection: $searchState.needle.selection
+                        )
+                        .textFieldStyle(.plain)
+                        .frame(minWidth: 140, idealWidth: 170)
+                        .focused($isSearchFieldFocused)
+                        .onChange(of: searchState.needle.text) { _, _ in
+                            searchState.writePasteboardNeedle()
+                        }
+                        .onSubmit {
+                            _ = surfaceView.navigateSearchToNext()
+                        }
+                        .onExitCommand {
+                            if searchState.needle.text.isEmpty {
+                                onClose()
+                            } else {
+                                TerminalRuntime.moveFocus(to: surfaceView)
+                            }
+                        }
+                        .onKeyPress(.return, phases: .down) { keyPress in
+                            if keyPress.modifiers.contains(.shift) {
+                                _ = surfaceView.navigateSearchToPrevious()
+                                return .handled
+                            }
+                            return .ignored
+                        }
+
                         if let selected = searchState.selected {
                             Text("\(selected + 1)/\(searchState.total, default: "?")")
                                 .font(.caption)
-                                .foregroundColor(.secondary)
+                                .foregroundStyle(.secondary)
                                 .monospacedDigit()
-                                .padding(.trailing, 8)
+                                .fixedSize()
                         } else if let total = searchState.total {
-                            Text("-/\(total)")
+                            Text(noMatches ? "0/0" : "-/\(total)")
                                 .font(.caption)
-                                .foregroundColor(.secondary)
+                                .foregroundStyle(noMatches ? Color.red.opacity(0.85) : .secondary)
                                 .monospacedDigit()
-                                .padding(.trailing, 8)
+                                .fixedSize()
+                        }
+
+                        if hasQuery {
+                            Button {
+                                searchState.needle.text = ""
+                            } label: {
+                                Image(systemName: "xmark.circle.fill")
+                                    .font(.system(size: 12))
+                                    .foregroundStyle(.tertiary)
+                            }
+                            .buttonStyle(.plain)
+                            .help("Clear search")
+                            .accessibilityLabel("Clear search")
                         }
                     }
-                    .onChange(of: searchState.needle.text) { _, _ in
-                        searchState.writePasteboardNeedle()
-                    }
-                    .onSubmit {
-                        _ = surfaceView.navigateSearchToNext()
-                    }
-                    .onExitCommand {
-                        if searchState.needle.text.isEmpty {
-                            onClose()
-                        } else {
-                            TerminalRuntime.moveFocus(to: surfaceView)
-                        }
-                    }
-                    .onKeyPress(.return, phases: .down) { keyPress in
-                        if keyPress.modifiers.contains(.shift) {
-                            _ = surfaceView.navigateSearchToPrevious()
-                            return .handled
-                        }
-                        return .ignored
-                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 5)
+                    .background(
+                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            .fill(Color.primary.opacity(0.08))
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            .strokeBorder(
+                                noMatches ? Color.red.opacity(0.45) : Color.primary.opacity(0.10),
+                                lineWidth: 1
+                            )
+                    )
 
                     Button(action: {
                         _ = surfaceView.navigateSearchToNext()
                     }, label: {
                         Image(systemName: "chevron.up")
+                            .font(.system(size: 12, weight: .medium))
                     })
                     .buttonStyle(SearchButtonStyle())
+                    .disabled(noMatches)
+                    .help("Next match (Return)")
+                    .accessibilityLabel("Next match")
 
                     Button(action: {
                         _ = surfaceView.navigateSearchToPrevious()
                     }, label: {
                         Image(systemName: "chevron.down")
+                            .font(.system(size: 12, weight: .medium))
                     })
                     .buttonStyle(SearchButtonStyle())
+                    .disabled(noMatches)
+                    .help("Previous match (Shift-Return)")
+                    .accessibilityLabel("Previous match")
 
                     Button(action: onClose) {
                         Image(systemName: "xmark")
+                            .font(.system(size: 11, weight: .semibold))
                     }
                     .buttonStyle(SearchButtonStyle())
+                    .help("Close search (Escape)")
+                    .accessibilityLabel("Close search")
                 }
-                .padding(8)
-                .background(.background)
+                .padding(7)
+                .background(.regularMaterial)
                 .clipShape(clipShape)
-                .shadow(radius: 4)
+                .overlay(
+                    clipShape
+                        .stroke(Color.primary.opacity(0.14), lineWidth: 1)
+                )
+                .shadow(color: .black.opacity(0.22), radius: 10, y: 3)
                 .onAppear {
                     isSearchFieldFocused = true
                     searchState.attachFocusRequest(owner: focusOwner) {
@@ -479,21 +550,24 @@ extension TerminalRuntime {
         }
 
         struct SearchButtonStyle: ButtonStyle {
+            @Environment(\.isEnabled) private var isEnabled
             @State private var isHovered = false
 
             func makeBody(configuration: Configuration) -> some View {
                 configuration.label
-                    .foregroundStyle(isHovered || configuration.isPressed ? .primary : .secondary)
-                    .padding(.horizontal, 2)
-                    .frame(height: 26)
+                    .foregroundStyle(
+                        !isEnabled ? Color.secondary.opacity(0.35)
+                            : (isHovered || configuration.isPressed ? Color.primary : Color.secondary)
+                    )
+                    .frame(width: 24, height: 24)
                     .background(
-                        RoundedRectangle(cornerRadius: 6)
-                            .fill(backgroundColor(isPressed: configuration.isPressed))
+                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            .fill(isEnabled ? backgroundColor(isPressed: configuration.isPressed) : Color.clear)
                     )
                     .onHover { hovering in
                         isHovered = hovering
                     }
-                    .pointerStyle(.link)
+                    .pointerStyle(isEnabled ? .link : .default)
             }
 
             private func backgroundColor(isPressed: Bool) -> Color {
@@ -779,6 +853,7 @@ extension TerminalRuntime {
     /// Visual overlay that briefly highlights a surface to draw attention to it.
     /// Uses a soft, soothing highlight with a pulsing border effect.
     struct HighlightOverlay: View {
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
         let highlighted: Bool
 
         @State private var borderPulse: Bool = false
@@ -817,8 +892,12 @@ extension TerminalRuntime {
             }
             .allowsHitTesting(false)
             .opacity(highlighted ? 1.0 : 0.0)
-            .animation(.easeOut(duration: 0.4), value: highlighted)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.4), value: highlighted)
             .onChange(of: highlighted) { _, newValue in
+                guard !reduceMotion else {
+                    borderPulse = false
+                    return
+                }
                 if newValue {
                     withAnimation(.easeInOut(duration: 0.4).repeatForever(autoreverses: true)) {
                         borderPulse = true

@@ -76,6 +76,7 @@ struct SurfaceProgressBar: View {
 
 /// Bouncing progress bar for indeterminate states
 private struct BouncingProgressBar: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let color: Color
     @State private var position: CGFloat = 0
 
@@ -85,18 +86,21 @@ private struct BouncingProgressBar: View {
         GeometryReader { geometry in
             ZStack(alignment: .leading) {
                 Rectangle()
-                    .fill(color.opacity(0.3))
+                    .fill(color.opacity(reduceMotion ? 0.65 : 0.3))
 
-                Rectangle()
-                    .fill(color)
-                    .frame(
-                        width: geometry.size.width * barWidthRatio,
-                        height: geometry.size.height
-                    )
-                    .offset(x: position * (geometry.size.width * (1 - barWidthRatio)))
+                if !reduceMotion {
+                    Rectangle()
+                        .fill(color)
+                        .frame(
+                            width: geometry.size.width * barWidthRatio,
+                            height: geometry.size.height
+                        )
+                        .offset(x: position * (geometry.size.width * (1 - barWidthRatio)))
+                }
             }
         }
         .onAppear {
+            guard !reduceMotion else { return }
             withAnimation(
                 .easeInOut(duration: 1.2)
                 .repeatForever(autoreverses: true)

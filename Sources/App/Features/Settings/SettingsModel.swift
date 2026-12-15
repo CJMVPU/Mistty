@@ -39,6 +39,27 @@ import Foundation
     }
     var canSave: Bool { !isBusy && dirty && inputIsValid && record != nil }
 
+    func isUnsaved(_ key: String) -> Bool {
+        (displayed[key] ?? "") != (originalDisplayed[key] ?? "")
+    }
+
+    func isCustomized(_ field: SettingsField) -> Bool {
+        let current = (displayed[field.key] ?? field.defaultValue).trimmingCharacters(in: .whitespacesAndNewlines)
+        let fallback = field.defaultValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        if field.key == "font-family" {
+            return !current.isEmpty && current != SettingsFontPicker.bundledFamily
+        }
+        return current != fallback
+    }
+
+    func resetField(_ field: SettingsField, deferred: Bool = false) {
+        if field.key == "font-family" {
+            applyBundledFontPreset(families: "", deferred: deferred)
+        } else {
+            edit(field, value: field.defaultValue, deferred: deferred)
+        }
+    }
+
     init(store: SettingsStore, loadImmediately: Bool = true) {
         self.store = store
         runningValues = store.runningValues

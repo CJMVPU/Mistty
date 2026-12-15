@@ -959,4 +959,31 @@ import Testing
         #expect(preview.bitmapImageRepForCachingDisplay(in: preview.bounds) != nil)
     }
 
+    @Test func settingsUsesNativeSwitchesSteppersSlidersAndPerRowReset() async throws {
+        try await withStoreAsync("font-size = 18\nfont-thicken = false\nbackground-opacity = 0.85") { store, _ in
+            _ = store.load(cli: false)
+            let controller = SettingsController(store: store)
+            defer { controller.window?.close() }
+            let content = try #require(controller.window?.contentView)
+            try await NativeTestWait.until("settings loaded", timeout: .seconds(3), polling: .milliseconds(5),
+                                           diagnostics: { controller.model.status }, { controller.model.record != nil && !controller.model.isBusy })
+            let appearance = try #require(descendants(content).compactMap { $0 as? NSButton }.first { $0.title == "Appearance" })
+            appearance.performClick(nil)
+            let views = descendants(content)
+            let toggle = try #require(views.first { $0.accessibilityIdentifier() == "settings.font-thicken" } as? NSSwitch)
+            #expect(toggle.state == .off)
+            #expect(views.contains { $0.accessibilityIdentifier() == "settings.font-size.stepper" && $0 is NSStepper })
+            #expect(views.contains { $0.accessibilityIdentifier() == "settings.background-opacity.slider" && $0 is NSSlider })
+            let reset = try #require(views.first { $0.accessibilityIdentifier() == "settings.font-size.reset" } as? NSButton)
+            let dot = try #require(views.first { $0.accessibilityIdentifier() == "settings.font-size.modified" })
+            #expect(!reset.isHidden)
+            #expect(dot.isHidden)
+            reset.performClick(nil)
+            #expect(await controller.model.flushValidationAsync())
+            #expect(controller.model.displayed["font-size"] == SettingsField.byKey["font-size"]?.defaultValue)
+            #expect(!dot.isHidden)
+            #expect(reset.isHidden)
+        }
+    }
+
 }

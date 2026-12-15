@@ -669,6 +669,10 @@ private final class SettingsSearchChrome: NSView {
                 self?.model.applyBundledFontPreset(families: families, deferred: true)
                 self?.updateState()
             },
+            resetRequested: { [weak self] in
+                self?.model.resetField(field, deferred: true)
+                self?.updateState()
+            },
             changed: { [weak self] value in
                 self?.model.edit(field, value: value, deferred: true)
                 self?.updateState()
@@ -798,6 +802,9 @@ private final class SettingsSearchChrome: NSView {
             }
             if changed.contains(key) || renderedPreset != preset || (fontChanged && key.hasPrefix("font-style")) {
                 row.refresh(context: context, preset: preset)
+            }
+            if let field = SettingsField.byKey[key] {
+                row.updateBadges(unsaved: model.isUnsaved(key), customized: model.isCustomized(field), enabled: enabled)
             }
             renderedErrors[key] = error
         }

@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct SecureInputOverlay: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     // Animations
     @State private var gradientAngle: Angle = .degrees(0)
     @State private var gradientOpacity: CGFloat = 0.5
@@ -70,6 +71,10 @@ struct SecureInputOverlay: View {
             Spacer()
         }
         .onAppear {
+            guard !reduceMotion else {
+                gradientOpacity = 0.75
+                return
+            }
             withAnimation(Animation.linear(duration: 2).repeatForever(autoreverses: false)) {
                 gradientAngle = .degrees(360)
             }

@@ -144,8 +144,12 @@ struct CommandPaletteView: View {
                     isPresented = false
                     option.action()
                 }
+
+            Divider()
+
+            CommandPaletteFooter(matchCount: matches.count)
         }
-        .frame(maxWidth: 500)
+        .frame(maxWidth: 560)
         .background(
             ZStack {
                 Rectangle()
@@ -156,12 +160,12 @@ struct CommandPaletteView: View {
             }
                 .compositingGroup()
         )
-        .clipShape(RoundedRectangle(cornerRadius: 10))
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 10)
-                .stroke(Color(nsColor: .tertiaryLabelColor).opacity(0.75))
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .stroke(Color(nsColor: .tertiaryLabelColor).opacity(0.65), lineWidth: 1)
         )
-        .shadow(radius: 32, x: 0, y: 12)
+        .shadow(color: .black.opacity(0.28), radius: 28, x: 0, y: 12)
         .padding()
         .environment(\.colorScheme, scheme)
         .onChange(of: isPresented) { _, newValue in
@@ -213,31 +217,50 @@ private struct CommandPaletteQuery: View {
             .frame(width: 0, height: 0)
             .accessibilityHidden(true)
 
-            TextField("Execute a command…", text: $query)
-                .autocorrectionDisabled()
-                .padding()
-                .font(.system(size: 20, weight: .light))
-                .frame(height: 48)
-                .textFieldStyle(.plain)
-                .focused($isTextFieldFocused)
-                .onChange(of: isTextFieldFocused) { _, focused in
-                    if !focused {
-                        onEvent?(.exit)
+            HStack(spacing: 10) {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundStyle(.secondary)
+
+                TextField("Execute a command…", text: $query)
+                    .autocorrectionDisabled()
+                    .font(.system(size: 18, weight: .regular))
+                    .textFieldStyle(.plain)
+                    .focused($isTextFieldFocused)
+                    .onChange(of: isTextFieldFocused) { _, focused in
+                        if !focused {
+                            onEvent?(.exit)
+                        }
                     }
-                }
-                .onExitCommand { onEvent?(.exit) }
-                .onMoveCommand { onEvent?(.move($0)) }
-                .onSubmit { onEvent?(.submit) }
-                .onAppear {
-                    // Grab focus on the first appearance.
-                    // Debug and Release build using Xcode 26.4,
-                    // has same issue again
-                    // SearchOverlay works magically as expected, I don't know
-                    // why it's different here, but dispatching to next loop fixes it
-                    DispatchQueue.main.async {
-                        isTextFieldFocused = true
+                    .onExitCommand { onEvent?(.exit) }
+                    .onMoveCommand { onEvent?(.move($0)) }
+                    .onSubmit { onEvent?(.submit) }
+                    .onAppear {
+                        // Grab focus on the first appearance.
+                        // Debug and Release build using Xcode 26.4,
+                        // has same issue again
+                        // SearchOverlay works magically as expected, I don't know
+                        // why it's different here, but dispatching to next loop fixes it
+                        DispatchQueue.main.async {
+                            isTextFieldFocused = true
+                        }
                     }
+
+                if !query.isEmpty {
+                    Button {
+                        query = ""
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.system(size: 14))
+                            .foregroundStyle(.tertiary)
+                    }
+                    .buttonStyle(.plain)
+                    .help("Clear search")
+                    .accessibilityLabel("Clear search")
                 }
+            }
+            .padding(.horizontal, 14)
+            .frame(height: 48)
         }
     }
 }
@@ -251,13 +274,20 @@ private struct CommandTable: View {
     var body: some View {
         let options = matches.map(\.option)
         if options.isEmpty {
-            Text("No matches")
-                .foregroundStyle(.secondary)
-                .padding()
+            VStack(spacing: 6) {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 18))
+                    .foregroundStyle(.tertiary)
+                Text("No matching commands")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 28)
         } else {
             ScrollViewReader { proxy in
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 4) {
+                    LazyVStack(alignment: .leading, spacing: 3) {
                         ForEach(Array(matches.enumerated()), id: \.1.option.id) { index, match in
                             let option = match.option
                             CommandRow(
@@ -277,9 +307,9 @@ private struct CommandTable: View {
                             }
                         }
                     }
-                    .padding(10)
+                    .padding(8)
                 }
-                .frame(maxHeight: 200)
+                .frame(maxHeight: 340)
                 .onChange(of: selectedIndex) { _, _ in
                     guard let selectedIndex,
                           selectedIndex < options.count else { return }
@@ -405,16 +435,61 @@ private struct CommandRow: View {
     }
 }
 
-/// A row of Text representing a shortcut.
+/// A row of keycap-styled glyphs representing a keyboard shortcut.
 private struct ShortcutSymbolsView: View {
     let symbols: [String]
 
     var body: some View {
-        HStack(spacing: 1) {
-            ForEach(symbols, id: \.self) { symbol in
+        HStack(spacing: 3) {
+            ForEach(Array(symbols.enumerated()), id: \.offset) { _, symbol in
                 Text(symbol)
-                    .frame(minWidth: 13)
+                    .font(.system(size: 11, weight: .medium, design: .rounded))
+                    .frame(minWidth: 16, minHeight: 18)
+                    .padding(.horizontal, 4)
+                    .background(
+                        RoundedRectangle(cornerRadius: 4, style: .continuous)
+                            .fill(Color.primary.opacity(0.08))
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 4, style: .continuous)
+                            .strokeBorder(Color.primary.opacity(0.14), lineWidth: 0.5)
+                    )
             }
+        }
+    }
+}
+
+private struct CommandPaletteFooter: View {
+    let matchCount: Int
+
+    var body: some View {
+        HStack(spacing: 12) {
+            hint("↑↓", "Navigate")
+            hint("↩", "Run")
+            hint("⎋", "Dismiss")
+            Spacer()
+            Text(matchCount == 1 ? "1 command" : "\(matchCount) commands")
+                .font(.caption2)
+                .foregroundStyle(.tertiary)
+                .monospacedDigit()
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 7)
+    }
+
+    private func hint(_ key: String, _ label: String) -> some View {
+        HStack(spacing: 4) {
+            Text(key)
+                .font(.system(size: 10.5, weight: .medium, design: .rounded))
+                .padding(.horizontal, 4)
+                .padding(.vertical, 1)
+                .background(
+                    RoundedRectangle(cornerRadius: 3, style: .continuous)
+                        .fill(Color.primary.opacity(0.08))
+                )
+            Text(label)
+                .font(.caption2)
+                .foregroundStyle(.secondary)
         }
     }
 }

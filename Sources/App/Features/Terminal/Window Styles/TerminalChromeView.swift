@@ -138,15 +138,34 @@ final class TerminalChromeView: NSView {
     }
 }
 
+/// Cached 1px-stripe pattern color keyed by backing scale so window resize
+/// does not issue hundreds of per-scanline fill calls per frame.
+@MainActor private enum TerminalFinishCache {
+    private static var patterns: [Int: NSColor] = [:]
+
+    static func pattern(scale: CGFloat) -> NSColor {
+        let key = max(1, Int(scale.rounded()))
+        if let cached = patterns[key] { return cached }
+        let tileHeight = 2.0 / CGFloat(key)
+        let stripeHeight = 1.0 / CGFloat(key)
+        let image = NSImage(size: NSSize(width: 4, height: tileHeight), flipped: false) { rect in
+            NSColor(calibratedWhite: 0.22, alpha: 1).setFill()
+            rect.fill()
+            NSColor(white: 1, alpha: 0.035).setFill()
+            NSRect(x: 0, y: 0, width: rect.width, height: stripeHeight).fill()
+            return true
+        }
+        let color = NSColor(patternImage: image)
+        patterns[key] = color
+        return color
+    }
+}
+
 /// Static subtle grain, with no texture files or animation on the rendering path.
-private func drawTerminalFinish(base: NSColor, bounds: NSRect) {
+@MainActor private func drawTerminalFinish(base: NSColor, bounds: NSRect) {
     NSGraphicsContext.saveGraphicsState()
     defer { NSGraphicsContext.restoreGraphicsState() }
-    base.setFill()
-    bounds.fill()
     let scale = max(1, NSGraphicsContext.current?.cgContext.ctm.a ?? 2)
-    for y in stride(from: bounds.minY, to: bounds.maxY, by: 2 / scale) {
-        NSColor(white: 1, alpha: 0.035).setFill()
-        NSRect(x: bounds.minX, y: y, width: bounds.width, height: 1 / scale).fill()
-    }
+    TerminalFinishCache.pattern(scale: scale).setFill()
+    bounds.fill()
 }

@@ -1,54 +1,95 @@
-import SwiftUI
+import AppKit
 import Observation
+import SwiftUI
 
 @MainActor @Observable final class ConfigurationErrorsState {
     var errors: [String] = []
 }
 
-/// Reuse the settings controls so startup diagnostics share the same fixed
-/// typography, dark appearance and scrolling behavior as the editor.
-struct ConfigurationErrorsView: NSViewRepresentable {
+/// Native macOS diagnostics sheet/window matching the Settings visual language.
+struct ConfigurationErrorsView: View {
     let model: ConfigurationErrorsState
     let dismiss: () -> Void
     let edit: () -> Void
+    @State private var copied = false
 
-    func makeNSView(context: Context) -> NSStackView {
-        let stack = NSStackView()
-        stack.orientation = .vertical
-        stack.alignment = .leading
-        stack.spacing = 16
-        stack.edgeInsets = NSEdgeInsets(top: 20, left: 20, bottom: 20, right: 20)
-        stack.addArrangedSubview(settingsLabel("Some settings could not be applied. Open Settings to review them, then restart."))
-        let scroll = NSScrollView()
-        scroll.hasVerticalScroller = false
-        scroll.drawsBackground = false
-        let editor = SettingsTextView(frame: NSRect(x: 0, y: 0, width: 600, height: 200))
-        editor.configurePlainText()
-        editor.isEditable = false
-        editor.isSelectable = true
-        editor.font = SettingsTypography.font
-        editor.textColor = NSColor(calibratedRed: 1, green: 0.57, blue: 0.5, alpha: 1)
-        editor.backgroundColor = NSColor(calibratedWhite: 0.115, alpha: 1)
-        editor.isVerticallyResizable = true
-        editor.autoresizingMask = [.width]
-        editor.textContainer?.widthTracksTextView = true
-        scroll.documentView = editor
-        scroll.heightAnchor.constraint(greaterThanOrEqualToConstant: 180).isActive = true
-        stack.addArrangedSubview(scroll)
-        let footer = NSStackView()
-        footer.orientation = .horizontal
-        let space = NSView()
-        space.setContentHuggingPriority(.init(1), for: .horizontal)
-        footer.addArrangedSubview(space)
-        footer.addArrangedSubview(SettingsButton("Close", handler: dismiss))
-        footer.addArrangedSubview(SettingsButton("Open Settings", handler: edit))
-        stack.addArrangedSubview(footer)
-        for view in stack.arrangedSubviews { view.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -40).isActive = true }
-        return stack
-    }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(alignment: .top, spacing: 12) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .font(.system(size: 26))
+                    .foregroundStyle(.orange)
+                    .padding(.top, 2)
 
-    func updateNSView(_ view: NSStackView, context: Context) {
-        let scroll = view.arrangedSubviews.compactMap { $0 as? NSScrollView }.first
-        (scroll?.documentView as? NSTextView)?.string = model.errors.joined(separator: "\n\n")
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Configuration Errors")
+                        .font(.title3.weight(.semibold))
+                    Text("Some settings could not be applied. Open Settings to review them, then restart.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(model.errors.enumerated()), id: \.offset) { index, message in
+                        if index > 0 {
+                            Divider()
+                                .padding(.leading, 12)
+                        }
+                        HStack(alignment: .top, spacing: 10) {
+                            RoundedRectangle(cornerRadius: 1.5, style: .continuous)
+                                .fill(Color.red.opacity(0.85))
+                                .frame(width: 3)
+                                .padding(.vertical, 2)
+                            Text(verbatim: message)
+                                .font(.system(size: 12.5, design: .monospaced))
+                                .foregroundStyle(.primary)
+                                .textSelection(.enabled)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 10)
+                    }
+                }
+            }
+            .frame(minHeight: 160, maxHeight: .infinity)
+            .background(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(Color(nsColor: .textBackgroundColor))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(Color(nsColor: .separatorColor), lineWidth: 1)
+            )
+            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+
+            HStack(spacing: 8) {
+                Button {
+                    let pasteboard = NSPasteboard.general
+                    pasteboard.clearContents()
+                    pasteboard.setString(model.errors.joined(separator: "\n\n"), forType: .string)
+                    copied = true
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                        copied = false
+                    }
+                } label: {
+                    Label(copied ? "Copied" : "Copy Errors", systemImage: copied ? "checkmark" : "doc.on.doc")
+                }
+                .disabled(model.errors.isEmpty)
+
+                Spacer()
+
+                Button("Close", action: dismiss)
+                    .keyboardShortcut(.cancelAction)
+
+                Button("Open Settings", action: edit)
+                    .buttonStyle(.borderedProminent)
+                    .keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(20)
+        .frame(minWidth: 540, minHeight: 300)
     }
 }
